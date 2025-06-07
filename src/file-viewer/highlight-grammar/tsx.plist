@@ -1,0 +1,23 @@
+// parse
+function parse(code, opts, callback) {
+  if (typeof opts === "function") {
+    callback = opts;
+    opts = undefined;
+  }
+  if (callback === undefined) {
+    {
+      return (0, _rewriteStackTrace.beginHiddenCallStack)(parseRunner.sync)(code, opts);
+    }
+  }
+  (0, _rewriteStackTrace.beginHiddenCallStack)(parseRunner.errback)(code, opts, callback);
+}
+
+// parseAsync
+function parseAsync(...args) {
+  return (0, _rewriteStackTrace.beginHiddenCallStack)(parseRunner.async)(...args);
+}
+
+// parseSync
+function parseSync(...args) {
+  return (0, _rewriteStackTrace.beginHiddenCallStack)(parseRunner.sync)(...args);
+}

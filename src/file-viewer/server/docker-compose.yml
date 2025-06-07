@@ -1,0 +1,10 @@
+// default
+(api, options, dirname) => {
+    let clonedApi;
+    for (const name of Object.keys(apiPolyfills)) {
+      if (api[name]) continue;
+      clonedApi != null ? clonedApi : clonedApi = copyApiObject(api);
+      clonedApi[name] = apiPolyfills[name](clonedApi);
+    }
+    return builder(clonedApi != null ? clonedApi : api, options || {}, dirname);
+  }

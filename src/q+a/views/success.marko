@@ -1,0 +1,30 @@
+export interface Input {
+  permalink: string;
+}
+<const/{ permalink }=input/>
+
+import * as layout from "../layouts/questions.tsx";
+export { layout };
+export const theme = {
+  ...layout.theme,
+  primary: "#58ffee",
+};
+
+<h2 style="color: #8c78ff; margin-bottom: 0">thank you</h2>
+<p style="color: #8c78ff">
+  your question has been submitted.
+</p>
+<p>
+  please keep in mind it may take multiple days for clover to answer your
+  question, even if other questions are answered before yours. sometimes more
+  in-depth questions need her to dig through archives.
+</p>
+<br />
+<p>
+  <strong>permalink</strong>: <a href=permalink>${permalink}</a>
+</p>
+<br />
+<br />
+<p>
+  <a href="/q+a">return to the questions list</a>
+</p>

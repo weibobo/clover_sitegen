@@ -1,0 +1,23 @@
+export * as layout from "../layout.tsx";
+export interface Input {
+  admin?: boolean;
+}
+export const meta: Metadata = {
+  title: "paper clover q+a",
+  description: "ask clover a question",
+};
+
+<const/inboxSize = PendingQuestion.getAll().length />
+<if=(inboxSize > 0)>
+  <p>
+    <strong style={ color: "#ff4b4b" }>
+      notice: ${inboxSize} items in
+      <a href="/admin/q+a/inbox">inbox</a>!
+    </strong>
+  </p>
+</>
+
+<MainPage admin />
+
+import MainPage from "./q+a.marko";
+import { PendingQuestion } from "@/q+a/models/PendingQuestion.ts";
