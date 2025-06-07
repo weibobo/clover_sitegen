@@ -1,0 +1,29 @@
+import * as layout from "../layouts/questions.tsx";
+export { layout };
+export const theme = {
+  ...layout.theme,
+  primary: "#58ffee",
+};
+<const/{ error, content }=input/>
+
+<h2 style="color: red">:(</h2>
+<p style="color: red">
+  ${error}
+</p>
+{
+  content && (
+    <>
+      <br />
+      <br />
+      <p>
+        here is a copy of what you wrote, if you want to try again:
+      </p>
+      <pre style="white-space: pre-wrap"><code>${content}</code></pre>
+    </>
+  )
+}
+<br />
+<br />
+<p>
+  <a href="/q+a">return to the questions list</a>
+</p>

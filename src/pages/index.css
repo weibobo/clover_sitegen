@@ -1,0 +1,26 @@
+main {
+  padding-top: 1em;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  & > div {
+    width: 450px;
+    margin: auto;
+  }
+}
+h1 {
+  margin: -1.5rem 0 3rem 0;
+  font-size: 5rem;
+  font-weight: 400;
+}
+h2 {
+  font-size: 1.15rem;
+  text-decoration: underline;
+  color: #000e;
+}
+hr {
+  width: 100%;
+  border: 1px solid #000b;
+}

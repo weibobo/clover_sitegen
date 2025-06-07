@@ -1,0 +1,28 @@
+// transform
+function transform(code, optsOrCallback, maybeCallback) {
+  let opts;
+  let callback;
+  if (typeof optsOrCallback === "function") {
+    callback = optsOrCallback;
+    opts = undefined;
+  } else {
+    opts = optsOrCallback;
+    callback = maybeCallback;
+  }
+  if (callback === undefined) {
+    {
+      return (0, _rewriteStackTrace.beginHiddenCallStack)(transformRunner.sync)(code, opts);
+    }
+  }
+  (0, _rewriteStackTrace.beginHiddenCallStack)(transformRunner.errback)(code, opts, callback);
+}
+
+// transformAsync
+function transformAsync(...args) {
+  return (0, _rewriteStackTrace.beginHiddenCallStack)(transformRunner.async)(...args);
+}
+
+// transformSync
+function transformSync(...args) {
+  return (0, _rewriteStackTrace.beginHiddenCallStack)(transformRunner.sync)(...args);
+}

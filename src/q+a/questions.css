@@ -1,0 +1,257 @@
+@font-face {
+  font-family: "recu";
+  src: url("/recqa.woff2") format("woff2");
+  font-weight: 400 1000;
+  font-style: normal;
+  font-display: swap;
+  font-variation-settings: "CASL" 0 1, "MONO" 0 1;
+  font-style: oblique -15deg 0deg;
+  unicode-range: U+0020-007E;
+}
+@font-face {
+  font-family: recu;
+  src: url("/recqaexotic.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  font-variation-settings: CASL 0.1 0.75, MONO 0 1;
+  font-style: oblique -15deg 0deg;
+  unicode-range:
+    U+00C0-00FF,
+    U+00A9,
+    U+2190-2193,
+    U+2018,
+    U+2019,
+    U+201C,
+    U+201D,
+    U+2022,
+    U+00A0-00A8,
+    U+00AA-00BF,
+    U+2194-2199,
+    U+0100-017F;
+}
+
+.qa {
+  /* --a: #faa719; */
+  /* --b: #ff3a32; */
+  --a: #5bcefa;
+  --b: #f5a9b8;
+  --as: #278bb3;
+  --bs: #b75e70;
+
+  main {
+    margin: auto;
+    max-width: 80ch;
+  }
+
+  e- {
+    --fg: #58ff71;
+    --new: #8c78ff;
+    display: block;
+    color: var(--fg);
+    margin: 0rem -1rem;
+    display: block;
+    padding: 1rem;
+    overflow-x: hidden;
+    font-variation-settings: "CASL" 1, "MONO" 0;
+  }
+
+  p,
+  q- {
+    margin-top: 0rem;
+    margin-bottom: 0.6rem;
+    display: block;
+  }
+
+  q- {
+    color: white;
+    --fg: white;
+    font-weight: 600;
+    font-size: 1.15em;
+    font-variation-settings: "CASL" 0, "MONO" 0;
+  }
+
+  e-[f] {
+    --fg: #8c78ff;
+  }
+
+  h1 {
+    display: flex;
+    flex-wrap: wrap;
+    cursor: pointer;
+    margin-top: 0;
+    margin-bottom: 1rem;
+    line-height: 1.15em;
+    user-select: none;
+    -webkit-user-select: none;
+    font-weight: 800;
+    font-size: 3rem;
+    font-weight: 862;
+  }
+
+  h1 span {
+    text-shadow: 1px 1px var(--s), 2px 2px var(--s);
+  }
+
+  time {
+    width: max-content;
+    color: #999;
+    font-size: 0.9rem;
+    line-height: 1.5rem;
+  }
+
+  e- > a[href] {
+    /* reset global.css */
+    text-decoration: none !important;
+    font-weight: normal !important;
+
+    &:hover time {
+      color: var(--a);
+    }
+    &:hover time:not(.winner)::after {
+      content: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iMjAiIHZpZXdCb3g9IjAgLTk2MCA5NjAgOTYwIiB3aWR0aD0iMjRweCI+PHBhdGggZD0iTTQ0MC0yODBIMjgwcS04MyAwLTE0MS41LTU4LjVUODAtNDgwcTAtODMgNTguNS0xNDEuNVQyODAtNjgwaDE2MHY4MEgyODBxLTUwIDAtODUgMzV0LTM1IDg1cTAgNTAgMzUgODV0ODUgMzVoMTYwdjgwWk0zMjAtNDQwdi04MGgzMjB2ODBIMzIwWm0yMDAgMTYwdi04MGgxNjBxNTAgMCA4NS0zNXQzNS04NXEwLTUwLTM1LTg1dC04NS0zNUg1MjB2LTgwaDE2MHE4MyAwIDE0MS41IDU4LjVUODgwLTQ4MHEwIDgzLTU4LjUgMTQxLjVUNjgwLTI4MEg1MjBaIiBmaWxsPSIjNWJjZWZhIi8+PC9zdmc+);
+      display: inline-block;
+      position: absolute;
+      transform: translateY(1px);
+    }
+    &:active {
+      filter: hue-rotate(155deg)brightness(1.3);
+    }
+  }
+  .winner {
+    color: #58ff71 !important;
+  }
+  textarea, button {
+    font-family: monospace;
+    border: 2px solid black;
+    background-color: #242424;
+    color: #fff;
+    box-sizing: content-box;
+    padding: 0.5rem;
+    font-size: inherit;
+
+    &:focus-visible {
+      outline: 2px solid var(--a);
+      border-color: var(--a);
+      &::placeholder {
+        opacity: 0;
+      }
+    }
+  }
+  button:disabled, .disabled-button {
+    font-family: monospace;
+    border: 2px solid #141414;
+    background-color: #1a1a1a;
+    color: #999;
+    box-sizing: content-box;
+    padding: 0.5rem;
+    font-size: inherit;
+  }
+  .title {
+    position: absolute;
+    transform: translateY(-0.5rem);
+    font-weight: bold;
+    z-index: -1;
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+    button, .disabled-button {
+      margin-top: 0.5rem;
+      align-self: flex-start;
+    }
+  }
+  textarea {
+    width: 100%;
+    max-width: calc(60ch);
+    height: 4rem;
+    resize: vertical;
+    /* Note: safari overrides this */
+    margin-top: 1rem !important;
+    &:placeholder-shown:not(:focus) {
+      min-height: 0px;
+      height: calc(1ch + 0.5rem);
+      resize: none;
+      margin-top: 0 !important;
+      & + .title {
+        transform: translateY(0.5rem);
+      }
+    }
+    &:not(:placeholder-shown) ~ .disabled-button,
+    &:placeholder-shown ~ button {
+      display: none;
+    }
+  }
+  .dead {
+    color: var(--bg);
+    color: rgb(from var(--bg) r g b / 0.6);
+    background-color: var(--fg);
+    padding: 0.04rem 0.5rem;
+    font-size: 82%;
+    text-decoration: line-through;
+    text-decoration-thickness: 3px;
+    text-decoration-color: var(--bg);
+    white-space: nowrap;
+  }
+  .question-ref, .artifact {
+    --o: #5bcefa;
+    background-color: #5bcefa33;
+    padding: 0.15em 0.2em;
+    border-radius: 4px;
+    color: var(--o);
+    font-size: 90%;
+    white-space: nowrap;
+
+    &::before {
+      transform: translateY(0.2em);
+      display: inline-block;
+      margin-right: 3px;
+    }
+
+    &:hover {
+      background-color: #5bcefa66;
+      text-decoration: none;
+    }
+
+    &:active {
+      background-color: var(--o);
+      color: var(--bg);
+      &::before {
+        filter: brightness(0.1);
+      }
+    }
+  }
+  .question-ref::before {
+    content: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iMTZweCIgdmlld0JveD0iMCAtOTYwIDk2MCA5NjAiIHdpZHRoPSIxNnB4IiBmaWxsPSIjNWJjZWZhIj48cGF0aCBkPSJNODAtODB2LTcyMHEwLTMzIDIzLjUtNTYuNVQxNjAtODgwaDY0MHEzMyAwIDU2LjUgMjMuNVQ4ODAtODAwdjQ4MHEwIDMzLTIzLjUgNTYuNVQ4MDAtMjQwSDI0MEw4MC04MFoiLz48L3N2Zz4=);
+  }
+  .artifact-game::before {
+    content: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iMThweCIgdmlld0JveD0iMCAtOTYwIDk2MCA5NjAiIHdpZHRoPSIxOHB4IiBmaWxsPSIjZmE1YjViIj48cGF0aCBkPSJNMTg4LTI0MHEtNDQgMC03MS41LTMzLjVUOTctMzUwbDU3LTI5N3E4LTQyIDQwLjg1LTY5LjVUMjcyLTc0NGg0MTZxNDQuMyAwIDc3LjE1IDI3LjVRNzk4LTY4OSA4MDYtNjQ2bDU3IDI5N3E4IDQzLTIwIDc2dC03MiAzM3EtMTYgMC0zMS00LjVUNzE0LTI2MGwtOTUtNzZIMzQxbC05NSA3NnEtMTEgMTEtMjYuNSAxNS41VDE4OC0yNDBabTQ3MS43OS0yMTZxMTUuMjEgMCAyNS43MS0xMC4yOXQxMC41LTI1LjVxMC0xNS4yMS0xMC4yOS0yNS43MXQtMjUuNS0xMC41cS0xNS4yMSAwLTI1LjcxIDEwLjI5dC0xMC41IDI1LjVxMCAxNS4yMSAxMC4yOSAyNS43MXQyNS41IDEwLjVabS03Mi05NnExNS4yMSAwIDI1LjcxLTEwLjI5dDEwLjUtMjUuNXEwLTE1LjIxLTEwLjI5LTI1LjcxdC0yNS41LTEwLjVxLTE1LjIxIDAtMjUuNzEgMTAuMjl0LTEwLjUgMjUuNXEwIDE1LjIxIDEwLjI5IDI1LjcxdDI1LjUgMTAuNVpNMzM2LTQ1Nmg0OHYtNjBoNjB2LTQ4aC02MHYtNjBoLTQ4djYwaC02MHY0OGg2MHY2MFoiLz48L3N2Zz4=);
+  }
+  .artifact-music::before {
+    content: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iMThweCIgdmlld0JveD0iMCAtOTYwIDk2MCA5NjAiIHdpZHRoPSIxOHB4IiBmaWxsPSIjZmE1YjViIj48cGF0aCBkPSJNNDA4LTE0NHEtNjAgMC0xMDItNDJ0LTQyLTEwMnEwLTYwIDQyLTEwMnQxMDItNDJxMjAgMCAzOCA1LjV0MzQgMTQuNXYtNDA0aDIxNnYxNDRINTUydjM4NHEwIDYwLTQyIDEwMnQtMTAyIDQyWiIvPjwvc3ZnPg==);
+  }
+  .artifact {
+    --o: #fa5b5b;
+    background-color: #fa5b5b33;
+    &:hover {
+      background-color: #fa5b5b66;
+    }
+  }
+}
+@media screen and (min-width: 550px) {
+  .qa h1 span {
+    transition: transform 120ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .invert {
+    .a {
+      transform: translateX(280px);
+    }
+    .n {
+      transform: translateX(40px);
+    }
+    .q {
+      transform: translateX(calc(-100%));
+    }
+  }
+}

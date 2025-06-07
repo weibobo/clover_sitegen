@@ -1,0 +1,10 @@
+{
+  "lint": {
+    "exclude": ["framework/meta"], // OLD
+    "rules": {
+      "exclude": [
+        "no-explicit-any" // TODO
+      ]
+    }
+  }
+}
