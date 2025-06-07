@@ -6,24 +6,22 @@
 // Add-ons to the rendering engine can provide opaque data, And retrieve it
 // within component calls with 'getAddonData'. For example, 'sitegen' uses this
 // to track needed client scripts without introducing patches to the engine.
+type Addons = Record<string | symbol, unknown>;
 
-type AddonData = Record<string | symbol, unknown>;
 export function ssrSync(node: Node): Result;
-export function ssrSync<A extends AddonData>(
-  node: Node,
-  addon: AddonData,
-): Result<A>;
-export function ssrSync(node: Node, addon: AddonData = {}) {
+export function ssrSync<A extends Addons>(node: Node, addon: A): Result<A>;
+export function ssrSync(node: Node, addon: Addons = {}) {
   const r = initRender(false, addon);
   const resolved = resolveNode(r, node);
   return { text: renderNode(resolved), addon };
 }
+
 export function ssrAsync(node: Node): Promise<Result>;
-export function ssrAsync<A extends AddonData>(
+export function ssrAsync<A extends Addons>(
   node: Node,
-  addon: AddonData,
+  addon: A,
 ): Promise<Result<A>>;
-export function ssrAsync(node: Node, addon: AddonData = {}) {
+export function ssrAsync(node: Node, addon: Addons = {}) {
   const r = initRender(true, addon);
   const resolved = resolveNode(r, node);
   if (r.async === 0) {
@@ -44,7 +42,7 @@ export function html(rawText: string) {
   return [kDirectHtml, rawText];
 }
 
-interface Result<A extends AddonData = AddonData> {
+interface Result<A extends Addons = Addons> {
   text: string;
   addon: A;
 }
@@ -59,7 +57,7 @@ export interface Render {
   /** When components reject, those are logged here */
   rejections: unknown[] | null;
   /** Add-ons to the rendering engine store state here */
-  addon: AddonData;
+  addon: Addons;
 }
 
 export const kElement = Symbol("Element");
@@ -100,7 +98,7 @@ export function resolveNode(r: Render, node: unknown): ResolvedNode {
   if (!node && node !== 0) return ""; // falsy, non numeric
   if (typeof node !== "object") {
     if (node === true) return ""; // booleans are ignored
-    if (typeof node === "string") return escapeHTML(node);
+    if (typeof node === "string") return escapeHtml(node);
     if (typeof node === "number") return String(node); // no escaping ever
     throw new Error(`Cannot render ${inspect(node)} to HTML`);
   }
@@ -193,12 +191,12 @@ function renderElement(element: ResolvedElement) {
     let attr;
     switch (prop) {
       default:
-        attr = `${prop}=${quoteIfNeeded(escapeHTML(String(value)))}`;
+        attr = `${prop}=${quoteIfNeeded(escapeHtml(String(value)))}`;
         break;
       case "className":
       // Legacy React Compat
       case "class":
-        attr = `class=${quoteIfNeeded(escapeHTML(clsx(value)))}`;
+        attr = `class=${quoteIfNeeded(escapeHtml(clsx(value as ClsxInput)))}`;
         break;
       case "htmlFor":
         throw new Error("Do not use the `htmlFor` attribute. Use `for`");
@@ -227,19 +225,19 @@ export function renderStyleAttribute(style: Record<string, string>) {
   for (const styleName in style) {
     if (out) out += ";";
     out += `${styleName.replace(/[A-Z]/g, "-$&").toLowerCase()}:${
-      escapeHTML(String(style[styleName]))
+      escapeHtml(String(style[styleName]))
     }`;
   }
   return "style=" + quoteIfNeeded(out);
 }
-export function quoteIfNeeded(text) {
+export function quoteIfNeeded(text: string) {
   if (text.includes(" ")) return '"' + text + '"';
   return text;
 }
 
 // -- utility functions --
 
-export function initRender(allowAsync: boolean, addon: AddonData): Render {
+export function initRender(allowAsync: boolean, addon: Addons): Render {
   return {
     async: allowAsync ? 0 : -1,
     rejections: null,
@@ -270,11 +268,10 @@ export function inspect(object: unknown) {
 
 export type ClsxInput = string | Record<string, boolean | null> | ClsxInput[];
 export function clsx(mix: ClsxInput) {
-  var k, y, str;
+  var k, y, str = "";
   if (typeof mix === "string") {
     return mix;
   } else if (typeof mix === "object") {
-    str = "";
     if (Array.isArray(mix)) {
       for (k = 0; k < mix.length; k++) {
         if (mix[k] && (y = clsx(mix[k]))) {
@@ -294,7 +291,7 @@ export function clsx(mix: ClsxInput) {
   return str;
 }
 
-export const escapeHTML = (unsafeText: string) =>
+export const escapeHtml = (unsafeText: string) =>
   String(unsafeText)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;").replace(/'/g, "&#x27;").replace(/`/g, "&#x60;");

@@ -1,15 +1,18 @@
 {
   "compilerOptions": {
-    "allowImportingTSExtensions": true,
-    "baseDir": ".",
+    "allowImportingTsExtensions": true,
+    "baseUrl": ".",
     "incremental": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "#ssr",
     "lib": ["dom", "esnext", "esnext.iterator"],
     "module": "nodenext",
-    "outdir": ".clover/ts",
+    "noEmit": true,
+    "outDir": ".clover/ts",
     "paths": { "@/*": ["src/*"] },
+    "rootDir": ".",
+    "skipLibCheck": true,
     "strict": true,
-    "target": "es2022",
-    "jsxImportSource": "#ssr",
-    "jsx": "react-jsx"
+    "target": "es2022"
   }
 }
