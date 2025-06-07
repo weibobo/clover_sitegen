@@ -1,126 +1,57 @@
-// __esModule
-true
-
-// importDefault
-function importDefault(file, request, nameHint) {
-  const imports = getImports(file);
-  request = resolveRelativePath(file, request);
-  let importDeclaration = imports.get(request);
-
-  if (!importDeclaration) {
-    imports.set(
-      request,
-      importDeclaration = file.path.pushContainer(
-        "body",
-        _compiler.types.importDeclaration([], _compiler.types.stringLiteral(request))
-      )[0]
-    );
+async function qaDate(el: HTMLAnchorElement) {
+  if (el.hasAttribute("data-copy-state")) return;
+  const time = el.children[0] as HTMLTimeElement;
+  const prevText = time.textContent;
+  const url = `${window.location.origin}/q+a/${
+    time.dateTime.replace(/[^\d]/g, "").slice(2, 12)
+  }`;
+  el.setAttribute("data-copy-state", "1");
+  try {
+    await navigator.clipboard.writeText(url);
+    time.textContent = "copied permalink to question";
+    time.classList.add("winner");
+  } catch (error) {
+    time.textContent = "failed to copy :(";
   }
-
-  if (!nameHint) {
-    return;
-  }
-
-  const specifiers = importDeclaration.get("specifiers");
-  const specifier = specifiers.find((specifier) =>
-  specifier.isImportDefaultSpecifier()
+  setTimeout(() => {
+    el.removeAttribute("data-copy-state");
+    time.textContent = prevText;
+    time.classList.remove("winner");
+  }, 1500);
+}
+requestAnimationFrame(() => {
+  // Make every link clickable
+  document.querySelectorAll("e-").forEach((questionRoot) =>
+    (questionRoot.querySelector("a:not([href])") as HTMLAnchorElement).href =
+      "#"
   );
-
-  if (!specifier) {
-    const identifier = file.scope.generateUidIdentifier(nameHint);
-    importDeclaration.pushContainer(
-      "specifiers",
-      _compiler.types.importDefaultSpecifier(identifier)
-    );
-    return identifier;
-  }
-
-  return _compiler.types.identifier(specifier.node.local.name);
-}
-
-// importNamed
-function importNamed(file, request, name, nameHint = name) {
-  request = resolveRelativePath(file, request);
-  const imports = getImports(file);
-  let importDeclaration = imports.get(request);
-
-  if (!importDeclaration) {
-    imports.set(
-      request,
-      importDeclaration = file.path.pushContainer(
-        "body",
-        _compiler.types.importDeclaration([], _compiler.types.stringLiteral(request))
-      )[0]
-    );
-  }
-
-  const specifiers = importDeclaration.get("specifiers");
-  const specifier = specifiers.find(
-    (specifier) =>
-    specifier.isImportSpecifier() && specifier.node.imported.name === name
+  // Avoid attaching 1500+ event listeners
+  document.querySelector("main")!.addEventListener(
+    "click",
+    (event, element = event.target as HTMLAnchorElement) => {
+      if (
+        !(event.button ||
+          event.which != 1 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          event.defaultPrevented)
+      ) {
+        while (element && element !== document.body) {
+          if (
+            element.nodeName.toUpperCase() === "A" &&
+            element.getAttribute("href") === "#" &&
+            element.parentElement?.tagName === "E-"
+          ) {
+            event.preventDefault();
+            qaDate(element);
+            return;
+          }
+          element =
+            (element.assignedSlot ?? element.parentNode) as HTMLAnchorElement;
+        }
+      }
+    },
   );
-
-  if (!specifier) {
-    const identifier = file.scope.generateUidIdentifier(nameHint);
-    importDeclaration.pushContainer(
-      "specifiers",
-      _compiler.types.importSpecifier(identifier, _compiler.types.identifier(name))
-    );
-    return identifier;
-  }
-
-  return _compiler.types.identifier(specifier.node.local.name);
-}
-
-// importStar
-function importStar(file, request, nameHint) {
-  const imports = getImports(file);
-  request = resolveRelativePath(file, request);
-  let importDeclaration = imports.get(request);
-
-  if (!importDeclaration) {
-    imports.set(
-      request,
-      importDeclaration = file.path.pushContainer(
-        "body",
-        _compiler.types.importDeclaration([], _compiler.types.stringLiteral(request))
-      )[0]
-    );
-  }
-
-  if (!nameHint) {
-    return;
-  }
-
-  const specifiers = importDeclaration.get("specifiers");
-  const specifier = specifiers.find((specifier) =>
-  specifier.isImportNamespaceSpecifier()
-  );
-
-  if (!specifier) {
-    const identifier = file.scope.generateUidIdentifier(nameHint);
-    importDeclaration.pushContainer(
-      "specifiers",
-      _compiler.types.importNamespaceSpecifier(identifier)
-    );
-    return identifier;
-  }
-
-  return _compiler.types.identifier(specifier.node.local.name);
-}
-
-// resolveRelativePath
-function resolveRelativePath(file, request) {
-  if (request.startsWith(FS_START)) {
-    request = (0, _relativeImportPath.relativeImportPath)(file.opts.filename, request);
-  }
-
-  if (file.markoOpts.optimize) {
-    request = request.replace(
-      /(^|\/node-modules\/)marko\/src\//,
-      "$1marko/dist/"
-    );
-  }
-
-  return request;
-}
+});

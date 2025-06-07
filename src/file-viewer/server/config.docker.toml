@@ -1,5 +1,0 @@
-// transformDynamicImport
-function transformDynamicImport(path, noInterop, file) {
-  const buildRequire = noInterop ? requireNoInterop : requireInterop;
-  path.replaceWith((0, _helperModuleTransforms.buildDynamicImport)(path.node, true, false, specifier => buildRequire(specifier, file)));
-}

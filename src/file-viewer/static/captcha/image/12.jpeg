@@ -1,4 +1,0 @@
-// default
-function(...args) {
-    return genFn.apply(this, args);
-  }
