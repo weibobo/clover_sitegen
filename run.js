@@ -1,6 +1,7 @@
 // This file allows using Node.js in combination with
-// available plugins. Usage: "node run <script>"
+// all available plugins. Usage: "node run <script>"
 import * as path from "node:path";
+import * as util from "node:util";
 import process from "node:process";
 
 // Disable experimental warnings (Type Stripping, etc)
@@ -23,6 +24,22 @@ globalThis.console.info = console.info;
 globalThis.console.warn = console.warn;
 globalThis.console.error = console.error;
 globalThis.console.debug = console.scoped("dbg");
+
+globalThis.UNWRAP = (t, ...args) => {
+  if (t == null) {
+    throw new Error(
+      args.length > 0 ? util.format(...args) : "UNWRAP(" + t + ")",
+    );
+  }
+  return t;
+};
+globalThis.ASSERT = (t, ...args) => {
+  if (!t) {
+    throw new Error(
+      args.length > 0 ? util.format(...args) : "Assertion Failed",
+    );
+  }
+};
 
 // Load with hooks
 if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
