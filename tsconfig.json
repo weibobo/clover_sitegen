@@ -1,35 +1,13 @@
-// default
-function getFunctionName(node, parent) {
-  if ("id" in node && node.id) {
-    return {
-      name: node.id.name,
-      originalNode: node.id
-    };
-  }
-  let prefix = "";
-  let id;
-  if ((0, _index.isObjectProperty)(parent, {
-    value: node
-  })) {
-    id = getObjectMemberKey(parent);
-  } else if ((0, _index.isObjectMethod)(node) || (0, _index.isClassMethod)(node)) {
-    id = getObjectMemberKey(node);
-    if (node.kind === "get") prefix = "get ";else if (node.kind === "set") prefix = "set ";
-  } else if ((0, _index.isVariableDeclarator)(parent, {
-    init: node
-  })) {
-    id = parent.id;
-  } else if ((0, _index.isAssignmentExpression)(parent, {
-    operator: "=",
-    right: node
-  })) {
-    id = parent.left;
-  }
-  if (!id) return null;
-  const name = (0, _index.isLiteral)(id) ? getNameFromLiteralId(id) : (0, _index.isIdentifier)(id) ? id.name : (0, _index.isPrivateName)(id) ? id.id.name : null;
-  if (name == null) return null;
-  return {
-    name: prefix + name,
-    originalNode: id
-  };
+{
+  "allowImportingTSExtensions": true,
+  "baseDir": ".",
+  "incremental": true,
+  "lib": ["dom", "esnext"],
+  "moduleResolution": "node18",
+  "outdir": ".clover/ts",
+  "paths": { "@/*": ["src/*"] },
+  "strict": true,
+  "target": "es2022",
+  "jsxImportSource": "#ssr",
+  "jsx": "react-jsx",
 }
