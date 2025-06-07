@@ -1,0 +1,115 @@
+// __esModule
+true
+
+// parseArgs
+function parseArgs(file, str, sourceStart, sourceEnd) {
+  const parsed = parseExpression(file, `_(${str})`, sourceStart, sourceEnd, 2);
+
+  if (parsed.type === "CallExpression") {
+    return parsed.arguments;
+  }
+
+  return [ensureParseError(file, parsed, sourceStart, sourceEnd)];
+}
+
+// parseExpression
+function parseExpression(
+file,
+str,
+sourceStart,
+sourceEnd,
+sourceOffset)
+{
+  return tryParse(file, true, str, sourceStart, sourceEnd, sourceOffset);
+}
+
+// parseParams
+function parseParams(file, str, sourceStart, sourceEnd) {
+  const parsed = parseExpression(
+    file,
+    `(${str})=>{}`,
+    sourceStart,
+    sourceEnd,
+    1
+  );
+
+  if (parsed.type === "ArrowFunctionExpression") {
+    return parsed.params;
+  }
+
+  return [ensureParseError(file, parsed, sourceStart, sourceEnd)];
+}
+
+// parseStatements
+function parseStatements(
+file,
+str,
+sourceStart,
+sourceEnd,
+sourceOffset)
+{
+  return tryParse(file, false, str, sourceStart, sourceEnd, sourceOffset);
+}
+
+// parseTemplateLiteral
+function parseTemplateLiteral(file, str, sourceStart, sourceEnd) {
+  const parsed = parseExpression(
+    file,
+    "`" + str + "`",
+    sourceStart,
+    sourceEnd,
+    1
+  );
+
+  if (parsed.type === "TemplateLiteral") {
+    return _compiler.types.templateLiteral(parsed.quasis, parsed.expressions);
+  }
+
+  return ensureParseError(file, parsed, sourceStart, sourceEnd);
+}
+
+// parseTypeArgs
+function parseTypeArgs(file, str, sourceStart, sourceEnd) {
+  const parsed = parseExpression(file, `_<${str}>`, sourceStart, sourceEnd, 2);
+
+  if (parsed.type === "TSInstantiationExpression") {
+    // typeArguments is Flow only (not TS), we need to use typeParameters
+    return parsed.typeParameters;
+  }
+
+  return [ensureParseError(file, parsed, sourceStart, sourceEnd)];
+}
+
+// parseTypeParams
+function parseTypeParams(file, str, sourceStart, sourceEnd) {
+  const parsed = parseExpression(
+    file,
+    `<${str}>()=>{}`,
+    sourceStart,
+    sourceEnd,
+    1
+  );
+
+  if (parsed.type === "ArrowFunctionExpression") {
+    return parsed.typeParameters;
+  }
+
+  return [ensureParseError(file, parsed, sourceStart, sourceEnd)];
+}
+
+// parseVar
+function parseVar(file, str, sourceStart, sourceEnd) {
+  const parsed = parseExpression(
+    file,
+    `(${str})=>{}`,
+    sourceStart,
+    sourceEnd,
+    1
+  );
+
+  if (parsed.type === "ArrowFunctionExpression" && parsed.params.length === 1) {
+    return parsed.params[0];
+  }
+
+  return ensureParseError(file, parsed, sourceStart, sourceEnd);
+}
