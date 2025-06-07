@@ -20,6 +20,16 @@
     "#ssr": "./framework/engine/ssr.ts",
     "#ssr/jsx-dev-runtime": "./framework/engine/jsx-runtime.ts",
     "#ssr/jsx-runtime": "./framework/engine/jsx-runtime.ts",
-    "#ssr/marko": "./framework/engine/marko-runtime.ts"
+    "#ssr/marko": "./framework/engine/marko-runtime.ts",
+    "#marko/html": {
+      "development": "marko/debug/html",
+      "production": "marko/html"
+    },
+    "#hono/platform": {
+      "bun": "hono/bun",
+      "deno": "hono/deno",
+      "node": "@hono/node-server",
+      "worker": "hono/cloudflare-workers"
+    }
   }
 }
