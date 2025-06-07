@@ -1,22 +1,32 @@
-export const Fragment = ({ children }: { children }) => children;
+export const Fragment = ({ children }: { children: engine.Node[] }) => children;
 
-// jsx
-export function jsx(type, props, key) {
+export function jsx(
+  type: string | engine.Component,
+  props: Record<string, unknown>,
+): engine.Element {
   if (typeof type !== "function" && typeof type !== "string") {
-    throw new Error("Invalid JSX component type: " + ssr.inspect(type));
+    throw new Error("Invalid component type: " + engine.inspect(type));
   }
-  return [import_ssr.kElement, type, props];
+  return [engine.kElement, type, props];
 }
 
-// jsxDEV
-function jsxDEV(type, props, _key, _isStaticChildren, source) {
+export function jsxDEV(
+  type: string | engine.Component,
+  props: Record<string, unknown>,
+  // Unused with the clover engine
+  _key: string,
+  // Unused with the clover engine
+  _isStaticChildren: boolean,
+  // Unused with the clover engine
+  _source: unknown,
+): engine.Element {
   if (typeof type !== "function" && typeof type !== "string") {
-    throw new Error("Invalid JSX component type: " + ssr.inspect(type));
+    throw new Error("Invalid component type: " + engine.inspect(type));
   }
-  return [ssr.kElement, type, props, source];
+  return [engine.kElement, type, props];
 }
 
 // jsxs
 export { jsx as jsxs };
 
-import * as ssr from "./ssr.ts";
+import * as engine from "./ssr.ts";
