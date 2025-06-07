@@ -1,17 +1,23 @@
-import * as ssr from "./ssr.ts";
-// @ts-ignore no types :(
-import * as marko from "marko/debug/html";
-// @ts-ignore no types :(
-export * from "marko/debug/html";
+// This file is used to integrate Marko into the Clover Engine and Sitegen
+// To use, replace the "marko/html" import with this file.
+export * from "#marko/html";
 
-export const createTemplate = (templateId: string, renderer) => {
+interface BodyContentObject {
+  [x: PropertyKey]: unknown;
+  content: ServerRenderer;
+}
+
+export const createTemplate = (
+  templateId: string,
+  renderer: ServerRenderer,
+) => {
   const { render } = marko.createTemplate(templateId, renderer);
   function wrap(props: Record<string, unknown>, n: number) {
     // Marko components
     const cloverAsyncMarker = { isAsync: false };
-    let r: ssr.Render | undefined = undefined;
+    let r: engine.Render | undefined = undefined;
     try {
-      r = ssr.getCurrentRender();
+      r = engine.getCurrentRender();
     } catch {}
     // Support using Marko outside of Clover SSR
     if (r) {
@@ -20,10 +26,10 @@ export const createTemplate = (templateId: string, renderer) => {
         $global: { clover: r, cloverAsyncMarker },
       });
       if (cloverAsyncMarker.isAsync) {
-        return markoResult.then(ssr.html);
+        return markoResult.then(engine.html);
       }
       const rr = markoResult.toString();
-      return ssr.html(rr);
+      return engine.html(rr);
     } else {
       return renderer(props, n);
     }
@@ -34,32 +40,33 @@ export const createTemplate = (templateId: string, renderer) => {
 };
 
 export const dynamicTag = (
-  scopeId,
-  accessor,
-  tag,
-  inputOrArgs,
-  content,
-  inputIsArgs,
-  serializeReason,
+  scopeId: number,
+  accessor: Accessor,
+  tag: unknown | string | ServerRenderer | BodyContentObject,
+  inputOrArgs: unknown,
+  content?: (() => void) | 0,
+  inputIsArgs?: 1,
+  serializeReason?: 1 | 0,
 ) => {
+  marko.dynamicTag;
   if (typeof tag === "function") {
     clover: {
-      const unwrapped = tag.unwrapped;
+      const unwrapped = (tag as any).unwrapped;
       if (unwrapped) {
         tag = unwrapped;
         break clover;
       }
-      let r: ssr.Render;
+      let r: engine.Render;
       try {
-        r = ssr.getCurrentRender();
+        r = engine.getCurrentRender();
         if (!r) throw 0;
       } catch {
-        r = marko.$global().clover as ssr.Render;
+        r = marko.$global().clover as engine.Render;
       }
       if (!r) throw new Error("No Clover Render Active");
-      const subRender = ssr.initRender(r.async !== -1, r.user);
-      const resolved = ssr.resolveNode(subRender, [
-        ssr.kElement,
+      const subRender = engine.initRender(r.async !== -1, r.addon);
+      const resolved = engine.resolveNode(subRender, [
+        engine.kElement,
         tag,
         inputOrArgs,
       ]);
@@ -72,7 +79,7 @@ export const dynamicTag = (
         const { resolve, reject, promise } = Promise.withResolvers<string>();
         subRender.asyncDone = () => {
           const rejections = subRender.rejections;
-          if (!rejections) return resolve(ssr.renderNodeOrUndefined(resolved));
+          if (!rejections) return resolve(engine.renderNode(resolved));
           (r.rejections ??= []).push(...rejections);
           return reject(new Error("Render had errors"));
         };
@@ -84,7 +91,7 @@ export const dynamicTag = (
           0,
         );
       } else {
-        marko.write(ssr.renderNodeOrUndefined(resolved));
+        marko.write(engine.renderNode(resolved));
       }
       return;
     }
@@ -100,8 +107,19 @@ export const dynamicTag = (
   );
 };
 
-export function fork(scopeId, accessor, promise, callback, serializeMarker) {
+export function fork(
+  scopeId: string,
+  accessor: Accessor,
+  promise: Promise<unknown>,
+  callback: (data: unknown) => void,
+  serializeMarker?: 0 | 1,
+) {
   const marker = marko.$global().cloverAsyncMarker;
   marker.isAsync = true;
   marko.fork(scopeId, accessor, promise, callback, serializeMarker);
 }
+
+import * as engine from "./ssr.ts";
+import type { ServerRenderer } from "marko/html/template";
+import { type Accessor } from "marko/common/types";
+import * as marko from "#marko/html";
