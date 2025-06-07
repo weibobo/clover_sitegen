@@ -8,7 +8,8 @@
     "esbuild": "^0.25.5",
     "hls.js": "^1.6.5",
     "hono": "^4.7.11",
-    "marko": "^6.0.20"
+    "marko": "^6.0.20",
+    "unique-names-generator": "^4.7.1"
   },
   "devDependencies": {
     "@types/node": "^22.15.29",
@@ -23,7 +24,8 @@
     "#ssr/marko": "./framework/engine/marko-runtime.ts",
     "#marko/html": {
       "development": "marko/debug/html",
-      "production": "marko/html"
+      "production": "marko/html",
+      "types": "marko/html"
     },
     "#hono/platform": {
       "bun": "hono/bun",
