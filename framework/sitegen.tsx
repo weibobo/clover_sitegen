@@ -1,6 +1,6 @@
 // Sitegen! Clover's static site generator, built with love.
 
-function main() {
+export function main() {
   return withSpinner({
     text: "Recovering State",
     successText: ({ elapsed }) =>
@@ -50,7 +50,7 @@ async function sitegen(status: Spinner) {
   status.text = "Scanning Project";
   for (const section of sections) {
     const { root: sectionRoot } = section;
-    const sectionPath = (...sub) => path.join(sectionRoot, ...sub);
+    const sectionPath = (...sub: string[]) => path.join(sectionRoot, ...sub);
     const rootPrefix = root === sectionRoot
       ? ""
       : path.relative(root, sectionRoot) + "/";
@@ -101,7 +101,7 @@ async function sitegen(status: Spinner) {
 
   // -- server side render --
   status.text = "Building";
-  const cssOnce = new OnceMap();
+  const cssOnce = new OnceMap<string>();
   const cssQueue = new Queue<[string, string[], css.Theme], string>({
     name: "Bundle",
     fn: ([, files, theme]) => css.bundleCssFiles(files, theme),
@@ -140,7 +140,7 @@ async function sitegen(status: Spinner) {
     // -- metadata --
     const renderedMetaPromise = Promise.resolve(
       typeof metadata === "function" ? metadata({ ssr: true }) : metadata,
-    ).then((m) => meta.resolveAndRenderMetadata(m));
+    ).then((m) => meta.renderMeta(m));
     // -- css --
     const cssImports = [globalCssPath, ...hot.getCssImports(item.file)];
     const cssPromise = cssOnce.get(
@@ -148,12 +148,11 @@ async function sitegen(status: Spinner) {
       () => cssQueue.add([item.id, cssImports, theme]),
     );
     // -- html --
-    const sitegenApi = sg.initRender();
     const bodyPromise = await ssr.ssrAsync(<Page />, {
-      sitegen: sitegenApi,
+      sitegen: sg.initRender(),
     });
 
-    const [body, inlineCss, renderedMeta] = await Promise.all([
+    const [{ text, addon }, inlineCss, renderedMeta] = await Promise.all([
       bodyPromise,
       cssPromise,
       renderedMetaPromise,
@@ -168,10 +167,10 @@ async function sitegen(status: Spinner) {
     // contents will be rebuilt at the end. This is more convenient anyways
     // because it means client scripts don't re-render the page.
     renderResults.push({
-      body,
+      body: text,
       head: renderedMeta,
       inlineCss,
-      scriptFiles: Array.from(sitegenApi.scripts),
+      scriptFiles: Array.from(addon.sitegen.scripts),
       item: item,
     });
   }
@@ -303,7 +302,7 @@ import * as bundle from "./bundle.ts";
 import * as css from "./css.ts";
 import * as fs from "./fs.ts";
 import { Spinner, withSpinner } from "@paperclover/console/Spinner";
-import * as meta from "./meta";
+import * as meta from "./meta.ts";
 import * as ssr from "./engine/ssr.ts";
 import * as sg from "./sitegen-lib.ts";
 import * as hot from "./hot.ts";

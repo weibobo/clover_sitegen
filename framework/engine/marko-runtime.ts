@@ -72,7 +72,7 @@ export const dynamicTag = (
       ]);
 
       if (subRender.async > 0) {
-        const marker = marko.$global().cloverAsyncMarker;
+        const marker = marko.$global().cloverAsyncMarker as Async;
         marker.isAsync = true;
 
         // Wait for async work to finish
@@ -108,15 +108,19 @@ export const dynamicTag = (
 };
 
 export function fork(
-  scopeId: string,
+  scopeId: number,
   accessor: Accessor,
   promise: Promise<unknown>,
   callback: (data: unknown) => void,
   serializeMarker?: 0 | 1,
 ) {
-  const marker = marko.$global().cloverAsyncMarker;
+  const marker = marko.$global().cloverAsyncMarker as Async;
   marker.isAsync = true;
   marko.fork(scopeId, accessor, promise, callback, serializeMarker);
+}
+
+interface Async {
+  isAsync: boolean;
 }
 
 import * as engine from "./ssr.ts";

@@ -26,7 +26,10 @@ export function preprocess(css: string, theme: Theme): string {
   return css.replace(
     regex,
     (_, line) =>
-      line.replace(regex2, (_: string, varName: string) => theme[varName]) +
+      line.replace(
+        regex2,
+        (_: string, varName: string) => theme[varName as keyof Theme],
+      ) +
       ";" + line.slice(1),
   );
 }

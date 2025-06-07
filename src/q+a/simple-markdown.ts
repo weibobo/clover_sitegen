@@ -834,34 +834,257 @@ export const defaultRules = new RuleList();
   defaultRules.add({
     name: "escape",
     // We don't allow escaping numbers, letters, or spaces here so that
-ª±@VXLL   p8V x K< e @,vD şl 3‚ÿ5ÿ€ ÿ???ÿ????????ÿ????????ÿ??????????d’m a i n . c¬p r o pğg tp†óñt hÿª órwtUón0tfşc°i w b yÿR
-ï ÿÿÿÿÿÿÿÿÿÿÿ«±" \D l M àa i n¿†K e ˆx I°i t0"aĞi zPP  r o p	g0 ı±o
-ó`p A d Ó 3  2 6 4 TëğóPhŸOÿe “RíwÑeŸ'óp {I *moptPa ÖbP	N°mP	1âPpa cĞ OÙ  ó³Nğq*fp cin C° Q*bp c koóóc h°pĞw S uPs y sÕp)eğVPrĞ 5	şhğ ßoÿÿÿÿÿÿÿ° ü° ü° ü° ü° ü° ü° üÅ³ `ñõÓúj× ÛÔ  ô(  0‡’t‡  P r o  c e s   ¢r° a tP dpT h   V x K x   ªvp rĞinğ Bi’1 . 1 2Ar 4 2 8°(T RĞl0 aPe€ )  
- UŠpÒgP a m– 6 4 - b iP  a n Šd°t”o pĞŠrptn g°øs yĞ1_Q1 F u l  ğ5ñh2oR 3E  X E :CP l\ ³×	Fğ‘s \ G° t W£P Ñ	o wğ\0ZiĞ
-gĞ 1\2nÕĞgÒ.px0 ÑZC°mğÕl’e]Ò 9 Û °-UPop pPgrmsĞqu3pµ0r²lp‘	=°ª1°-°inªeğ=²tĞh’QQ- z²uÒr%lò  %  $
- #°  ZSĞc²q%f´y·ğq1i0	Qzğ¿ñ³ qÕ%¹. ±Ÿ  ¯p! %ğ¨I foĞat%ªee° sĞvR®uÑ ePf2ºaĞi0ñ‘DPŠsğbpe F²ªCP(iğ dœ0rµA&pñ*c°]Qcv$Vğru’oPf¼µ S¯Ğ1;‘/ss°o0–Sğû0P;0  ¿1Aká "P µS0r0n¬ kR ± d
-f°U14tlp
-ap#eÁp  D L —5ú >oğ‘&Qñ¿Ê 0s" 7ñ<ï77ñ}7;ôİ%~3pJÓ<y?1;°N•ßBq"qUßBómùÔw ÙBÿ³Q_}M‘?rĞF‘Sn uUwğ@QQKc‘1/cõĞrp9s•J¿¿EP=q;pr  AP 1YÑXu0B\ jUkP@2ò`006Õ0 7h°tp‘IŞt
-W]d°3[S#İS8aÑ\ĞZbıP,m–ûq%•NP±2e Ñd\uU.06\vŸ — Ip:qjlĞµ W i F 0\ b Pn \ ; C : 8P r o g a m ‚ ”l e s lŠC dm To n2jI "t Jl J¶r«js ®o fm v£	Î%n d w[S y Cm 3¬ 2G!P)e —S h]kv 1° . 0 -!¿M ë
-c Ao io f Ft€b‹C  P€-rE€o€m a€kc€  T€?o l k€!t¤7P uÑ€T YˆU€=bU§c€dl€+e€Cc€5r€s€\ AT p€ D€	t€\| L€
-y‹Ğ#P­€t€%Ë\€`y€l*h€n€¤8€=S õzi€(t€>‡õÿ"ï"­áiGÂXKf\À0mÀ‹«Åã.s@o@Bp@Aês@Hi@¢sâºM´Ë¾i@ÃÑoËËYKåNÀ7bdÀ¨. j@w÷GaàCpâCn 	o vU 0mà&c Rr aeb|%†"   ñõ Óúj×ÛÔ€  ô  `"ƒ`  `rÂZS c 0ã€f lU` y ]i`	i TiU [làz dàDí ]Là á‡w`a¡cZs`b`g„.àT· :¡áw ¡ f 
-®u a{¥	s a 	Uám  a hàiA 
-:  
-b "?  V x K 	Æxà"ã 6 4ÿI •sZm`n ­w á·e+e8-`sl¤ÿmf½k	; ¦¥yK³uà&Şr`cÇå?rony^E GaCaR¡<A¢ÅpU¢Fuàx\à]dà±- Å£À. (. 7 ê-àBoàs`=á ÿ*ŸkÏ%m&#ä«\ 1×şb`Du/3!b¥áİõ¿ÿ—ß~ß~ß~ñfÿKe7ŸS>9‚—f?\ ßß~ÿûß~ \ß~~nÒJß~!ÿ*W]ß~\ê ?1o! PñHq4{11ß~oß~ß~¹3ş ß~ß~1Ÿ‡¿Ÿ‡Û¿¿_¥?F
-ß~r[pGq€hĞ&\Ğc­°poP?± h°Um0÷??ß2i¶Jß×ÿ¿±U³ß2ß2“›Ÿ
-Ÿ
-ß~q0&ÿûß~±‘ÑuÛrñwnT—S;d= ‘?€  py&@ ÄpX  Rğ.‘|¯qXQ\5yÑpĞrP¢:°xA DĞuAĞ«´I ñ¿.Ğ^Ñ‚ Pª>ğkwa0vğ}npß‡™+ ŸLĞ… R!™K EP
-ÚNP LŸ”bPQ„û_Y(_P_ñ‘)îvP>ñ¿x”ÿù^&ÿÿôÑdp3l¿s ™Ñ¿¹)¿»¿´U0q1 ğzöx°œ±r¤ß W2 _ÿô¢tğÔ‹«ñ@p ®mĞÚ±åwkĞ+r°ªk;Ûw! pˆ“4e­°) Ğò±§l°pğõ1Ù 
-oğ ± ÷/ —õ¦½q]\0e _xl "r«±á‘1 UR Ğ·x0 0: 7‘20®Qi´ 0 0   (  s i z e : h1 1 7 
-52 <b y t ls )    Ôúj×Û Ô  ô  
- &@   € q T h V   D L    k x n ~. d l   w "a Ş  m p Šp -d ?F uªp t E  5o e Q¡" C ©\ P r o g a M  F Ål Os \ V5 wK x 6 4 "  
-U€To€:d€d€4au€< €Œx€7Å€.E€6 A€m…
-3€›1 6 8€#§œ"€‘œK E R N€L B­€:S€Ñ¢W@Mn@gVo@fANsÀ{s@@eqÀT3 2ÂOW"íOD@17ÆUÍO4 3@N&2ÀŸc&€Ô &€R@owB„A«ÕG iÀ1pÀ‰rÀ4AÇA£Ã¢GS- >ÀkÅ†  DW¹" ƒUN¹lÀPbÀ cÀnp v -ÀMÿjk¼G©Àt Msm@nÀÈîwÀ¤Á¿A)nÀtY,:;å_á 6 éob0 z9 :7`"¯b1-¥:+{¿:à=t¢–©e¡Vq;bİ`|s Dó;¥(¿¦âm ™v câ1#İûI`±¦¥.f©?§õ!—h YtàPá§i±?§~e ;§m?E#C©§A-¶1`§!E4 µ  é«§#k7rôÎå2ãh?Ï?Ï?Ïû'+¿'­'B;hmíl7`§sly' öjŞL_-l0%ß'{{·uXÙ'gy'Q[m0Sgl ß ğ<t½	0°~“Q µ&E°®E¿&ğ?±6rz204¿&?`A ¸! ß_0VsUt0Œş-l·@____ß¯Ù¿_‘|¿_ip†\0
-~iĞ5± ı
-??—6]¢C°˜Ÿ_6ğ8ßĞ<Q¦?=X-X6P‹İ|Ñ˜VĞ‘P I²#U_XxP"d0ya°¦isß0  •g• õ0mo¶_g®×„ùõR  _Wg_Õ‹ÿŸ1±9Fÿyº‘ag{_gÿºó¼_S_gÿºmKP7ÿºe<\ ıºaõĞ©vPp0u	Ÿ*Ÿ*»q)—gBğ‡Ÿ*3Ï6Š§±*_§  õÎ 4ÿ}¹
-sˆßg‘(ÏÿsÿSıS_S__Y­ñSF?T4T8r0pw?TwPá}q™cıPßo’`ÿSß'ß'ßâ_g
-d‘w0\ S ªY0 TğÈM’C\Púe°œhñÏ5??ß;Ÿ&Ùõ1gQ6g?­¶&?ĞáPĞWRğh4 [´ o   t h ¢e pD L : H " C : \  W i n d  o w s <s 
-y t ´m 3 "2 DR P VR  T 4 . Rl €l "  
- ’¨o a "e   ‚t ®0 x 0 7 F EDˆ  ( ci z e‹1 gk8 9 6 Cb ƒs )    4’Ôúj ×ÛÔ  ôP   @  À $ „ —	Û  i b p c r _2 - ª8€0†] €ta€?h  m€Yp€_ U€Ru€l€?p‚eh-€t€‹™P€1o ªg€a€& €!i€!¢e€.\ G€¬t¯ªm‚·g€A6€§\€T}¿\€›Z¥¸ƒ½-3G€{…ÄM\6 1Àc3MÀ 4@9ß[& \¨ +€R@UwÂ=©Áh  Ã” À5mÀRŠo@t@–  K@~hR N@LB’Å U@c>@k@Šb@ZsWÀSyE(hmÀ^veÂ~tH|- EA…t£ÀY• }N•zDh^1ÿ‘DLIáÿ‘bÂ•\uÀÔl@bÀwíê%G2½ 68 Cã-Gau6àtş7?u"u?G?G?Gíƒ?G¯?Grà¨  D¹•÷‘ OTj­  á\ªuàe c.¦ew"_¯¡;¸yGV`lKàkşxà¸ã £q?Œ#Beº^B @#¡ ïD1à7` /Œ;(knoU Sí`RR¬ˆ?(aâŞ?(àG1ÿ%§#0 7  1Wàèeï%0 à4än ½àÂy !Éaà9&à}5mNGàLIÿ%pPF û_o_oL]?ƒ?ƒ3ƒÿßƒ±ƒ2 5_HÛ°,qS4°ñ%8ğ%¿£ÿ9õ‚ fŞ%LğşK_]ß`ßÑ%¿•¿•¿¿•±•»??;B0„×1 %5'3ğÿ7œUàß$  Ñ/îPƒ—Xß7dß$Pß7û¨¨s²/¨ÿŸŸÛ1Ù$Cß$Ô$8Ğ$q+Iß§  ¿  µëğ7KWM9Ÿß¦ı‘´ 0J¿º±ºŸ^×¦¿Ÿ^“^ıŸŸ™CPDëß€•»30`80 ?&Qw j^8V^Sğ I O0£ßßßÿr9–_^Î?1½EPI1 ]94°“ú1M2~·QÍ&RPW ÑÙR FÿLLLÿÍŸ^Ğİßáµ9}_dR__ñ:C¿òq1 ]±^ñq2ğL·ı^ym&±„T0MèP A_IğFu_díğdp"ñA ĞKŸõÑõWr0°õ9 ´ 2 9 2 1  6   b y  t e s )    UàÔúj× ÛÔ  ô(   L@  ‚ ¬l T h ¬   D L   €C F G M R 3 ¦. d ‚l   w a ¦ˆ  m p p j¢d F u>p jt M  }o [e+ Y: 	" ]: €\ W i n Wªo Ss s ±s³
-ms\…"  ª
- §o kd u   0 x€0„ª7€bE€D€4†ˆ  (€`i z€G2‚™1 8 4€N»›O€JE A ^U€¨÷›U!íME@`2uÖM8@L0ÀšAVé›Ô jÎ›o@eš@tïÅ°kšÏïJ7À}EÏ˜1ÀQ9@˜QKeÕVçPKD E V€ O B J æ¿?s/s1?&£#§rEàk5&á%6à%9°™ù%T q®Kk ‚n`Ct %£ÿ˜ÿ˜å˜P rP o g  a ¢ ­`i¢YašV K Îxà›ã a\ /¿'U«'C e7vs5bi4 t-sM+ÁD N âS [P IM¿Àà£üL s!×¥À1¿%«%D I!J£­s3 7½`À7`&/çÿ%ë%W %ø2 _â/s¿æáñÿ%óé%l ÿs±µ9ºE„Bß%,±30†&Ñ†ÿ%¿L•† fß¾9Ñ%Ÿ%ÿ…ŸtP7Q†«ùŸdPwğ~\0 ~y0 ™»??;E¯P1 ?%2P%68R %  ·˜lÕp’bsĞ–-0_%/¿˜³š?L¿CĞ8\ «?L7LGğtŞšmPjnPOw€\ğ¦Ñœ\•Oi° sğ
+    // backslashes used in plain text still get rendered. But allowing
+    // escaping anything else provides a very flexible escape mechanism,
+    // regardless of how this grammar is extended.
+    match: inlineRegex(/^\\([^0-9A-Za-z\s])/),
+    parse(capture) {
+      return {
+        type: "text",
+        content: capture[1],
+      };
+    },
+  });
+
+  defaultRules.add({
+    name: "tableSeparator",
+
+    match(source, state) {
+      if (!state.inTable) {
+        return null;
+      }
+
+      return /^ *\| */.exec(source);
+    },
+    parse() {
+      return {
+        type: "tableSeparator",
+      };
+    },
+  });
+
+  defaultRules.add({
+    name: "autolink",
+    match: inlineRegex(/^<([^: >]+:\/[^ >]+)>/),
+    parse(capture) {
+      return {
+        type: "link",
+        content: [
+          {
+            type: "text",
+            content: capture[1],
+          },
+        ],
+        target: capture[1],
+      };
+    },
+  });
+
+  defaultRules.add({
+    name: "mailto",
+    match: inlineRegex(/^<([^ >]+@[^ >]+)>/),
+    parse(capture) {
+      const address = capture[1];
+      let target = capture[1]; // Check for a `mailto:` already existing in the link:
+
+      if (!AUTOLINK_MAILTO_CHECK_R.test(target)) {
+        target = "mailto:" + target;
+      }
+
+      return {
+        type: "link",
+        content: [
+          {
+            type: "text",
+            content: address,
+          },
+        ],
+        target: target,
+      };
+    },
+  });
+
+  defaultRules.add({
+    name: "url",
+    match: inlineRegex(/^(https?:\/\/[^\s<]+[^<.,:;"')\]\s])/),
+    parse(capture) {
+      return {
+        type: "link",
+        content: [
+          {
+            type: "text",
+            content: capture[1],
+          },
+        ],
+        target: capture[1],
+        title: undefined,
+      };
+    },
+  });
+
+  defaultRules.add({
+    name: "link",
+    match: inlineRegex(
+      new RegExp(
+        "^\\[(" + LINK_INSIDE + ")\\]\\(" + LINK_HREF_AND_TITLE + "\\)",
+      ),
+    ),
+    parse(capture, parse, state) {
+      const link = {
+        content: parse(capture[1], state),
+        target: unescapeUrl(capture[2]),
+        title: capture[3],
+      };
+      return link;
+    },
+  });
+
+  defaultRules.add({
+    name: "image",
+    match: inlineRegex(
+      new RegExp(
+        "^!\\[(" + LINK_INSIDE + ")\\]\\(" + LINK_HREF_AND_TITLE + "\\)",
+      ),
+    ),
+    parse: function (capture) {
+      const image = {
+        alt: capture[1],
+        target: unescapeUrl(capture[2]),
+        title: capture[3],
+      };
+      return image;
+    },
+  });
+
+  defaultRules.add({
+    name: "reflink",
+    match: inlineRegex(
+      new RegExp(
+        // The first [part] of the link
+        "^\\[(" +
+          LINK_INSIDE +
+          ")\\]" + // The [ref] target of the link
+          "\\s*\\[([^\\]]*)\\]",
+      ),
+    ),
+    parse(capture, parse, state) {
+      return parseRef(capture, state, {
+        type: "link",
+        content: parse(capture[1], state),
+      });
+    },
+  });
+
+  defaultRules.add({
+    name: "refimage",
+    match: inlineRegex(
+      new RegExp(
+        // The first [part] of the link
+        "^!\\[(" +
+          LINK_INSIDE +
+          ")\\]" + // The [ref] target of the link
+          "\\s*\\[([^\\]]*)\\]",
+      ),
+    ),
+    parse(capture, parse, state) {
+      return parseRef(capture, state, {
+        type: "image",
+        alt: capture[1],
+      });
+    },
+  });
+
+  defaultRules.add({
+    name: "em",
+    /* same as strong/u */
+    match: inlineRegex(
+      new RegExp(
+        // only match _s surrounding words.
+        "^\\b_" +
+          "((?:__|\\\\[\\s\\S]|[^\\\\_])+?)_" +
+          "\\b" + // Or match *s:
+          "|" + // Only match *s that are followed by a non-space:
+          "^\\*(?=\\S)(" + // Match at least one of:
+          "(?:" + //  - `**`: so that bolds inside italics don't close the
+          //          italics
+          "\\*\\*|" + //  - escape sequence: so escaped *s don't close us
+          "\\\\[\\s\\S]|" + //  - whitespace: followed by a non-* (we don't
+          //          want ' *' to close an italics--it might
+          //          start a list)
+          "\\s+(?:\\\\[\\s\\S]|[^\\s\\*\\\\]|\\*\\*)|" + //  - non-whitespace, non-*, non-backslash characters
+          "[^\\s\\*\\\\]" +
+          ")+?" + // followed by a non-space, non-* then *
+          ")\\*(?!\\*)",
+      ),
+    ),
+    quality(capture) {
+      // precedence by length, `em` wins ties:
+      return capture[0].length + 0.2;
+    },
+    parse(capture, parse, state) {
+      return {
+        content: parse(capture[2] || capture[1], state),
+      };
+    },
+  });
+
+  defaultRules.add({
+    name: "strong",
+    /* same as em */
+    match: inlineRegex(/^\*\*((?:\\[\s\S]|[^\\])+?)\*\*(?!\*)/),
+    quality(capture) {
+      // precedence by length, wins ties vs `u`:
+      return capture[0].length + 0.1;
+    },
+    parse: parseCaptureInline,
+  });
+
+  defaultRules.add({
+    name: "u",
+    /* same as em&strong; increment for next rule */
+    match: inlineRegex(/^__((?:\\[\s\S]|[^\\])+?)__(?!_)/),
+    quality(capture) {
+      // precedence by length, loses all ties
+      return capture[0].length;
+    },
+    parse: parseCaptureInline,
+  });
+
+  defaultRules.add({
+    name: "del",
+    match: inlineRegex(/^~~(?=\S)((?:\\[\s\S]|~(?!~)|[^\s~\\]|\s(?!~~))+?)~~/),
+    parse: parseCaptureInline,
+  });
+
+  defaultRules.add({
+    name: "inlineCode",
+    match: inlineRegex(/^(`+)([\s\S]*?[^`])\1(?!`)/),
+    parse(capture) {
+      return {
+        content: capture[2].replace(INLINE_CODE_ESCAPE_BACKTICKS_R, "$1"),
+      };
+    },
+  });
+
+  defaultRules.add({
+    name: "br",
+    match: anyScopeRegex(/^ {2,}\n/),
+    parse: ignoreCapture,
+  });
+
+  defaultRules.add({
+    name: "text",
+    // Here we look for anything followed by non-symbols,
+    // double newlines, or double-space-newlines
+    // We break on any symbol characters so that this grammar
+    // is easy to extend without needing to modify this regex
+    match: anyScopeRegex(
+      /^[\s\S]+?(?=[^0-9A-Za-z\s\u00c0-\uffff]|\n\n| {2,}\n|\w+:\S|$)/,
+    ),
+    parse: function (capture) {
+      return {
+        content: capture[0],
+      };
+    },
+  });
+}

@@ -29,4 +29,18 @@ export function jsxDEV(
 // jsxs
 export { jsx as jsxs };
 
+declare global {
+  namespace JSX {
+    interface IntrinsicElements {
+      [name: string]: Record<string, unknown>;
+    }
+    interface ElementChildrenAttribute {
+      children: {};
+    }
+    type Element = engine.Node;
+    type ElementType = keyof IntrinsicElements | engine.Component;
+    type ElementClass = ReturnType<engine.Component>;
+  }
+}
+
 import * as engine from "./ssr.ts";

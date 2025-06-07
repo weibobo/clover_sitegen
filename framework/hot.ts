@@ -162,7 +162,7 @@ function loadMarko(module: NodeJS.Module, filepath: string) {
     ) + '\nimport { Script as CloverScriptInclude } from "#sitegen";';
   }
 
-  src = marko.compileSync(filepath, {}).code;
+  src = marko.compileSync(src, filepath).code;
   src = src.replace("marko/debug/html", "#ssr/marko");
   return loadEsbuildCode(module, filepath, src);
 }
@@ -174,7 +174,7 @@ function loadMdx(module: NodeJS.Module, filepath: string) {
   return loadEsbuildCode(module, filepath, src);
 }
 
-function loadCss(module: NodeJS.Module, filepath: string) {
+function loadCss(module: NodeJS.Module, _filepath: string) {
   module.exports = {};
 }
 
@@ -227,6 +227,12 @@ declare global {
       ): unknown;
     }
   }
+}
+declare module "node:module" {
+  export function _resolveFilename(
+    id: string,
+    parent: NodeJS.Module,
+  ): unknown;
 }
 
 import * as fs from "./fs.ts";
