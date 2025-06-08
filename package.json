@@ -15,7 +15,9 @@
     "typescript": "^5.8.3"
   },
   "imports": {
-    "#sitegen": "./framework/sitegen-lib.ts",
+    "#backend": "./src/backend.ts",
+    "#sitegen": "./framework/lib/sitegen.ts",
+    "#sitegen/*": "./framework/lib/*.ts",
     "#sqlite": "./framework/sqlite.ts",
     "#ssr": "./framework/engine/ssr.ts",
     "#ssr/jsx-dev-runtime": "./framework/engine/jsx-runtime.ts",
@@ -26,6 +28,7 @@
       "production": "marko/production",
       "node": "marko/debug/html"
     },
+    "#hono": "hono",
     "#hono/platform": {
       "bun": "hono/bun",
       "deno": "hono/deno",

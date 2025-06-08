@@ -34,7 +34,7 @@ export function writeMkdirSync(file: string, contents: Buffer | string) {
 
 export function readDirRecOptionalSync(dir: string) {
   try {
-    return readdirSync(dir, { withFileTypes: true });
+    return readdirSync(dir, { recursive: true, withFileTypes: true });
   } catch (err: any) {
     if (err.code === "ENOENT") return [];
     throw err;

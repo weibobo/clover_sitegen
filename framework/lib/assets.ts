@@ -26,13 +26,26 @@ export async function reloadSync() {
   };
 }
 
-export async function assetMiddleware(c: Context, next: Next) {
+export async function middleware(c: Context, next: Next) {
   if (!assets) await reload();
   const asset = assets!.map[c.req.path];
   if (asset) {
     return assetInner(c, asset, 200);
   }
   return next();
+}
+
+export async function notFound(c: Context) {
+  if (!assets) await reload();
+  let pathname = c.req.path;
+  do {
+    const asset = assets!.map[pathname + "/404"];
+    if (asset) return assetInner(c, asset, 404);
+    pathname = pathname.slice(0, pathname.lastIndexOf("/"));
+  } while (pathname);
+  const asset = assets!.map["/404"];
+  if (asset) return assetInner(c, asset, 404);
+  return c.text("the 'Not Found' page was not found", 404);
 }
 
 export async function serveAsset(
@@ -62,14 +75,13 @@ function assetInner(c: Context, asset: BuiltAsset, status: StatusCode) {
   if (ifnonematch) {
     const etag = asset.headers.ETag;
     if (etagMatches(etag, ifnonematch)) {
-      c.res = new Response(null, {
+      return c.res = new Response(null, {
         status: 304,
         statusText: "Not Modified",
         headers: {
           ETag: etag,
         },
       });
-      return;
     }
   }
   const acceptEncoding = c.req.header("Accept-Encoding") ?? "";
@@ -90,11 +102,11 @@ function assetInner(c: Context, asset: BuiltAsset, status: StatusCode) {
   } else {
     body = subarrayAsset(asset.raw);
   }
-  c.res = new Response(body, { headers, status });
+  return c.res = new Response(body, { headers, status });
 }
 
-import * as fs from "./fs.ts";
+import * as fs from "../fs.ts";
 import type { Context, Next } from "hono";
 import type { StatusCode } from "hono/utils/http-status";
-import type { BuiltAsset, BuiltAssetMap, View } from "./incremental.ts";
+import type { BuiltAsset, BuiltAssetMap, View } from "../incremental.ts";
 import { Buffer } from "node:buffer";

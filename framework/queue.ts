@@ -165,6 +165,10 @@ export class Queue<T, R> {
 
     if (bar) bar[method]();
   }
+
+  get active(): boolean {
+    return this.#active.length !== 0;
+  }
 }
 
 const cwd = process.cwd();
