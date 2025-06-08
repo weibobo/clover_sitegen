@@ -27,8 +27,7 @@ hot.load("node:repl").start({
 });
 
 setTimeout(() => {
-  hot.reloadRecursive("./framework/engine/ssr.ts");
-  hot.reloadRecursive("./framework/bundle.ts");
+  hot.reloadRecursive("./framework/generate.tsx");
 }, 100);
 
 async function evaluate(code) {
@@ -41,11 +40,11 @@ async function evaluate(code) {
   if (code[0] === "=") {
     try {
       const result = await eval(code[1]);
-      console.log(inspect(result));
+      console.info(inspect(result));
     } catch (err) {
       if (err instanceof SyntaxError) {
         const result = await eval("(async() => { return " + code + " })()");
-        console.log(inspect(result));
+        console.info(inspect(result));
       } else {
         throw err;
       }

@@ -1,5 +1,3 @@
-// Sitegen! Clover's static site generator, built with love.
-
 export function main() {
   return withSpinner({
     text: "Recovering State",
@@ -26,8 +24,8 @@ async function sitegen(status: Spinner) {
   const incr = new Incremental();
 
   // Sitegen reviews every defined section for resources to process
-  const sections: Section[] =
-    require(path.join(root, "sections.ts")).siteSections;
+  const sections: sg.Section[] =
+    require(path.join(root, "site.ts")).siteSections;
 
   // Static files are compressed and served as-is.
   // - "{section}/static/*.png"
@@ -43,8 +41,6 @@ async function sitegen(status: Spinner) {
   // Note that '.client.ts' can be placed anywhere in the file structure.
   // - "{section}/scripts/*.client.ts"
   let scripts: FileItem[] = [];
-  // 'backend.ts'
-  const backendFiles = [];
 
   // -- Scan for files --
   status.text = "Scanning Project";
@@ -88,11 +84,6 @@ async function sitegen(status: Spinner) {
         list.push({ id, file: path.join(item.parentPath, item.name) });
       }
     }
-    let backendFile = [
-      sectionPath("backend.ts"),
-      sectionPath("backend.tsx"),
-    ].find((file) => fs.existsSync(file));
-    if (backendFile) backendFiles.push(backendFile);
   }
   scripts = scripts.filter(({ file }) => !file.match(/\.client\.[tj]sx?/));
   const globalCssPath = join("global.css");
@@ -215,7 +206,7 @@ async function sitegen(status: Spinner) {
   // -- copy/compress static files --
   async function doStaticFile(item: FileItem) {
     const body = await fs.readFile(item.file);
-    incr.putAsset({
+    await incr.putAsset({
       srcId: "static:" + item.file,
       key: item.id,
       body,
@@ -250,7 +241,7 @@ async function sitegen(status: Spinner) {
               ),
           ).map((x) => `{${x}}`).join("\n"),
         });
-        incr.putAsset({
+        await incr.putAsset({
           srcId: "page:" + page.file,
           key: page.id,
           body: doc,
@@ -295,7 +286,6 @@ function wrapDocument({
   }</head><body>${body}${scripts ? `<script>${scripts}</script>` : ""}</body>`;
 }
 
-import type { Section } from "./sitegen-lib.ts";
 import { OnceMap, Queue } from "./queue.ts";
 import { Incremental } from "./incremental.ts";
 import * as bundle from "./bundle.ts";
@@ -304,6 +294,6 @@ import * as fs from "./fs.ts";
 import { Spinner, withSpinner } from "@paperclover/console/Spinner";
 import * as meta from "./meta.ts";
 import * as ssr from "./engine/ssr.ts";
-import * as sg from "./sitegen-lib.ts";
+import * as sg from "#sitegen";
 import * as hot from "./hot.ts";
 import * as path from "node:path";

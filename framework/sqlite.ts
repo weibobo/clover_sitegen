@@ -41,11 +41,8 @@ export class WrappedDatabase {
         (key, version) values (?, ?);
       `),
     ));
-    const { changes, lastInsertRowid } = s.run(name, 1);
-    console.log(changes, lastInsertRowid);
-    if (changes === 1) {
-      this.node.exec(schema);
-    }
+    const { changes } = s.run(name, 1);
+    if (changes === 1) this.node.exec(schema);
   }
 
   prepare<Args extends unknown[] = [], Result = unknown>(

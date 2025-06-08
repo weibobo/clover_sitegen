@@ -146,6 +146,7 @@ function loadEsbuildCode(module: NodeJS.Module, filepath: string, src: string) {
     target: "esnext",
     jsx: "automatic",
     jsxImportSource: "#ssr",
+    sourcefile: filepath,
   }).code;
   return module._compile(src, filepath, "commonjs");
 }
@@ -162,8 +163,6 @@ function loadMarko(module: NodeJS.Module, filepath: string) {
     ) + '\nimport { Script as CloverScriptInclude } from "#sitegen";\n';
   }
 
-  console.log(src);
-  console.log("---");
   src = marko.compileSync(src, filepath).code;
   src = src.replace("marko/debug/html", "#ssr/marko");
   return loadEsbuildCode(module, filepath, src);

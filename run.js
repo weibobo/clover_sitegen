@@ -18,7 +18,7 @@ import process from "node:process";
 const hot = await import("./framework/hot.ts");
 
 const console = hot.load("@paperclover/console");
-globalThis.console.log = console.info;
+globalThis.console["log"] = console.info;
 globalThis.console.info = console.info;
 globalThis.console.warn = console.warn;
 globalThis.console.error = console.error;
