@@ -1,6 +1,8 @@
 // Import this file with 'import * as sg from "#sitegen";'
 export type ScriptId = string;
 
+const frameworkDir = path.dirname(import.meta.dirname);
+
 export interface SitegenRender {
   scripts: Set<ScriptId>;
 }
@@ -22,7 +24,7 @@ export function getRender() {
 /** Add a client-side script to the page. */
 export function addScript(id: ScriptId) {
   const srcFile: string = util.getCallSites()
-    .find((site) => !site.scriptName.startsWith(import.meta.dirname))!
+    .find((site) => !site.scriptName.startsWith(frameworkDir))!
     .scriptName;
   const filePath = hot.resolveFrom(srcFile, id);
   if (
@@ -44,6 +46,7 @@ export interface Section {
   root: string;
 }
 
-import * as ssr from "./engine/ssr.ts";
+import * as ssr from "../engine/ssr.ts";
 import * as util from "node:util";
-import * as hot from "./hot.ts";
+import * as hot from "../hot.ts";
+import * as path from "node:path";

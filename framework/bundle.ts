@@ -49,7 +49,7 @@ export async function bundleClientJavaScript(
   const publicScriptRoutes = extraPublicScripts.map((file) =>
     path.basename(file).replace(/\.client\.[tj]sx?/, "")
   );
-  const promises: Promise<unknown>[] = [];
+  const promises: Promise<void>[] = [];
   // TODO: add a shared build hash to entrypoints, derived from all the chunk hashes.
   for (const file of bundle.outputFiles) {
     let route = file.path.replace(/^.*!/, "").replaceAll("\\", "/");
@@ -73,10 +73,23 @@ export async function bundleClientJavaScript(
       }));
     }
   }
+  await Promise.all(promises);
+}
 
-  if (promises.length > 0) {
-    await Promise.all(promises);
-  }
+export async function bundleServerJavaScript(entryPoint: string) {
+  const bundle = await esbuild.build({
+    bundle: true,
+    chunkNames: "/js/c.[hash]",
+    entryNames: "/js/[name]",
+    assetNames: "/asset/[hash]",
+    entryPoints: [entryPoint],
+    format: "esm",
+    minify: true,
+    outdir: "/out!",
+    plugins,
+    splitting: true,
+    write: false,
+  });
 }
 
 import * as esbuild from "esbuild";

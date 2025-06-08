@@ -7,7 +7,6 @@
 // all its imports) to map to the build of a page, which produces an HTML file
 // plus a list of scripts.
 
-import { Buffer } from "node:buffer";
 interface ArtifactMap {
   asset: Asset;
   script: string;
@@ -126,18 +125,17 @@ export class Incremental {
       },
       hash,
     };
+    const a = this.put({ ...info, type: "asset", value });
     if (!this.compress.has(hash)) {
       const label = info.key;
       this.compress.set(hash, {
         zstd: undefined,
         gzip: undefined,
       });
-      await Promise.all([
-        this.compressQueue.add({ label, buffer, algo: "zstd", hash }),
-        this.compressQueue.add({ label, buffer, algo: "gzip", hash }),
-      ]);
+      this.compressQueue.add({ label, buffer, algo: "zstd", hash });
+      this.compressQueue.add({ label, buffer, algo: "gzip", hash });
     }
-    return this.put({ ...info, type: "asset", value });
+    return a;
   }
 
   async compressImpl({ algo, buffer, hash }: CompressJob) {
@@ -167,16 +165,18 @@ export class Incremental {
   }
 
   async wait() {
-    await this.compressQueue.done({ method: "stop" });
+    await this.compressQueue.done({ method: "success" });
   }
+
   async flush() {
+    ASSERT(!this.compressQueue.active);
     const writer = new BufferWriter();
     const asset = Object.fromEntries(
       Array.from(this.out.asset, ([key, { buffer, hash, headers }]) => {
         const raw = writer.write(buffer, hash);
         const { gzip: gzipBuf, zstd: zstdBuf } = this.compress.get(hash) ?? {};
-        const gzip = gzipBuf ? writer.write(gzipBuf, hash) : null;
-        const zstd = zstdBuf ? writer.write(zstdBuf, hash) : null;
+        const gzip = gzipBuf ? writer.write(gzipBuf, hash + ".gz") : null;
+        const zstd = zstdBuf ? writer.write(zstdBuf, hash + ".zstd") : null;
         return [key, {
           raw,
           gzip,
@@ -252,10 +252,6 @@ export interface SerializedMeta {
   script: [key: string, value: string][];
 }
 
-function never(): never {
-  throw new Error("Impossible");
-}
-
 import * as path from "node:path";
 import * as fs from "./fs.ts";
 import * as zlib from "node:zlib";
@@ -263,3 +259,4 @@ import * as util from "node:util";
 import { Queue } from "./queue.ts";
 import * as hot from "./hot.ts";
 import * as mime from "./mime.ts";
+import { Buffer } from "node:buffer";
