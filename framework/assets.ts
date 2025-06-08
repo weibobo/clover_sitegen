@@ -97,3 +97,4 @@ import * as fs from "./fs.ts";
 import type { Context, Next } from "hono";
 import type { StatusCode } from "hono/utils/http-status";
 import type { BuiltAsset, BuiltAssetMap, View } from "./incremental.ts";
+import { Buffer } from "node:buffer";

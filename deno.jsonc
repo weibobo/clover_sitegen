@@ -1,6 +1,6 @@
 {
   "lint": {
-    "exclude": ["framework/meta"], // OLD
+    "exclude": ["src"], // OLD
     "rules": {
       "exclude": [
         "no-explicit-any" // TODO
