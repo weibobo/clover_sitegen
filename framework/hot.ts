@@ -157,11 +157,13 @@ function loadMarko(module: NodeJS.Module, filepath: string) {
   // bare client import statements to it's own usage.
   if (src.match(/^\s*client\s+import\s+["']/m)) {
     src = src.replace(
-      /^\s*client\s+import\s+("[^"]+|'[^']+)[^\n]+/m,
+      /^\s*client\s+import\s+("[^"]+"|'[^']+')[^\n]+/m,
       "<CloverScriptInclude src=$1 />",
-    ) + '\nimport { Script as CloverScriptInclude } from "#sitegen";';
+    ) + '\nimport { Script as CloverScriptInclude } from "#sitegen";\n';
   }
 
+  console.log(src);
+  console.log("---");
   src = marko.compileSync(src, filepath).code;
   src = src.replace("marko/debug/html", "#ssr/marko");
   return loadEsbuildCode(module, filepath, src);

@@ -1,8 +1,3 @@
-import { Progress } from "@paperclover/console/Progress";
-import { Spinner } from "@paperclover/console/Spinner";
-import * as path from "node:path";
-import process from "node:process";
-
 interface QueueOptions<T, R> {
   name: string;
   fn: (item: T, spin: Spinner) => Promise<R>;
@@ -204,3 +199,8 @@ export class OnceMap<T> {
     return result;
   }
 }
+
+import { Progress } from "@paperclover/console/Progress";
+import { Spinner } from "@paperclover/console/Spinner";
+import * as path from "node:path";
+import process from "node:process";

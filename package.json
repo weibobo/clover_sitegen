@@ -1,5 +1,4 @@
 {
-  "private": true,
   "type": "module",
   "dependencies": {
     "@hono/node-server": "^1.14.3",
@@ -23,9 +22,9 @@
     "#ssr/jsx-runtime": "./framework/engine/jsx-runtime.ts",
     "#ssr/marko": "./framework/engine/marko-runtime.ts",
     "#marko/html": {
-      "development": "marko/debug/html",
-      "production": "marko/html",
-      "types": "marko/html"
+      "types": "marko/html",
+      "production": "marko/production",
+      "node": "marko/debug/html"
     },
     "#hono/platform": {
       "bun": "hono/bun",
