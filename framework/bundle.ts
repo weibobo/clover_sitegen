@@ -1,5 +1,4 @@
 // This file implements client-side bundling, mostly wrapping esbuild.
-import process from "node:process";
 const plugins: esbuild.Plugin[] = [
   // There are currently no plugins needed by 'paperclover.net'
 ];
@@ -80,6 +79,7 @@ export async function bundleClientJavaScript(
   }
 }
 
-import * as path from "node:path";
 import * as esbuild from "esbuild";
+import * as path from "node:path";
+import process from "node:process";
 import { Incremental } from "./incremental.ts";

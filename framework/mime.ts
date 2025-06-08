@@ -1,29 +1,30 @@
-const db = new Map(
-  fs.readFileSync(path.join(import.meta.dirname, "mime.txt"), "utf8")
-    .split("\n").filter(Boolean).map((line) =>
-      line.split(/\s+/) as [string, string]
-    ),
-);
+const entries = fs.readFileSync(
+  path.join(import.meta.dirname, "mime.txt"),
+  "utf8",
+)
+  .split("\n")
+  .map((line) => line.trim())
+  .filter((line) => line && !line.startsWith("#"))
+  .map((line) => line.split(/\s+/, 2) as [string, string]);
+const extensions = new Map(entries.filter((x) => x[0].startsWith(".")));
+const fullNames = new Map(entries.filter((x) => !x[0].startsWith(".")));
 
 /**
  * Accepts:
- * - Full file path
+ * - Full file path or basename
  * - Extension (with or without dot)
  */
 export function contentTypeFor(file: string) {
-  if (file.includes("/") || file.includes("\\")) {
-    // Some file names are special cased.
-    switch (path.basename(file)) {
-      case "rss.xml":
-        return "application/rss+xml";
-    }
-
-    file = path.extname(file);
-  }
+  const slash = file.indexOf("/");
+  if (slash !== -1) file = file.slice(slash + 1);
   const dot = file.indexOf(".");
   if (dot === -1) file = "." + file;
-  else if (dot > 0) file = file.slice(dot);
-  return db.get(file) ?? "application/octet-stream";
+  else if (dot > 0) {
+    let entry = fullNames.get(file);
+    if (entry) return entry;
+    file = file.slice(dot);
+  }
+  return extensions.get(file) ?? "application/octet-stream";
 }
 
 import * as fs from "./fs.ts";

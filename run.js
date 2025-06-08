@@ -1,6 +1,5 @@
 // This file allows using Node.js in combination with
 // all available plugins. Usage: "node run <script>"
-import * as path from "node:path";
 import * as util from "node:util";
 import process from "node:process";
 
@@ -47,9 +46,21 @@ if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
     console.error("usage: node run <script> [...args]");
     process.exit(1);
   }
-  const file = path.resolve(process.argv[2]);
+  let found;
+  for (const dir of ["./", "./src/", "./framework/"]) {
+    try {
+      found = hot.resolveFrom(import.meta.filename, dir + process.argv[2]);
+      break;
+    } catch (e) {
+      continue;
+    }
+  }
+  if (!found) {
+    console.error("Cannot find script: " + process.argv[2]);
+    process.exit(1);
+  }
   process.argv = [process.argv[0], ...process.argv.slice(2)];
-  hot.load(file).main?.();
+  hot.load(found).main?.();
 }
 
 export { hot };

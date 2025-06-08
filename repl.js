@@ -18,7 +18,7 @@ hot.load("node:repl").start({
       .catch((err) => {
         // TODO: improve @paperclover/console's ability to print AggregateError
         // and errors with extra random properties
-        console.error(inspect(err));
+        console.error(util.inspect(err));
       })
       .then((result) => done(null, result));
   },
