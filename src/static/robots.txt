@@ -1,59 +1,6 @@
-// __esModule
-true
+User-agent: *
+Allow: /
 
-// getEnd
-function getEnd(file, node) {
-  // Restore if merged: https://github.com/babel/babel/pull/16849
-  // if (node.end != null) {
-  //   return node.end;
-  // }
-
-  if (node.loc) {
-    return locToIndex(file, node.loc.end);
-  }
-
-  return null;
-}
-
-// getLoc
-function getLoc(file, index) {
-  return findLoc(getLineIndexes(file), 0, index);
-}
-
-// getLocRange
-function getLocRange(file, start, end) {
-  const lineIndexes = getLineIndexes(file);
-  const startLoc = findLoc(lineIndexes, 0, start);
-
-  if (startLoc) {
-    const endLoc =
-    start === end ? startLoc : findLoc(lineIndexes, startLoc.line - 1, end);
-
-    return {
-      start: startLoc,
-      end: endLoc
-    };
-  }
-}
-
-// getStart
-function getStart(file, node) {
-  // Restore if merged: https://github.com/babel/babel/pull/16849
-  // if (node.start != null) {
-  //   return node.start;
-  // }
-
-  if (node.loc) {
-    return locToIndex(file, node.loc.start);
-  }
-
-  return null;
-}
-
-// withLoc
-function withLoc(file, node, start, end) {
-  node.loc = getLocRange(file, start, end);
-  node.start = start;
-  node.end = end;
-  return node;
-}
+# Restrict access to media files to ensure bots do not unintentionally
+# break their license agreement (https://paperclover.net/license)
+Disallow: /file
