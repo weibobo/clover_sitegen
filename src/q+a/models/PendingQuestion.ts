@@ -66,7 +66,7 @@ const getByDateQuery = db.prepare<[qmid: number]>(`
   SELECT * FROM questions WHERE qmid = ? AND type = ${QuestionType.pending} LIMIT 1
 `).as(PendingQuestion);
 
-import { getDb } from "#sqlite";
+import { getDb } from "#sitegen/sqlite";
 import assert from "node:assert";
 import { QuestionType } from "./Question.ts";
 import { formatQuestionId } from "../format.ts";

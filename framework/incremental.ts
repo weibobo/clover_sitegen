@@ -252,11 +252,10 @@ export interface SerializedMeta {
   script: [key: string, value: string][];
 }
 
-import * as path from "node:path";
-import * as fs from "./fs.ts";
+import * as fs from "#sitegen/fs";
 import * as zlib from "node:zlib";
 import * as util from "node:util";
 import { Queue } from "./queue.ts";
 import * as hot from "./hot.ts";
-import * as mime from "./mime.ts";
+import * as mime from "#sitegen/mime";
 import { Buffer } from "node:buffer";

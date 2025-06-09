@@ -236,7 +236,7 @@ declare module "node:module" {
   ): unknown;
 }
 
-import * as fs from "./fs.ts";
+import * as fs from "./lib/fs.ts";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
