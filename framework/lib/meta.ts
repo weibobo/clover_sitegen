@@ -21,4 +21,4 @@ export interface AlternateType {
 export function renderMeta({ title }: Meta): string {
   return `<title>${esc(title)}</title>`;
 }
-import { escapeHtml as esc } from "./engine/ssr.ts";
+import { escapeHtml as esc } from "../engine/ssr.ts";
