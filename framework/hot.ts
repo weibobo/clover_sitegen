@@ -34,8 +34,6 @@ export interface FileStat {
   cssImportsRecursive: string[] | null;
   lastModified: number;
   imports: string[];
-  /* Used by 'incremental.ts' */
-  srcIds: string[];
 }
 let fsGraph = new Map<string, FileStat>();
 export function setFsGraph(g: Map<string, FileStat>) {
@@ -60,14 +58,6 @@ Module.prototype._compile = function (
   filename: string,
   format: "module" | "commonjs",
 ) {
-  fs.writeMkdirSync(
-    ".clover/debug-transpilation/" +
-      path.relative(projectRoot, filename).replaceAll("\\", "/").replaceAll(
-        "../",
-        "_/",
-      ).replaceAll("/", "."),
-    content,
-  );
   const result = ModulePrototypeUnderscoreCompile.call(
     this,
     content,
@@ -96,7 +86,6 @@ Module.prototype._compile = function (
         : null,
       imports,
       lastModified: stat.mtimeMs,
-      srcIds: [],
     });
   }
   return result;

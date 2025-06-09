@@ -1,115 +1,43 @@
-// __esModule
-true
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
 
-// parseArgs
-function parseArgs(file, str, sourceStart, sourceEnd) {
-  const parsed = parseExpression(file, `_(${str})`, sourceStart, sourceEnd, 2);
+<channel>
+  <title>paper clover</title>
+  <description>art</description>
+  <link>https://paperclover.net</link>
+  <item>
+    <title>clo's files &amp; cotyledon</title>
+    <link>https://paperclover.net/file</link>
+    <description>
+       i rewrote the file viewer to be nicer to use. as well as uploading about
+       10gb of old content. there's over a dozen hours worth of shit to explore.
+    </description>
+    <pubDate>Wed, 30 Apr 2025 00:00:00 -0000</pubDate>
+    <guid>https://paperclover.net/file</guid>
+  </item>
+  <item>
+    <title>waterfalls and gender identity update</title>
+    <link>https://paperclover.net/waterfalls</link>
+    <description>
+        this is a song about identity, jealousness, and the seasons. more
+        specifically, it's a personal account of how it felt realizing i
+        was a transgender woman. enjoy.
+    </description>
+    <pubDate>Wed, 01 Jan 2025 00:00:00 -0000</pubDate>
+    <guid>https://paperclover.net/waterfalls</guid>
+    
+    <enclosure url="https://paperclover.net/file/2025/waterfalls/waterfalls.mp4" 
+               type="video/mp4"/>
+    <media:content url="https://paperclover.net/file/2025/waterfalls/waterfalls.mp4" 
+                   type="video/mp4" 
+                   width="1920"
+                   height="1080">
+    </media:content>
+    <media:thumbnail url="https://paperclover.net/file/2025/waterfalls/thumbnail.jpeg" 
+                     width="1920" 
+                     height="1080"
+    />
+  </item>
+</channel>
 
-  if (parsed.type === "CallExpression") {
-    return parsed.arguments;
-  }
-
-  return [ensureParseError(file, parsed, sourceStart, sourceEnd)];
-}
-
-// parseExpression
-function parseExpression(
-file,
-str,
-sourceStart,
-sourceEnd,
-sourceOffset)
-{
-  return tryParse(file, true, str, sourceStart, sourceEnd, sourceOffset);
-}
-
-// parseParams
-function parseParams(file, str, sourceStart, sourceEnd) {
-  const parsed = parseExpression(
-    file,
-    `(${str})=>{}`,
-    sourceStart,
-    sourceEnd,
-    1
-  );
-
-  if (parsed.type === "ArrowFunctionExpression") {
-    return parsed.params;
-  }
-
-  return [ensureParseError(file, parsed, sourceStart, sourceEnd)];
-}
-
-// parseStatements
-function parseStatements(
-file,
-str,
-sourceStart,
-sourceEnd,
-sourceOffset)
-{
-  return tryParse(file, false, str, sourceStart, sourceEnd, sourceOffset);
-}
-
-// parseTemplateLiteral
-function parseTemplateLiteral(file, str, sourceStart, sourceEnd) {
-  const parsed = parseExpression(
-    file,
-    "`" + str + "`",
-    sourceStart,
-    sourceEnd,
-    1
-  );
-
-  if (parsed.type === "TemplateLiteral") {
-    return _compiler.types.templateLiteral(parsed.quasis, parsed.expressions);
-  }
-
-  return ensureParseError(file, parsed, sourceStart, sourceEnd);
-}
-
-// parseTypeArgs
-function parseTypeArgs(file, str, sourceStart, sourceEnd) {
-  const parsed = parseExpression(file, `_<${str}>`, sourceStart, sourceEnd, 2);
-
-  if (parsed.type === "TSInstantiationExpression") {
-    // typeArguments is Flow only (not TS), we need to use typeParameters
-    return parsed.typeParameters;
-  }
-
-  return [ensureParseError(file, parsed, sourceStart, sourceEnd)];
-}
-
-// parseTypeParams
-function parseTypeParams(file, str, sourceStart, sourceEnd) {
-  const parsed = parseExpression(
-    file,
-    `<${str}>()=>{}`,
-    sourceStart,
-    sourceEnd,
-    1
-  );
-
-  if (parsed.type === "ArrowFunctionExpression") {
-    return parsed.typeParameters;
-  }
-
-  return [ensureParseError(file, parsed, sourceStart, sourceEnd)];
-}
-
-// parseVar
-function parseVar(file, str, sourceStart, sourceEnd) {
-  const parsed = parseExpression(
-    file,
-    `(${str})=>{}`,
-    sourceStart,
-    sourceEnd,
-    1
-  );
-
-  if (parsed.type === "ArrowFunctionExpression" && parsed.params.length === 1) {
-    return parsed.params[0];
-  }
-
-  return ensureParseError(file, parsed, sourceStart, sourceEnd);
-}
+</rss>

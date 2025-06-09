@@ -34,11 +34,19 @@ export function preprocess(css: string, theme: Theme): string {
   );
 }
 
+export interface Output {
+  text: string;
+  sources: string[];
+}
+
 export async function bundleCssFiles(
   cssImports: string[],
   theme: Theme,
   dev: boolean = false,
-): Promise<string> {
+): Promise<Output> {
+  cssImports = cssImports.map((file) =>
+    path.isAbsolute(file) ? path.relative(hot.projectRoot, file) : file
+  );
   const plugin = {
     name: "clover",
     setup(b) {
@@ -68,13 +76,14 @@ export async function bundleCssFiles(
   const build = await esbuild.build({
     bundle: true,
     entryPoints: ["$input$"],
-    write: false,
-    external: ["*.woff2"],
-    target: ["ie11"],
-    plugins: [plugin],
+    external: ["*.woff2", "*.ttf", "*.png", "*.jpeg"],
+    metafile: true,
     minify: !dev,
+    plugins: [plugin],
+    target: ["ie11"],
+    write: false,
   });
-  const { errors, warnings, outputFiles } = build;
+  const { errors, warnings, outputFiles, metafile } = build;
   if (errors.length > 0) {
     throw new AggregateError(errors, "CSS Build Failed");
   }
@@ -82,8 +91,15 @@ export async function bundleCssFiles(
     throw new AggregateError(warnings, "CSS Build Failed");
   }
   if (outputFiles.length > 1) throw new Error("Too many output files");
-  return outputFiles[0].text;
+  return {
+    text: outputFiles[0].text,
+    sources: Object.keys(metafile.outputs["$input$.css"].inputs)
+      .filter((x) => x !== "input:."),
+  };
 }
 
 import * as esbuild from "esbuild";
 import * as fs from "#sitegen/fs";
+import * as hot from "./hot.ts";
+import * as path from "node:path";
+import { Incremental } from "./incremental.ts";
