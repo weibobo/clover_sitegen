@@ -115,4 +115,4 @@ const updateByQmidQuery = db.prepare<
 `);
 
 import { formatQuestionId } from "../format.ts";
-import { getDb } from "#sqlite";
+import { getDb } from "#sitegen/sqlite";

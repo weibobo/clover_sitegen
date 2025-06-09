@@ -59,6 +59,6 @@ export function hasAdminToken(c: Context) {
   return token && compareToken(token);
 }
 
-import * as fs from "fs";
+import * as fs from "node:fs";
 import type { Context, Next } from "hono";
 import { serveAsset } from "#sitegen/assets";

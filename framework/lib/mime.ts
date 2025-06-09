@@ -27,5 +27,5 @@ export function contentTypeFor(file: string) {
   return extensions.get(file) ?? "application/octet-stream";
 }
 
-import * as fs from "./fs.ts";
+import * as fs from "#sitegen/fs";
 import * as path from "node:path";

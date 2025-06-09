@@ -30,7 +30,7 @@ async function removeDuplicateSlashes(c: Context, next: Next) {
   await next();
 }
 
-import { Hono } from "#hono";
+import { type Context, Hono, type Next } from "#hono";
 import { logger } from "hono/logger";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import * as assets from "#sitegen/assets";
