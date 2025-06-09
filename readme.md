@@ -33,6 +33,11 @@ Included is `src`, which contains `paperclover.net`. Website highlights:
 
 ## Development
 
+minimum system requirements:
+- a cpu with at least 1 core.
+- random access memory.
+- windows 7 or later, macos, or linux operating system.
+
 ```
 npm install
 

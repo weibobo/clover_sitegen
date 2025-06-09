@@ -1,54 +1,50 @@
 // `Incremental` contains multiple maps for the different parts of a site
 // build, and tracks reused items across builds. It also handles emitting and
 // updating the built site. This structure is self contained and serializable.
-//
-// Tracking is simple: Files map to one or more 'source IDs', which map to one
-// or more 'artifact'. This two layer approach allows many files (say a page +
-// all its imports) to map to the build of a page, which produces an HTML file
-// plus a list of scripts.
+
+type SourceId = string; // relative to project root, e.g. 'src/global.css'
+type ArtifactId = string; // `${ArtifactType}#${string}`
+type Sha1Id = string; // Sha1 hex string
 
 interface ArtifactMap {
   asset: Asset;
   script: string;
 }
-type AllArtifactMaps = {
-  [K in keyof ArtifactMap]: Map<string, ArtifactMap[K]>;
-};
 type ArtifactType = keyof ArtifactMap;
-
 interface Asset {
   buffer: Buffer;
   headers: Record<string, string | undefined>;
   hash: string;
 }
-
 export interface PutBase {
-  srcTag?: string; // deprecated
-  srcId: string;
+  sources: SourceId[];
   key: string;
 }
-
 export interface Put<T extends ArtifactType> extends PutBase {
   type: T;
   value: ArtifactMap[T];
 }
-
-export interface Output {
-  type: ArtifactType;
-  key: string;
+export interface Invalidations {
+  lastModified: number;
+  outputs: Set<ArtifactId>;
+  files: Set<SourceId>;
 }
-
-const gzip = util.promisify(zlib.gzip);
-const zstd = util.promisify(zlib.zstdCompress);
 
 export class Incremental {
   /** The generated artifacts */
-  out: AllArtifactMaps = {
+  out: {
+    [K in keyof ArtifactMap]: Map<string, ArtifactMap[K]>;
+  } = {
     asset: new Map(),
     script: new Map(),
   };
+  /** Tracking filesystem entries to `srcId` */
+  invals = new Map<SourceId, Invalidations>();
+  /** Tracking output keys to files */
+  sources = new Map<ArtifactId, SourceId[]>();
+
   /** Compressed resources */
-  compress = new Map<string, Compressed>();
+  compress = new Map<Sha1Id, Compressed>();
   compressQueue = new Queue<CompressJob, void>({
     name: "Compress",
     maxJobs: 5,
@@ -56,59 +52,114 @@ export class Incremental {
     passive: true,
     getItemText: (job) => `${job.algo.toUpperCase()} ${job.label}`,
   });
-  /** Tracking filesystem entries to `srcId` */
-  files = new Map<string, hot.FileStat>();
-  srcIds = new Map<string, Output[]>();
 
-  static fromSerialized() {
-  }
-  serialize() {
-    const writer = new BufferWriter();
-
-    const asset = Array.from(
-      this.out.asset,
-      ([key, { buffer, hash, headers }]) => {
-        const raw = writer.write(buffer, hash);
-        const { gzip: gzipBuf, zstd: zstdBuf } = this.compress.get(hash) ?? {};
-        const gzip = gzipBuf ? writer.write(gzipBuf, hash) : null;
-        const zstd = zstdBuf ? writer.write(zstdBuf, hash) : null;
-        return [key, {
-          raw,
-          gzip,
-          zstd,
-          hash,
-          headers,
-        }];
-      },
-    );
-    const script = Array.from(this.out.script);
-
-    const meta = Buffer.from(
-      JSON.stringify({
-        asset,
-        script,
-      }),
-      "utf-8",
-    );
-
-    const lengthBuffer = Buffer.alloc(4);
-    lengthBuffer.writeUInt32LE(meta.byteLength, 0);
-
-    return Buffer.concat([meta, lengthBuffer, ...writer.buffers]);
+  /** Invalidation deletes build artifacts so the check is trivial. */
+  needsBuild(type: ArtifactType, key: string) {
+    return !this.out[type].has(key);
   }
 
-  serializeToDisk(file = ".clover/incr.state") {
-    const buffer = this.serialize();
-    fs.writeFileSync(file, buffer);
-  }
-
+  /*
+   * Put built artifacts into the incremental cache. The entry points
+   * used to build this must be provided. 'Incremental' will trace JS
+   * imports and file modification times tracked by 'hot.ts'.
+   */
   put<T extends ArtifactType>({
-    srcId,
+    sources,
     type,
     key,
     value,
   }: Put<T>) {
     this.out[type].set(key, value);
+
+    // Update sources information
+    ASSERT(sources.length > 0, "Missing sources for " + type + " " + key);
+    sources = sources.map((src) => path.normalize(src));
+    const fullKey = `${type}#${key}`;
+    const prevSources = this.sources.get(fullKey);
+    const newSources = new Set(
+      sources.map((file) =>
+        path.isAbsolute(file) ? path.relative(hot.projectRoot, file) : file
+      ),
+    );
+    this.sources.set(fullKey, [...newSources]);
+    for (const source of prevSources ?? []) {
+      if (sources.includes(source)) {
+        newSources.delete(source);
+        continue;
+      }
+      const invals = UNWRAP(this.invals.get(source));
+      ASSERT(invals.outputs.has(fullKey));
+      invals.outputs.delete(fullKey);
+    }
+    // Use reflection from the plugin system to get imports.
+    for (const source of newSources) {
+      const invals = this.#getOrInitInvals(source);
+      invals.outputs.add(fullKey);
+      this.#followImports(source);
+    }
+  }
+
+  // TODO: this doesnt remove stuff when it disappeary
+  #getOrInitInvals(source: string) {
+    let invals = this.invals.get(source);
+    if (!invals) {
+      const g = hot.getFsGraph().get(source);
+      const lastModified = g?.lastModified ??
+        fs.statSync(path.resolve(hot.projectRoot, source)).mtimeMs;
+      this.invals.set(
+        source,
+        invals = {
+          lastModified,
+          files: new Set(),
+          outputs: new Set(),
+        },
+      );
+    }
+    return invals;
+  }
+
+  #followImports(file: string) {
+    const graph = hot.getFsGraph();
+    const stat = graph.get(file);
+    if (!stat) return;
+    for (const i of stat.imports) {
+      const invals = this.#getOrInitInvals(i);
+      invals.files.add(file);
+      this.#followImports(i);
+    }
+  }
+
+  async statAllFiles() {
+    for (const file of this.invals.keys()) {
+      const mtime = fs.statSync(file).mtimeMs;
+      this.updateStat(file, mtime);
+    }
+  }
+
+  updateStat(fileKey: string, newLastModified: number) {
+    const stat = this.invals.get(fileKey);
+    ASSERT(stat, "Updated stat on untracked file " + fileKey);
+    if (stat.lastModified < newLastModified) {
+      // Invalidate
+      console.log(fileKey + " updated");
+      const invalidQueue = [fileKey];
+      let currentInvalid;
+      while (currentInvalid = invalidQueue.pop()) {
+        const invalidations = this.invals.get(currentInvalid);
+        ASSERT(
+          invalidations,
+          "No reason to track file '" + currentInvalid +
+            "' if it has no invalidations",
+        );
+        const { files, outputs } = invalidations;
+        for (const out of outputs) {
+          const [type, artifactKey] = out.split("#", 2);
+          this.out[type as ArtifactType].delete(artifactKey);
+        }
+        invalidQueue.push(...files);
+      }
+    }
+    stat.lastModified = newLastModified;
   }
 
   async putAsset(info: PutAsset) {
@@ -161,7 +212,99 @@ export class Incremental {
     entry![algo] = out;
   }
 
-  invalidate(srcId: string) {
+  serialize() {
+    const writer = new BufferWriter();
+
+    const asset = Array.from(
+      this.out.asset,
+      ([key, { buffer, hash, headers }]) => {
+        const raw = writer.write(buffer, hash);
+        const { gzip: gzipBuf, zstd: zstdBuf } = this.compress.get(hash) ?? {};
+        const gzip = gzipBuf ? writer.write(gzipBuf, hash + ".gz") : null;
+        const zstd = zstdBuf ? writer.write(zstdBuf, hash + ".zstd") : null;
+        return [key, {
+          raw,
+          gzip,
+          zstd,
+          hash,
+          headers: headers as Record<string, string>,
+        }] satisfies SerializedMeta["asset"][0];
+      },
+    );
+    const script = Array.from(this.out.script);
+    const invals = Array.from(this.invals, ([key, value]) => {
+      const { lastModified, files, outputs } = value;
+      return [key, {
+        m: lastModified,
+        f: [...files],
+        o: [...outputs],
+      }] satisfies SerializedMeta["invals"][0];
+    });
+    const sources = Array.from(this.sources, ([key, value]) => {
+      return [key, ...value] as [string, ...string[]];
+    });
+    const json = {
+      asset,
+      script,
+      invals,
+      sources,
+    } satisfies SerializedMeta;
+    const meta = Buffer.from(JSON.stringify(json), "utf-8");
+
+    const lengthBuffer = Buffer.alloc(4);
+    lengthBuffer.writeUInt32LE(meta.byteLength, 0);
+
+    return Buffer.concat([lengthBuffer, meta, ...writer.buffers]);
+  }
+
+  static fromSerialized(buffer: Buffer): Incremental {
+    const metaLength = buffer.readUint32LE(0);
+    const meta: SerializedMeta = JSON.parse(
+      buffer.subarray(4, 4 + metaLength).toString("utf8"),
+    );
+    const view = ([start, end]: View) =>
+      buffer.subarray(4 + metaLength + start, 4 + metaLength + end);
+
+    const incr = new Incremental();
+    incr.out.asset = new Map<string, Asset>(meta.asset.map(([key, value]) => {
+      const { hash, raw, gzip, zstd, headers } = value;
+      if ((gzip || zstd) && !incr.compress.has(hash)) {
+        incr.compress.set(hash, {
+          gzip: gzip ? view(gzip) : undefined,
+          zstd: zstd ? view(zstd) : undefined,
+        });
+      }
+      return [key, {
+        buffer: view(raw),
+        headers: headers,
+        hash: hash,
+      }];
+    }));
+    incr.out.script = new Map(meta.script);
+    incr.invals = new Map(meta.invals.map(([key, { m, f, o }]) => {
+      return [key, {
+        lastModified: m,
+        files: new Set(f),
+        outputs: new Set(o),
+      }];
+    }));
+    incr.sources = new Map(meta.sources.map(([key, ...value]) => [key, value]));
+    return incr;
+  }
+
+  toDisk(file = ".clover/incr.state") {
+    const buffer = this.serialize();
+    fs.writeFileSync(file, buffer);
+  }
+
+  static fromDisk(file = ".clover/incr.state"): Incremental {
+    try {
+      const buffer = fs.readFileSync(file);
+      return Incremental.fromSerialized(buffer);
+    } catch (err: any) {
+      if (err.code === "ENOENT") return new Incremental();
+      throw err;
+    }
   }
 
   async wait() {
@@ -171,18 +314,14 @@ export class Incremental {
   async flush() {
     ASSERT(!this.compressQueue.active);
     const writer = new BufferWriter();
+    // TODO: ensure all assets are actually compressed and not fake lying.
     const asset = Object.fromEntries(
       Array.from(this.out.asset, ([key, { buffer, hash, headers }]) => {
         const raw = writer.write(buffer, hash);
         const { gzip: gzipBuf, zstd: zstdBuf } = this.compress.get(hash) ?? {};
         const gzip = gzipBuf ? writer.write(gzipBuf, hash + ".gz") : null;
         const zstd = zstdBuf ? writer.write(zstdBuf, hash + ".zstd") : null;
-        return [key, {
-          raw,
-          gzip,
-          zstd,
-          headers,
-        }];
+        return [key, { raw, gzip, zstd, headers }];
       }),
     );
     await Promise.all([
@@ -230,10 +369,10 @@ class BufferWriter {
 
 export type View = [start: number, end: number];
 
-// Alongside this type is a byte buffer, containing all the assets.
 export interface BuiltAssetMap {
   [route: string]: BuiltAsset;
 }
+
 export interface BuiltAsset {
   raw: View;
   gzip: View;
@@ -249,8 +388,18 @@ export interface SerializedMeta {
     hash: string;
     headers: Record<string, string>;
   }]>;
-  script: [key: string, value: string][];
+  script: Array<[key: string, value: string]>;
+  invals: Array<[key: string, {
+    /** Modified */
+    m: number;
+    f: SourceId[];
+    o: ArtifactId[];
+  }]>;
+  sources: Array<[string, ...string[]]>;
 }
+
+const gzip = util.promisify(zlib.gzip);
+const zstd = util.promisify(zlib.zstdCompress);
 
 import * as fs from "#sitegen/fs";
 import * as zlib from "node:zlib";
@@ -258,4 +407,5 @@ import * as util from "node:util";
 import { Queue } from "./queue.ts";
 import * as hot from "./hot.ts";
 import * as mime from "#sitegen/mime";
+import * as path from "node:path";
 import { Buffer } from "node:buffer";

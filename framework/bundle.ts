@@ -38,6 +38,7 @@ export async function bundleClientJavaScript(
     plugins,
     splitting: true,
     write: false,
+    metafile: true,
   });
   if (bundle.errors.length || bundle.warnings.length) {
     throw new AggregateError(
@@ -45,29 +46,34 @@ export async function bundleClientJavaScript(
       "JS bundle failed",
     );
   }
-  incr.invalidate("bundle-script");
   const publicScriptRoutes = extraPublicScripts.map((file) =>
     path.basename(file).replace(/\.client\.[tj]sx?/, "")
   );
+  const { metafile } = bundle;
+  console.log(metafile);
   const promises: Promise<void>[] = [];
   // TODO: add a shared build hash to entrypoints, derived from all the chunk hashes.
   for (const file of bundle.outputFiles) {
+    const { text } = file;
     let route = file.path.replace(/^.*!/, "").replaceAll("\\", "/");
-    const text = file.text;
+    const { inputs } = UNWRAP(metafile.outputs["out!" + route]);
+    const sources = Object.keys(inputs);
+
     // Register non-chunks as script entries.
     const chunk = route.startsWith("/js/c.");
     if (!chunk) {
       route = route.replace(".client.js", ".js");
       incr.put({
-        srcId: "bundle-script",
+        sources,
         type: "script",
         key: route.slice("/js/".length, -".js".length),
         value: text,
       });
     }
+    // Register chunks and public scripts as assets.
     if (chunk || publicScriptRoutes.includes(route)) {
       promises.push(incr.putAsset({
-        srcId: "bundle-script",
+        sources,
         key: route,
         body: text,
       }));

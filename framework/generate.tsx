@@ -21,7 +21,8 @@ async function sitegen(status: Spinner) {
 
   let root = path.resolve(import.meta.dirname, "../src");
   const join = (...sub: string[]) => path.join(root, ...sub);
-  const incr = new Incremental();
+  const incr = Incremental.fromDisk();
+  await incr.statAllFiles();
 
   // Sitegen reviews every defined section for resources to process
   const sections: sg.Section[] =
@@ -68,20 +69,24 @@ async function sitegen(status: Spinner) {
     ];
     for (const { dir, list, prefix, exclude = [], ext = false } of kinds) {
       const items = fs.readDirRecOptionalSync(dir);
-      item: for (const item of items) {
-        if (item.isDirectory()) continue;
+      item: for (const subPath of items) {
+        const file = path.join(dir, subPath);
+        const stat = fs.statSync(file);
+        if (stat.isDirectory()) continue;
         for (const e of exclude) {
-          if (item.name.endsWith(e)) continue item;
+          if (subPath.endsWith(e)) continue item;
         }
-        const file = path.relative(dir, item.parentPath + "/" + item.name);
         const trim = ext
-          ? file
-          : file.slice(0, -path.extname(file).length).replaceAll(".", "/");
+          ? subPath
+          : subPath.slice(0, -path.extname(subPath).length).replaceAll(
+            ".",
+            "/",
+          );
         let id = prefix + trim.replaceAll("\\", "/");
         if (prefix === "/" && id.endsWith("/index")) {
           id = id.slice(0, -"/index".length) || "/";
         }
-        list.push({ id, file: path.join(item.parentPath, item.name) });
+        list.push({ id, file: file });
       }
     }
   }
@@ -92,8 +97,8 @@ async function sitegen(status: Spinner) {
 
   // -- server side render --
   status.text = "Building";
-  const cssOnce = new OnceMap<string>();
-  const cssQueue = new Queue<[string, string[], css.Theme], string>({
+  const cssOnce = new OnceMap<css.Output>();
+  const cssQueue = new Queue<[string, string[], css.Theme], css.Output>({
     name: "Bundle",
     fn: ([, files, theme]) => css.bundleCssFiles(files, theme),
     passive: true,
@@ -103,7 +108,7 @@ async function sitegen(status: Spinner) {
   interface RenderResult {
     body: string;
     head: string;
-    inlineCss: string;
+    css: css.Output;
     scriptFiles: string[];
     item: FileItem;
   }
@@ -139,11 +144,16 @@ async function sitegen(status: Spinner) {
       () => cssQueue.add([item.id, cssImports, theme]),
     );
     // -- html --
-    const bodyPromise = await ssr.ssrAsync(<Page />, {
+    let page = <Page />;
+    if (layout?.default) {
+      const Layout = layout.default;
+      page = <Layout>{page}</Layout>;
+    }
+    const bodyPromise = await ssr.ssrAsync(page, {
       sitegen: sg.initRender(),
     });
 
-    const [{ text, addon }, inlineCss, renderedMeta] = await Promise.all([
+    const [{ text, addon }, cssBundle, renderedMeta] = await Promise.all([
       bodyPromise,
       cssPromise,
       renderedMetaPromise,
@@ -160,13 +170,14 @@ async function sitegen(status: Spinner) {
     renderResults.push({
       body: text,
       head: renderedMeta,
-      inlineCss,
+      css: cssBundle,
       scriptFiles: Array.from(addon.sitegen.scripts),
       item: item,
     });
   }
   // This is done in two passes so that a page that throws during evaluation
   // will report "Load Render Module" instead of "Render Static Page".
+  const neededPages = pages.filter((page) => incr.needsBuild("asset", page.id));
   const spinnerFormat = status.format;
   status.format = () => "";
   const moduleLoadQueue = new Queue({
@@ -175,7 +186,7 @@ async function sitegen(status: Spinner) {
     getItemText,
     maxJobs: 1,
   });
-  moduleLoadQueue.addMany(pages);
+  moduleLoadQueue.addMany(neededPages);
   await moduleLoadQueue.done({ method: "stop" });
   const pageQueue = new Queue({
     name: "Render Static Page",
@@ -183,7 +194,7 @@ async function sitegen(status: Spinner) {
     getItemText,
     maxJobs: 2,
   });
-  pageQueue.addMany(pages);
+  pageQueue.addMany(neededPages);
   await pageQueue.done({ method: "stop" });
   status.format = spinnerFormat;
 
@@ -207,7 +218,7 @@ async function sitegen(status: Spinner) {
   async function doStaticFile(item: FileItem) {
     const body = await fs.readFile(item.file);
     await incr.putAsset({
-      srcId: "static:" + item.file,
+      sources: [item.file],
       key: item.id,
       body,
     });
@@ -219,7 +230,9 @@ async function sitegen(status: Spinner) {
     maxJobs: 16,
   });
   status.format = () => "";
-  staticQueue.addMany(staticFiles);
+  staticQueue.addMany(
+    staticFiles.filter((file) => incr.needsBuild("asset", file.id)),
+  );
   await staticQueue.done({ method: "stop" });
   status.format = spinnerFormat;
 
@@ -227,11 +240,13 @@ async function sitegen(status: Spinner) {
   status.text = `Concat ${renderResults.length} Pages`;
   await Promise.all(
     renderResults.map(
-      async ({ item: page, body, head, inlineCss, scriptFiles }) => {
+      async (
+        { item: page, body, head, css, scriptFiles },
+      ) => {
         const doc = wrapDocument({
           body,
           head,
-          inlineCss,
+          inlineCss: css.text,
           scripts: scriptFiles.map(
             (id) =>
               UNWRAP(
@@ -242,7 +257,7 @@ async function sitegen(status: Spinner) {
           ).map((x) => `{${x}}`).join("\n"),
         });
         await incr.putAsset({
-          srcId: "page:" + page.file,
+          sources: [page.file, ...css.sources],
           key: page.id,
           body: doc,
           headers: {
@@ -262,7 +277,7 @@ async function sitegen(status: Spinner) {
   status.format = spinnerFormat;
   status.text = `Incremental Flush`;
   incr.flush();
-  incr.serializeToDisk(); // Allows picking up this state again
+  incr.toDisk(); // Allows picking up this state again
   return { elapsed: (performance.now() - startTime) / 1000 };
 }
 
@@ -281,9 +296,11 @@ function wrapDocument({
   inlineCss: string;
   scripts: string;
 }) {
-  return `<!doctype html><head>${head}${
+  return `<!doctype html><html lang=en><head>${head}${
     inlineCss ? `<style>${inlineCss}</style>` : ""
-  }</head><body>${body}${scripts ? `<script>${scripts}</script>` : ""}</body>`;
+  }</head><body>${body}${
+    scripts ? `<script>${scripts}</script>` : ""
+  }</body></html>`;
 }
 
 import { OnceMap, Queue } from "./queue.ts";
