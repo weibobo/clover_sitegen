@@ -118,12 +118,17 @@ function loadEsbuildCode(
     module.exports = self;
     return;
   }
-
   let loader: any = "tsx";
   if (filepath.endsWith(".ts")) loader = "ts";
   else if (filepath.endsWith(".jsx")) loader = "jsx";
   else if (filepath.endsWith(".js")) loader = "js";
-  module.cloverClientRefs = opt.scannedClientRefs ?? extractClientScripts(src);
+  if (opt.scannedClientRefs) {
+    module.cloverClientRefs = opt.scannedClientRefs;
+  } else {
+    let { code, refs } = resolveClientRefs(src, filepath);
+    module.cloverClientRefs = refs;
+    src = code;
+  }
   if (src.includes("import.meta")) {
     src = `
       import.meta.url = ${JSON.stringify(pathToFileURL(filepath).toString())};
@@ -142,21 +147,43 @@ function loadEsbuildCode(
   return module._compile(src, filepath, "commonjs");
 }
 
+function resolveClientRef(sourcePath: string, ref: string) {
+  const filePath = resolveFrom(sourcePath, ref);
+  if (
+    !filePath.endsWith(".client.ts") &&
+    !filePath.endsWith(".client.tsx")
+  ) {
+    throw new Error("addScript must be a .client.ts or .client.tsx");
+  }
+  return path.relative(projectSrc, filePath);
+}
+
 function loadMarko(module: NodeJS.Module, filepath: string) {
   let src = fs.readFileSync(filepath, "utf8");
   // A non-standard thing here is Clover Sitegen implements
   // its own client side scripting stuff, so it overrides
   // bare client import statements to it's own usage.
+  const scannedClientRefs = new Set<string>();
   if (src.match(/^\s*client\s+import\s+["']/m)) {
     src = src.replace(
       /^\s*client\s+import\s+("[^"]+"|'[^']+')[^\n]+/m,
-      (_, src) => `<CloverScriptInclude src=${src} />`,
-    ) + '\nimport { Script as CloverScriptInclude } from "#sitegen";\n';
+      (_, src) => {
+        const ref = JSON.parse(`"${src.slice(1, -1)}"`);
+        const resolved = resolveClientRef(filepath, ref);
+        scannedClientRefs.add(resolved);
+        return `<CloverScriptInclude=${JSON.stringify(resolved)} />`;
+      },
+    ) + '\nimport { addScript as CloverScriptInclude } from "#sitegen";\n';
   }
 
   src = marko.compileSync(src, filepath).code;
   src = src.replace("marko/debug/html", "#ssr/marko");
-  return loadEsbuildCode(module, filepath, src);
+
+  module.cloverSourceCode = src;
+
+  return loadEsbuildCode(module, filepath, src, {
+    scannedClientRefs: Array.from(scannedClientRefs),
+  });
 }
 
 function loadMdx(module: NodeJS.Module, filepath: string) {
@@ -197,6 +224,23 @@ export function getCssImports(filepath: string) {
     ?.cssImportsRecursive ?? [];
 }
 
+export function getClientScriptRefs(filepath: string) {
+  filepath = path.resolve(filepath);
+  const module = require.cache[filepath];
+  if (!module) throw new Error(filepath + " was never loaded");
+  return module.cloverClientRefs ?? [];
+}
+
+export function getSourceCode(filepath: string) {
+  filepath = path.resolve(filepath);
+  const module = require.cache[filepath];
+  if (!module) throw new Error(filepath + " was never loaded");
+  if (!module.cloverSourceCode) {
+    throw new Error(filepath + " did not record source code");
+  }
+  return module.cloverSourceCode;
+}
+
 export function resolveFrom(src: string, dest: string) {
   try {
     return createRequire(src).resolve(dest);
@@ -210,16 +254,23 @@ export function resolveFrom(src: string, dest: string) {
 
 const importRegExp =
   /import\s+(\*\sas\s([a-zA-Z0-9$_]+)|{[^}]+})\s+from\s+(?:"#sitegen"|'#sitegen')/s;
-const getSitegenAddScriptRegExp = /addScript(?:\s+as\s+([a-zA-Z0-9$_]+))/;
-export function extractClientScripts(source: string): string[] {
+const getSitegenAddScriptRegExp = /addScript(?:\s+as\s+([a-zA-Z0-9$_]+))?/;
+interface ResolvedClientRefs {
+  code: string;
+  refs: string[];
+}
+export function resolveClientRefs(
+  code: string,
+  filepath: string,
+): ResolvedClientRefs {
   // This match finds a call to 'import ... from "#sitegen"'
-  const importMatch = source.match(importRegExp);
-  if (!importMatch) return [];
+  const importMatch = code.match(importRegExp);
+  if (!importMatch) return { code, refs: [] };
   const items = importMatch[1];
   let identifier = "";
   if (items.startsWith("{")) {
     const clauseMatch = items.match(getSitegenAddScriptRegExp);
-    if (!clauseMatch) return []; // did not import
+    if (!clauseMatch) return { code, refs: [] }; // did not import
     identifier = clauseMatch[1] || "addScript";
   } else if (items.startsWith("*")) {
     identifier = importMatch[2] + "\\s*\\.\\s*addScript";
@@ -228,19 +279,24 @@ export function extractClientScripts(source: string): string[] {
   }
   identifier = identifier.replaceAll("$", "\\$"); // only needed escape
   const findCallsRegExp = new RegExp(
-    `\\b${identifier}\\s*\\(("[^"]+"|'[^']+')\\)`,
+    `\\b(${identifier})\\s*\\(("[^"]+"|'[^']+')\\)`,
     "gs",
   );
-  const calls = source.matchAll(findCallsRegExp);
-  return [...calls].map((call) => {
-    return JSON.parse(`"${call[1].slice(1, -1)}"`) as string;
+  const scannedClientRefs = new Set<string>();
+  code = code.replace(findCallsRegExp, (_, call, arg) => {
+    const ref = JSON.parse(`"${arg.slice(1, -1)}"`);
+    const resolved = resolveClientRef(filepath, ref);
+    scannedClientRefs.add(resolved);
+    return `${call}(${JSON.stringify(resolved)})`;
   });
+  return { code, refs: Array.from(scannedClientRefs) };
 }
 
 declare global {
   namespace NodeJS {
     interface Module {
       cloverClientRefs?: string[];
+      cloverSourceCode?: string;
 
       _compile(
         this: NodeJS.Module,

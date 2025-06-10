@@ -1,10 +1,10 @@
----
-import { useInlineScript } from "../framework/page-resources";
+export const meta = { title: 'random number' };
+client import "./things-random.client.ts";
 
-const number = Math.floor(Math.random() * 999999) + 1;
-useInlineScript("qa_things_random");
----
+<const/number = Math.floor(Math.random() * 999999) + 1 />
+
 <main>
-  <div>{number}</div>
+  <div>${number}</div>
   <button>another</button>
 </main>
+

@@ -12,7 +12,8 @@ async function sitegen(status: Spinner) {
 
   let root = path.resolve(import.meta.dirname, "../src");
   const join = (...sub: string[]) => path.join(root, ...sub);
-  const incr = Incremental.fromDisk();
+  const incr = new Incremental();
+  // const incr = Incremental.fromDisk();
   await incr.statAllFiles();
 
   // Sitegen reviews every defined section for resources to process
@@ -100,7 +101,7 @@ async function sitegen(status: Spinner) {
     body: string;
     head: string;
     css: css.Output;
-    scriptFiles: string[];
+    clientRefs: string[];
     item: FileItem;
   }
   const renderResults: RenderResult[] = [];
@@ -164,7 +165,7 @@ async function sitegen(status: Spinner) {
       body: text,
       head: renderedMeta,
       css: cssBundle,
-      scriptFiles: Array.from(addon.sitegen.scripts),
+      clientRefs: Array.from(addon.sitegen.scripts),
       item: item,
     });
   }
@@ -193,14 +194,26 @@ async function sitegen(status: Spinner) {
 
   // -- bundle backend and views --
   status.text = "Bundle backend code";
-  const {} = await bundle.bundleServerJavaScript(
+  const backend = await bundle.bundleServerJavaScript(
     join("backend.ts"),
     views,
+  );
+  const viewCssPromise = await Promise.all(
+    backend.views.map((view) =>
+      cssOnce.get(
+        view.cssImports.join(":") + JSON.stringify(view.theme),
+        () => cssQueue.add([view.id, view.cssImports, view.theme ?? {}]),
+      )
+    ),
   );
 
   // -- bundle scripts --
   const referencedScripts = Array.from(
-    new Set(renderResults.flatMap((r) => r.scriptFiles)),
+    new Set([
+      ...renderResults.flatMap((r) => r.clientRefs),
+      ...backend.views.flatMap((r) => r.clientRefs),
+    ]),
+    (script) => path.join(hot.projectSrc, script),
   );
   const extraPublicScripts = scripts.map((entry) => entry.file);
   const uniqueCount = new Set([
@@ -213,6 +226,9 @@ async function sitegen(status: Spinner) {
     extraPublicScripts,
     incr,
   );
+
+  // -- finalize backend bundle --
+  await bundle.finalizeServerJavaScript(backend, await viewCssPromise, incr);
 
   // -- copy/compress static files --
   async function doStaticFile(item: FileItem) {
@@ -241,7 +257,7 @@ async function sitegen(status: Spinner) {
   await Promise.all(
     renderResults.map(
       async (
-        { item: page, body, head, css, scriptFiles },
+        { item: page, body, head, css, clientRefs: scriptFiles },
       ) => {
         const doc = wrapDocument({
           body,

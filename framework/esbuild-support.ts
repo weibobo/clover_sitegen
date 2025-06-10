@@ -7,14 +7,14 @@ export function virtualFiles(
       b.onResolve(
         {
           filter: new RegExp(
-            // TODO: Proper Escape
-            `\\$`,
+            `^(?:${
+              Object.keys(map).map((file) => string.escapeRegExp(file)).join(
+                "|",
+              )
+            })\$`,
           ),
         },
-        ({ path }) => {
-          console.log({ path });
-          return ({ path, namespace: "vfs" });
-        },
+        ({ path }) => ({ path, namespace: "vfs" }),
       );
       b.onLoad(
         { filter: /./, namespace: "vfs" },
@@ -40,8 +40,9 @@ export function banFiles(
       b.onResolve(
         {
           filter: new RegExp(
-            "^(?:" + files.map((file) => string.escapeRegExp(file)).join("|") +
-              ")$",
+            `^(?:${
+              files.map((file) => string.escapeRegExp(file)).join("|")
+            })\$`,
           ),
         },
         ({ path, importer }) => {
@@ -54,5 +55,19 @@ export function banFiles(
   } satisfies esbuild.Plugin;
 }
 
+export function projectRelativeResolution(root = process.cwd() + "/src") {
+  return {
+    name: "project relative resolution ('@/' prefix)",
+    setup(b) {
+      b.onResolve({ filter: /^@\// }, ({ path: id }) => {
+        return {
+          path: path.resolve(root, id.slice(2)),
+        };
+      });
+    },
+  } satisfies esbuild.Plugin;
+}
+
 import * as esbuild from "esbuild";
 import * as string from "#sitegen/string";
+import * as path from "node:path";
