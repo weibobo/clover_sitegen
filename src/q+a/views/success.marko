@@ -1,14 +1,9 @@
 export interface Input {
   permalink: string;
 }
-<const/{ permalink }=input/>
+export const meta = { title: 'question submitted!!!' };
 
-import * as layout from "../layout.tsx";
-export { layout };
-export const theme = {
-  ...layout.theme,
-  primary: "#58ffee",
-};
+<const/{ permalink }=input/>
 
 <h2 style="color: #8c78ff; margin-bottom: 0">thank you</h2>
 <p style="color: #8c78ff">
@@ -28,3 +23,11 @@ export const theme = {
 <p>
   <a href="/q+a">return to the questions list</a>
 </p>
+
+import * as layout from "../layout.tsx";
+export { layout };
+export const theme = {
+  ...layout.theme,
+  primary: "#58ffee",
+};
+

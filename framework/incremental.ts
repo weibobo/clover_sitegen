@@ -141,7 +141,7 @@ export class Incremental {
     ASSERT(stat, "Updated stat on untracked file " + fileKey);
     if (stat.lastModified < newLastModified) {
       // Invalidate
-      console.log(fileKey + " updated");
+      console.info(fileKey + " updated");
       const invalidQueue = [fileKey];
       let currentInvalid;
       while (currentInvalid = invalidQueue.pop()) {

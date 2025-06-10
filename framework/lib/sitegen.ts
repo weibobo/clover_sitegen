@@ -10,10 +10,8 @@ export interface FileItem {
   file: string;
 }
 
-const frameworkDir = path.dirname(import.meta.dirname);
-
 export interface SitegenRender {
-  scripts: Set<ScriptId>;
+  scripts: Set<string>;
 }
 
 export function initRender(): SitegenRender {
@@ -31,24 +29,8 @@ export function getRender() {
 }
 
 /** Add a client-side script to the page. */
-export function addScript(id: ScriptId) {
-  const srcFile: string = util.getCallSites()
-    .find((site) => !site.scriptName.startsWith(frameworkDir))!
-    .scriptName;
-  const filePath = hot.resolveFrom(srcFile, id);
-  if (
-    !filePath.endsWith(".client.ts") &&
-    !filePath.endsWith(".client.tsx")
-  ) {
-    throw new Error("addScript must be a .client.ts or .client.tsx");
-  }
-  getRender().scripts.add(filePath);
-}
-
-export function Script({ src }: { src: ScriptId }) {
-  if (!src) throw new Error("Missing 'src' attribute");
-  addScript(src);
-  return null;
+export function addScript(id: ScriptId | { value: ScriptId }) {
+  getRender().scripts.add(typeof id === "string" ? id : id.value);
 }
 
 export interface Section {
@@ -56,6 +38,3 @@ export interface Section {
 }
 
 import * as ssr from "../engine/ssr.ts";
-import * as util from "node:util";
-import * as hot from "../hot.ts";
-import * as path from "node:path";

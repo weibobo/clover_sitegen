@@ -1,11 +1,10 @@
----
-export { minimal as layout } from "../layouts/questions.tsx";
-import { PendingQuestion } from "../db.ts";
-import { useInlineScript } from "../framework/page-resources";
+export { minimal as layout } from "../layout.tsx";
+import { PendingQuestion } from "@/q+a/models/PendingQuestion.ts";
 import {
   formatQuestionISOTimestamp,
   formatQuestionTimestamp,
-} from "../q+a/QuestionRender";
+} from "@/q+a/format.ts";
+export const meta = { title: 'question answer inbox' };
 
 <const/questions = PendingQuestion.getAll() />
 
@@ -38,4 +37,4 @@ import {
   </div>
 </>
 
-client import "backend-inbox.client.ts";
+client import "./backend-inbox.client.ts";

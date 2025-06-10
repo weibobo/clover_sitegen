@@ -41,6 +41,14 @@ export function readDirRecOptionalSync(dir: string) {
   }
 }
 
+export async function readJson<T>(file: string) {
+  return JSON.parse(await readFile(file, "utf-8")) as T;
+}
+
+export function readJsonSync<T>(file: string) {
+  return JSON.parse(readFileSync(file, "utf-8")) as T;
+}
+
 import * as path from "node:path";
 import {
   existsSync,
