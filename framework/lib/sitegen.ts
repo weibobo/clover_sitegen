@@ -1,6 +1,15 @@
 // Import this file with 'import * as sg from "#sitegen";'
 export type ScriptId = string;
 
+/**
+ * A filesystem object associated with some ID,
+ * such as a page's route to it's source file.
+ */
+export interface FileItem {
+  id: string;
+  file: string;
+}
+
 const frameworkDir = path.dirname(import.meta.dirname);
 
 export interface SitegenRender {
