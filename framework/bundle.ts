@@ -1,5 +1,5 @@
 // This file implements client-side bundling, mostly wrapping esbuild.
-const plugins: esbuild.Plugin[] = [
+const clientPlugins: esbuild.Plugin[] = [
   // There are currently no plugins needed by 'paperclover.net'
 ];
 
@@ -35,7 +35,7 @@ export async function bundleClientJavaScript(
     format: "esm",
     minify: !dev,
     outdir: "/out!",
-    plugins,
+    plugins: clientPlugins,
     splitting: true,
     write: false,
     metafile: true,
@@ -82,23 +82,85 @@ export async function bundleClientJavaScript(
   await Promise.all(promises);
 }
 
-export async function bundleServerJavaScript(entryPoint: string) {
+type ServerPlatform = "node" | "passthru";
+export async function bundleServerJavaScript(
+  /** Has 'export default app;' */
+  backendEntryPoint: string,
+  /** Views for dynamic loading */
+  viewEntryPoints: FileItem[],
+  platform: ServerPlatform = "node",
+) {
+  const scriptMagic = "CLOVER_CLIENT_SCRIPTS_DEFINITION";
+  const viewSource = [
+    ...viewEntryPoints.map((view, i) =>
+      `import * as view${i} from ${JSON.stringify(view.file)}`
+    ),
+    `const scripts = ${scriptMagic}[-1]`,
+    "export const views = {",
+    ...viewEntryPoints.flatMap((view, i) => [
+      `  ${JSON.stringify(view.id)}: {`,
+      `    component: view${i}.default,`,
+      `    meta: view${i}.meta,`,
+      `    layout: view${i}.layout?.default,`,
+      `    theme: view${i}.layout?.theme ?? view${i}.theme,`,
+      `    scripts: ${scriptMagic}[${i}]`,
+      `  },`,
+    ]),
+    "}",
+  ].join("\n");
+  const serverPlugins: esbuild.Plugin[] = [
+    virtualFiles({
+      "$views": viewSource,
+    }),
+    banFiles([
+      "hot.ts",
+      "incremental.ts",
+      "bundle.ts",
+      "generate.ts",
+      "css.ts",
+    ].map((subPath) => path.join(hot.projectRoot, "framework/" + subPath))),
+    {
+      name: "marko",
+      setup(b) {
+        b.onLoad({ filter: /\.marko$/ }, async ({ path }) => {
+          const src = await fs.readFile(path);
+          const result = await marko.compile(src, path, {
+            output: "html",
+          });
+          return {
+            loader: "ts",
+            contents: result.code,
+          };
+        });
+      },
+    },
+  ];
   const bundle = await esbuild.build({
     bundle: true,
     chunkNames: "/js/c.[hash]",
     entryNames: "/js/[name]",
     assetNames: "/asset/[hash]",
-    entryPoints: [entryPoint],
+    entryPoints: [backendEntryPoint],
+    platform: "node",
     format: "esm",
-    minify: true,
-    outdir: "/out!",
-    plugins,
+    minify: false,
+    // outdir: "/out!",
+    outdir: ".clover/wah",
+    plugins: serverPlugins,
     splitting: true,
-    write: false,
+    write: true,
+    external: ["@babel/preset-typescript"],
   });
+  console.log(bundle);
+  throw new Error("wahhh");
 }
 
 import * as esbuild from "esbuild";
 import * as path from "node:path";
 import process from "node:process";
+import * as hot from "./hot.ts";
+import { banFiles, virtualFiles } from "./esbuild-support.ts";
 import { Incremental } from "./incremental.ts";
+import type { FileItem } from "#sitegen";
+import * as marko from "@marko/compiler";
+import * as fs from "./lib/fs.ts";

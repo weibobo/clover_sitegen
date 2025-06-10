@@ -36,7 +36,9 @@ Included is `src`, which contains `paperclover.net`. Website highlights:
 minimum system requirements:
 - a cpu with at least 1 core.
 - random access memory.
-- windows 7 or later, macos, or linux operating system.
+- windows 7 or later, macos, or other operating system.
+
+my development machine, for example, is Dell Inspiron 7348 with Core i7
 
 ```
 npm install

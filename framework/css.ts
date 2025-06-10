@@ -48,22 +48,8 @@ export async function bundleCssFiles(
     path.isAbsolute(file) ? path.relative(hot.projectRoot, file) : file
   );
   const plugin = {
-    name: "clover",
+    name: "clover css",
     setup(b) {
-      b.onResolve(
-        { filter: /^\$input\$$/ },
-        () => ({ path: ".", namespace: "input" }),
-      );
-      b.onLoad(
-        { filter: /./, namespace: "input" },
-        () => ({
-          loader: "css",
-          contents:
-            cssImports.map((path) => `@import url(${JSON.stringify(path)});`)
-              .join("\n") + stringifyTheme(theme),
-          resolveDir: ".",
-        }),
-      );
       b.onLoad(
         { filter: /\.css$/ },
         async ({ path: file }) => ({
@@ -79,7 +65,18 @@ export async function bundleCssFiles(
     external: ["*.woff2", "*.ttf", "*.png", "*.jpeg"],
     metafile: true,
     minify: !dev,
-    plugins: [plugin],
+    plugins: [
+      virtualFiles({
+        "$input$": {
+          contents: cssImports.map((path) =>
+            `@import url(${JSON.stringify(path)});`
+          )
+            .join("\n") + stringifyTheme(theme),
+          loader: "css",
+        },
+      }),
+      plugin,
+    ],
     target: ["ie11"],
     write: false,
   });
@@ -102,4 +99,5 @@ import * as esbuild from "esbuild";
 import * as fs from "#sitegen/fs";
 import * as hot from "./hot.ts";
 import * as path from "node:path";
+import { virtualFiles } from "./esbuild-support.ts";
 import { Incremental } from "./incremental.ts";
