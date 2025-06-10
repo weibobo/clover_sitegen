@@ -5,21 +5,19 @@ export interface View {
     | meta.Meta
     | ((props: { context?: hono.Context }) => Promise<meta.Meta> | meta.Meta);
   layout?: engine.Component;
-  theme?: css.Theme;
   inlineCss: string;
   scripts: Record<string, string>;
 }
-let views: Record<string, View> = {};
 
 // An older version of the Clover Engine supported streaming suspense
 // boundaries, but those were never used. Pages will wait until they
 // are fully rendered before sending.
-async function renderView(
+export async function renderView(
   c: hono.Context,
   id: string,
   props: Record<string, unknown>,
 ) {
-  views = require("$views").views;
+  const { views, scripts } = require("$views");
   // The view contains pre-bundled CSS and scripts, but keeps the scripts
   // separate for run-time dynamic scripts. For example, the file viewer
   // includes the canvas for the current page, but only the current page.
@@ -28,9 +26,7 @@ async function renderView(
     inlineCss,
     layout,
     meta: metadata,
-    scripts,
-    theme,
-  }: View = UNWRAP(views[id]);
+  }: View = views[id];
 
   // -- metadata --
   const renderedMetaPromise = Promise.resolve(
@@ -43,8 +39,10 @@ async function renderView(
   const { text: body, addon: { sitegen } } = await engine.ssrAsync(page, {
     sitegen: sg.initRender(),
   });
+  console.log(sitegen);
 
   // -- join document and send --
+  console.log(scripts);
   return c.html(wrapDocument({
     body,
     head: await renderedMetaPromise,

@@ -91,7 +91,7 @@ export async function bundleCssFiles(
   return {
     text: outputFiles[0].text,
     sources: Object.keys(metafile.outputs["$input$.css"].inputs)
-      .filter((x) => x !== "input:."),
+      .filter((x) => !x.startsWith("vfs:")),
   };
 }
 
@@ -100,4 +100,3 @@ import * as fs from "#sitegen/fs";
 import * as hot from "./hot.ts";
 import * as path from "node:path";
 import { virtualFiles } from "./esbuild-support.ts";
-import { Incremental } from "./incremental.ts";
