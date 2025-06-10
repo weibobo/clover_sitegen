@@ -36,12 +36,6 @@ export interface FileStat {
   imports: string[];
 }
 let fsGraph = new Map<string, FileStat>();
-export function setFsGraph(g: Map<string, FileStat>) {
-  if (fsGraph.size > 0) {
-    throw new Error("Cannot restore fsGraph when it has been written into");
-  }
-  fsGraph = g;
-}
 export function getFsGraph() {
   return fsGraph;
 }
@@ -108,11 +102,18 @@ Module._resolveFilename = (...args) => {
 };
 
 function loadEsbuild(module: NodeJS.Module, filepath: string) {
-  let src = fs.readFileSync(filepath, "utf8");
-  return loadEsbuildCode(module, filepath, src);
+  return loadEsbuildCode(module, filepath, fs.readFileSync(filepath, "utf8"));
 }
 
-function loadEsbuildCode(module: NodeJS.Module, filepath: string, src: string) {
+interface LoadOptions {
+  scannedClientRefs?: string[];
+}
+function loadEsbuildCode(
+  module: NodeJS.Module,
+  filepath: string,
+  src: string,
+  opt: LoadOptions = {},
+) {
   if (filepath === import.meta.filename) {
     module.exports = self;
     return;
@@ -122,12 +123,13 @@ function loadEsbuildCode(module: NodeJS.Module, filepath: string, src: string) {
   if (filepath.endsWith(".ts")) loader = "ts";
   else if (filepath.endsWith(".jsx")) loader = "jsx";
   else if (filepath.endsWith(".js")) loader = "js";
+  module.cloverClientRefs = opt.scannedClientRefs ?? extractClientScripts(src);
   if (src.includes("import.meta")) {
     src = `
       import.meta.url = ${JSON.stringify(pathToFileURL(filepath).toString())};
       import.meta.dirname = ${JSON.stringify(path.dirname(filepath))};
       import.meta.filename = ${JSON.stringify(filepath)};
-    ` + src;
+    `.trim().replace(/\n/g, "") + src;
   }
   src = esbuild.transformSync(src, {
     loader,
@@ -148,7 +150,7 @@ function loadMarko(module: NodeJS.Module, filepath: string) {
   if (src.match(/^\s*client\s+import\s+["']/m)) {
     src = src.replace(
       /^\s*client\s+import\s+("[^"]+"|'[^']+')[^\n]+/m,
-      "<CloverScriptInclude src=$1 />",
+      (_, src) => `<CloverScriptInclude src=${src} />`,
     ) + '\nimport { Script as CloverScriptInclude } from "#sitegen";\n';
   }
 
@@ -206,9 +208,40 @@ export function resolveFrom(src: string, dest: string) {
   }
 }
 
+const importRegExp =
+  /import\s+(\*\sas\s([a-zA-Z0-9$_]+)|{[^}]+})\s+from\s+(?:"#sitegen"|'#sitegen')/s;
+const getSitegenAddScriptRegExp = /addScript(?:\s+as\s+([a-zA-Z0-9$_]+))/;
+export function extractClientScripts(source: string): string[] {
+  // This match finds a call to 'import ... from "#sitegen"'
+  const importMatch = source.match(importRegExp);
+  if (!importMatch) return [];
+  const items = importMatch[1];
+  let identifier = "";
+  if (items.startsWith("{")) {
+    const clauseMatch = items.match(getSitegenAddScriptRegExp);
+    if (!clauseMatch) return []; // did not import
+    identifier = clauseMatch[1] || "addScript";
+  } else if (items.startsWith("*")) {
+    identifier = importMatch[2] + "\\s*\\.\\s*addScript";
+  } else {
+    throw new Error("Impossible");
+  }
+  identifier = identifier.replaceAll("$", "\\$"); // only needed escape
+  const findCallsRegExp = new RegExp(
+    `\\b${identifier}\\s*\\(("[^"]+"|'[^']+')\\)`,
+    "gs",
+  );
+  const calls = source.matchAll(findCallsRegExp);
+  return [...calls].map((call) => {
+    return JSON.parse(`"${call[1].slice(1, -1)}"`) as string;
+  });
+}
+
 declare global {
   namespace NodeJS {
     interface Module {
+      cloverClientRefs?: string[];
+
       _compile(
         this: NodeJS.Module,
         content: string,

@@ -27,7 +27,7 @@ hot.load("node:repl").start({
 });
 
 setTimeout(() => {
-  hot.reloadRecursive("./framework/generate.tsx");
+  hot.reloadRecursive("./framework/generate.ts");
 }, 100);
 
 async function evaluate(code) {

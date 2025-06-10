@@ -1,3 +1,5 @@
+import * as v from "#sitegen/view";
+console.log(v);
 const logHttp = scoped("http", { color: "magenta" });
 
 const app = new Hono();

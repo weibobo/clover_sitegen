@@ -7,15 +7,6 @@ export function main() {
   }, sitegen);
 }
 
-/**
- * A filesystem object associated with some ID,
- * such as a page's route to it's source file.
- */
-interface FileItem {
-  id: string;
-  file: string;
-}
-
 async function sitegen(status: Spinner) {
   const startTime = performance.now();
 
@@ -118,9 +109,12 @@ async function sitegen(status: Spinner) {
   }
   async function renderPage(item: FileItem) {
     // -- load and validate module --
-    let { default: Page, meta: metadata, theme: pageTheme, layout } = require(
-      item.file,
-    );
+    let {
+      default: Page,
+      meta: metadata,
+      theme: pageTheme,
+      layout,
+    } = require(item.file);
     if (!Page) throw new Error("Page is missing a 'default' export.");
     if (!metadata) {
       throw new Error("Page is missing 'meta' export with a title.");
@@ -144,12 +138,11 @@ async function sitegen(status: Spinner) {
       () => cssQueue.add([item.id, cssImports, theme]),
     );
     // -- html --
-    let page = <Page />;
+    let page = [engine.kElement, Page, {}];
     if (layout?.default) {
-      const Layout = layout.default;
-      page = <Layout>{page}</Layout>;
+      page = [engine.kElement, layout.default, { children: page }];
     }
-    const bodyPromise = await ssr.ssrAsync(page, {
+    const bodyPromise = engine.ssrAsync(page, {
       sitegen: sg.initRender(),
     });
 
@@ -197,6 +190,13 @@ async function sitegen(status: Spinner) {
   pageQueue.addMany(neededPages);
   await pageQueue.done({ method: "stop" });
   status.format = spinnerFormat;
+
+  // -- bundle backend and views --
+  status.text = "Bundle backend code";
+  const {} = await bundle.bundleServerJavaScript(
+    join("backend.ts"),
+    views,
+  );
 
   // -- bundle scripts --
   const referencedScripts = Array.from(
@@ -276,7 +276,7 @@ async function sitegen(status: Spinner) {
   // Flush the site to disk.
   status.format = spinnerFormat;
   status.text = `Incremental Flush`;
-  incr.flush();
+  incr.flush(); // Write outputs
   incr.toDisk(); // Allows picking up this state again
   return { elapsed: (performance.now() - startTime) / 1000 };
 }
@@ -285,32 +285,16 @@ function getItemText({ file }: FileItem) {
   return path.relative(hot.projectSrc, file).replaceAll("\\", "/");
 }
 
-function wrapDocument({
-  body,
-  head,
-  inlineCss,
-  scripts,
-}: {
-  head: string;
-  body: string;
-  inlineCss: string;
-  scripts: string;
-}) {
-  return `<!doctype html><html lang=en><head>${head}${
-    inlineCss ? `<style>${inlineCss}</style>` : ""
-  }</head><body>${body}${
-    scripts ? `<script>${scripts}</script>` : ""
-  }</body></html>`;
-}
-
 import { OnceMap, Queue } from "./queue.ts";
 import { Incremental } from "./incremental.ts";
 import * as bundle from "./bundle.ts";
 import * as css from "./css.ts";
-import * as ssr from "./engine/ssr.ts";
+import * as engine from "./engine/ssr.ts";
 import * as hot from "./hot.ts";
 import * as fs from "#sitegen/fs";
 import * as sg from "#sitegen";
+import type { FileItem } from "#sitegen";
 import * as path from "node:path";
 import * as meta from "#sitegen/meta";
 import { Spinner, withSpinner } from "@paperclover/console/Spinner";
+import { wrapDocument } from "./lib/view.ts";

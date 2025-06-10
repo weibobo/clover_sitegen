@@ -1,4 +1,4 @@
-import * as layout from "../layouts/questions.tsx";
+import * as layout from "../layout.tsx";
 export { layout };
 export const theme = {
   ...layout.theme,
@@ -10,18 +10,14 @@ export const theme = {
 <p style="color: red">
   ${error}
 </p>
-{
-  content && (
-    <>
-      <br />
-      <br />
-      <p>
-        here is a copy of what you wrote, if you want to try again:
-      </p>
-      <pre style="white-space: pre-wrap"><code>${content}</code></pre>
-    </>
-  )
-}
+<if=content>
+  <br />
+  <br />
+  <p>
+    here is a copy of what you wrote, if you want to try again:
+  </p>
+  <pre style="white-space: pre-wrap"><code>${content}</code></pre>
+</>
 <br />
 <br />
 <p>
