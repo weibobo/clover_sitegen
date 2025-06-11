@@ -13,6 +13,7 @@
     "rootDir": ".",
     "skipLibCheck": true,
     "strict": true,
+    "verbaitimModuleSyntax": true,
     "target": "es2022"
   }
 }
