@@ -25,7 +25,7 @@ export async function main() {
       successText: generate.successText,
       failureText: () => "sitegen FAIL",
     }, async (spinner) => {
-      console.clear();
+      console.log("---");
       console.log(
         "Updated" +
           (changed.length === 1
@@ -36,7 +36,7 @@ export async function main() {
       incr.toDisk(); // Allows picking up this state again
       for (const file of watch.files) {
         const relative = path.relative(hot.projectRoot, file);
-        if (!incr.invals.has(file)) watch.remove(file);
+        if (!incr.invals.has(relative)) watch.remove(file);
       }
       return result;
     }).catch((err) => {

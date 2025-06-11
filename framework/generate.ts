@@ -1,11 +1,16 @@
+// This file contains the main site generator build process.
+// By using `Incremental`'s ability to automatically purge stale
+// assets, the `sitegen` function performs partial rebuilds.
+
 export function main(incremental?: Incremental) {
   return withSpinner<Record<string, unknown>, any>({
     text: "Recovering State",
     successText,
     failureText: () => "sitegen FAIL",
   }, async (spinner) => {
-    const incr = Incremental.fromDisk();
-    await incr.statAllFiles();
+    // const incr = Incremental.fromDisk();
+    // await incr.statAllFiles();
+    const incr = new Incremental();
     const result = await sitegen(spinner, incr);
     incr.toDisk(); // Allows picking up this state again
     return result;
@@ -94,26 +99,42 @@ export async function sitegen(
   scripts = scripts.filter(({ file }) => !file.match(/\.client\.[tj]sx?/));
   const globalCssPath = join("global.css");
 
-  // TODO: invalidate incremental resources
+  // TODO: make sure that `static` and `pages` does not overlap
 
-  // -- server side render --
+  // -- inline style sheets, used and shared by pages and views --
   status.text = "Building";
-  const cssOnce = new OnceMap<css.Output>();
-  const cssQueue = new Queue<[string, string[], css.Theme], css.Output>({
+  const cssOnce = new OnceMap();
+  const cssQueue = new Queue({
     name: "Bundle",
-    fn: ([, files, theme]) => css.bundleCssFiles(files, theme),
+    async fn([, key, files, theme]: [string, string, string[], css.Theme]) {
+      const { text, sources } = await css.bundleCssFiles(files, theme);
+      incr.put({
+        kind: "style",
+        key,
+        sources,
+        value: text,
+      });
+    },
     passive: true,
     getItemText: ([id]) => id,
     maxJobs: 2,
   });
-  interface RenderResult {
-    body: string;
-    head: string;
-    css: css.Output;
-    clientRefs: string[];
-    item: FileItem;
+  function ensureCssGetsBuilt(
+    cssImports: string[],
+    theme: css.Theme,
+    referrer: string,
+  ) {
+    const key = css.styleKey(cssImports, theme);
+    cssOnce.get(
+      key,
+      async () => {
+        incr.getArtifact("style", key) ??
+          await cssQueue.add([referrer, key, cssImports, theme]);
+      },
+    );
   }
-  const renderResults: RenderResult[] = [];
+
+  // -- server side render pages --
   async function loadPageModule({ file }: FileItem) {
     require(file);
   }
@@ -125,28 +146,27 @@ export async function sitegen(
       theme: pageTheme,
       layout,
     } = require(item.file);
-    if (!Page) throw new Error("Page is missing a 'default' export.");
+    if (!Page) {
+      throw new Error("Page is missing a 'default' export.");
+    }
     if (!metadata) {
       throw new Error("Page is missing 'meta' export with a title.");
     }
+
+    // -- css --
     if (layout?.theme) pageTheme = layout.theme;
-    const theme = {
-      bg: "#fff",
-      fg: "#050505",
-      primary: "#2e7dab",
+    const theme: css.Theme = {
+      ...css.defaultTheme,
       ...pageTheme,
     };
+    const cssImports = [globalCssPath, ...hot.getCssImports(item.file)];
+    ensureCssGetsBuilt(cssImports, theme, item.id);
 
     // -- metadata --
     const renderedMetaPromise = Promise.resolve(
       typeof metadata === "function" ? metadata({ ssr: true }) : metadata,
     ).then((m) => meta.renderMeta(m));
-    // -- css --
-    const cssImports = [globalCssPath, ...hot.getCssImports(item.file)];
-    const cssPromise = cssOnce.get(
-      cssImports.join(":") + JSON.stringify(theme),
-      () => cssQueue.add([item.id, cssImports, theme]),
-    );
+
     // -- html --
     let page = [engine.kElement, Page, {}];
     if (layout?.default) {
@@ -156,9 +176,8 @@ export async function sitegen(
       sitegen: sg.initRender(),
     });
 
-    const [{ text, addon }, cssBundle, renderedMeta] = await Promise.all([
+    const [{ text, addon }, renderedMeta] = await Promise.all([
       bodyPromise,
-      cssPromise,
       renderedMetaPromise,
     ]);
     if (!renderedMeta.includes("<title>")) {
@@ -167,20 +186,72 @@ export async function sitegen(
           "All pages need a title tag.",
       );
     }
-    // The script content is not ready, allow another page to Render. The page
-    // contents will be rebuilt at the end. This is more convenient anyways
-    // because it means client scripts don't re-render the page.
-    renderResults.push({
-      body: text,
-      head: renderedMeta,
-      css: cssBundle,
-      clientRefs: Array.from(addon.sitegen.scripts),
-      item: item,
+    incr.put({
+      kind: "pageMetadata",
+      key: item.id,
+      // Incremental integrates with `hot.ts` + `require`
+      // to trace all the needed source files here.
+      sources: [item.file],
+      value: {
+        html: text,
+        meta: renderedMeta,
+        cssImports,
+        theme: theme ?? null,
+        clientRefs: Array.from(addon.sitegen.scripts),
+      },
     });
   }
+  async function prepareView(view: FileItem) {
+    const module = require(view.file);
+    if (!module.meta) {
+      throw new Error(`${view.file} is missing 'export const meta'`);
+    }
+    if (!module.default) {
+      throw new Error(`${view.file} is missing a default export.`);
+    }
+    const pageTheme = module.layout?.theme ?? module.theme;
+    const theme: css.Theme = {
+      ...css.defaultTheme,
+      ...pageTheme,
+    };
+    const cssImports = hot.getCssImports(view.file)
+      .concat("src/global.css")
+      .map((file) => path.relative(hot.projectRoot, path.resolve(file)));
+    incr.put({
+      kind: "viewMetadata",
+      key: view.id,
+      sources: [view.file],
+      value: {
+        file: path.relative(hot.projectRoot, view.file),
+        cssImports,
+        theme,
+        clientRefs: hot.getClientScriptRefs(view.file),
+        hasLayout: !!module.layout?.default,
+      },
+    });
+  }
+
+  // Of the pages that are already built, a call to 'ensureCssGetsBuilt' is
+  // required so that it's (1) re-built if needed, (2) not pruned from build.
+  const neededPages = pages.filter((page) => {
+    const existing = incr.getArtifact("pageMetadata", page.id);
+    if (existing) {
+      const { cssImports, theme } = existing;
+      ensureCssGetsBuilt(cssImports, theme, page.id);
+    }
+    return !existing;
+  });
+  const neededViews = views.filter((view) => {
+    const existing = incr.getArtifact("viewMetadata", view.id);
+    if (existing) {
+      const { cssImports, theme } = existing;
+      ensureCssGetsBuilt(cssImports, theme, view.id);
+    }
+    return !existing;
+  });
+
   // This is done in two passes so that a page that throws during evaluation
   // will report "Load Render Module" instead of "Render Static Page".
-  const neededPages = pages.filter((page) => incr.needsBuild("asset", page.id));
   const spinnerFormat = status.format;
   status.format = () => "";
   const moduleLoadQueue = new Queue({
@@ -190,6 +261,7 @@ export async function sitegen(
     maxJobs: 1,
   });
   moduleLoadQueue.addMany(neededPages);
+  moduleLoadQueue.addMany(neededViews);
   await moduleLoadQueue.done({ method: "stop" });
   const pageQueue = new Queue({
     name: "Render Static Page",
@@ -198,32 +270,52 @@ export async function sitegen(
     maxJobs: 2,
   });
   pageQueue.addMany(neededPages);
+  const viewQueue = new Queue({
+    name: "Build Dynamic View",
+    fn: prepareView,
+    getItemText,
+    maxJobs: 2,
+  });
+  viewQueue.addMany(neededViews);
   await pageQueue.done({ method: "stop" });
+  await viewQueue.done({ method: "stop" });
   status.format = spinnerFormat;
 
   // -- bundle backend and views --
-  status.text = "Bundle backend code";
-  const backend = await bundle.bundleServerJavaScript(
-    join("backend.ts"),
-    views,
-  );
-  const viewCssPromise = await Promise.all(
-    backend.views.map((view) =>
-      cssOnce.get(
-        view.cssImports.join(":") + JSON.stringify(view.theme),
-        () => cssQueue.add([view.id, view.cssImports, view.theme ?? {}]),
-      )
-    ),
-  );
+  // status.text = "Bundle backend code";
+  // const backend = await bundle.bundleServerJavaScript(
+  //   join("backend.ts"),
+  //   views,
+  // );
+  // const viewCssPromise = await Promise.all(
+  //   backend.views.map((view) =>
+  //     cssOnce.get(
+  //       view.cssImports.join(":") + JSON.stringify(view.theme),
+  //       () => cssQueue.add([view.id, view.cssImports, view.theme ?? {}]),
+  //     )
+  //   ),
+  // );
 
   // -- bundle scripts --
   const referencedScripts = Array.from(
-    new Set([
-      ...renderResults.flatMap((r) => r.clientRefs),
-      ...backend.views.flatMap((r) => r.clientRefs),
-    ]),
+    new Set(
+      [
+        ...pages.map((item) =>
+          UNWRAP(
+            incr.getArtifact("pageMetadata", item.id),
+            `Missing pageMetadata ${item.id}`,
+          )
+        ),
+        ...views.map((item) =>
+          UNWRAP(
+            incr.getArtifact("viewMetadata", item.id),
+            `Missing viewMetadata ${item.id}`,
+          )
+        ),
+      ].flatMap((item) => item.clientRefs),
+    ),
     (script) => path.resolve(hot.projectSrc, script),
-  );
+  ).filter((file) => !incr.hasArtifact("script", hot.getScriptId(file)));
   const extraPublicScripts = scripts.map((entry) => entry.file);
   const uniqueCount = new Set([
     ...referencedScripts,
@@ -237,7 +329,7 @@ export async function sitegen(
   );
 
   // -- finalize backend bundle --
-  await bundle.finalizeServerJavaScript(backend, await viewCssPromise, incr);
+  // await bundle.finalizeServerJavaScript(backend, await viewCssPromise, incr);
 
   // -- copy/compress static files --
   async function doStaticFile(item: FileItem) {
@@ -256,37 +348,51 @@ export async function sitegen(
   });
   status.format = () => "";
   staticQueue.addMany(
-    staticFiles.filter((file) => incr.needsBuild("asset", file.id)),
+    staticFiles.filter((file) => !incr.hasArtifact("asset", file.id)),
   );
   await staticQueue.done({ method: "stop" });
   status.format = spinnerFormat;
 
+  await cssQueue.done({ method: "stop" });
+
   // -- concatenate static rendered pages --
-  status.text = `Concat ${renderResults.length} Pages`;
-  await Promise.all(
-    renderResults.map(
-      async (
-        { item: page, body, head, css, clientRefs: scriptFiles },
-      ) => {
-        const doc = wrapDocument({
-          body,
-          head,
-          inlineCss: css.text,
-          scripts: scriptFiles.map(
-            (file) => UNWRAP(incr.out.script.get(hot.getScriptId(file))),
-          ).map((x) => `{${x}}`).join("\n"),
-        });
-        await incr.putAsset({
-          sources: [page.file, ...css.sources],
-          key: page.id,
-          body: doc,
-          headers: {
-            "Content-Type": "text/html",
-          },
-        });
+  status.text = `Concat Pages`;
+  await Promise.all(pages.map(async (page) => {
+    if (incr.hasArtifact("asset", page.id)) return;
+    const {
+      html,
+      meta,
+      cssImports,
+      theme,
+      clientRefs,
+    } = UNWRAP(incr.out.pageMetadata.get(page.id));
+    const scriptIds = clientRefs.map(hot.getScriptId);
+    const styleKey = css.styleKey(cssImports, theme);
+    const style = UNWRAP(
+      incr.out.style.get(styleKey),
+      `Missing style ${styleKey}`,
+    );
+    const doc = wrapDocument({
+      body: html,
+      head: meta,
+      inlineCss: style,
+      scripts: scriptIds.map(
+        (ref) => UNWRAP(incr.out.script.get(ref), `Missing script ${ref}`),
+      ).map((x) => `{${x}}`).join("\n"),
+    });
+    await incr.putAsset({
+      sources: [
+        page.file,
+        ...incr.sourcesFor("style", styleKey),
+        ...scriptIds.flatMap((ref) => incr.sourcesFor("script", ref)),
+      ],
+      key: page.id,
+      body: doc,
+      headers: {
+        "Content-Type": "text/html",
       },
-    ),
-  );
+    });
+  }));
   status.format = () => "";
   status.text = ``;
   // This will wait for all compression jobs to finish, which up

@@ -1,27 +1,63 @@
-// `Incremental` contains multiple maps for the different parts of a site
-// build, and tracks reused items across builds. It also handles emitting and
-// updating the built site. This structure is self contained and serializable.
+// Incremental contains multiple maps for the different kinds
+// of Artifact, which contain a list of source files which
+// were used to produce it. When files change, Incremental sees
+// that the `mtime` is newer, and purges the referenced artifacts.
 
 type SourceId = string; // relative to project root, e.g. 'src/global.css'
-type ArtifactId = string; // `${ArtifactType}#${string}`
+type ArtifactId = string; // `${ArtifactType}\0${string}`
 type Sha1Id = string; // Sha1 hex string
 
+// -- artifact types --
 interface ArtifactMap {
+  /* An asset (serve with "#sitegen/asset" */
   asset: Asset;
+  /* The bundled text of a '.client.ts' script */
+  // TODO: track imports this has into `asset`
   script: string;
+  /* The bundled style tag contents. Keyed by 'css.styleKey' */
+  style: string;
+  /* Metadata about a static page */
+  pageMetadata: PageMetadata;
+  /* Metadata about a dynamic view */
+  viewMetadata: ViewMetadata;
 }
-type ArtifactType = keyof ArtifactMap;
-interface Asset {
+type ArtifactKind = keyof ArtifactMap;
+export interface Asset {
   buffer: Buffer;
   headers: Record<string, string | undefined>;
   hash: string;
 }
+/**
+ * This interface intentionally omits the *contents*
+ * of its scripts and styles for fine-grained rebuilds.
+ */
+export interface PageMetadata {
+  html: string;
+  meta: string;
+  cssImports: string[];
+  theme: css.Theme;
+  clientRefs: string[];
+}
+/**
+ * Like a page, this intentionally omits resources,
+ * but additionally omits the bundled server code.
+ */
+export interface ViewMetadata {
+  file: string;
+  // staticMeta: string | null; TODO
+  cssImports: string[];
+  theme: css.Theme;
+  clientRefs: string[];
+  hasLayout: boolean;
+}
+
+// -- incremental support types --
 export interface PutBase {
   sources: SourceId[];
   key: string;
 }
-export interface Put<T extends ArtifactType> extends PutBase {
-  type: T;
+export interface Put<T extends ArtifactKind> extends PutBase {
+  kind: T;
   value: ArtifactMap[T];
 }
 export interface Invalidations {
@@ -37,6 +73,9 @@ export class Incremental {
   } = {
     asset: new Map(),
     script: new Map(),
+    style: new Map(),
+    pageMetadata: new Map(),
+    viewMetadata: new Map(),
   };
   /** Tracking filesystem entries to `srcId` */
   invals = new Map<SourceId, Invalidations>();
@@ -53,9 +92,16 @@ export class Incremental {
     getItemText: (job) => `${job.algo.toUpperCase()} ${job.label}`,
   });
 
-  /** Invalidation deletes build artifacts so the check is trivial. */
-  needsBuild(type: ArtifactType, key: string) {
-    return !this.out[type].has(key);
+  getArtifact<T extends ArtifactKind>(kind: T, key: string) {
+    return this.out[kind].get(key);
+  }
+
+  hasArtifact<T extends ArtifactKind>(kind: T, key: string) {
+    return this.out[kind].has(key);
+  }
+
+  sourcesFor(kind: ArtifactKind, key: string) {
+    return UNWRAP(this.sources.get(kind + "\0" + key));
   }
 
   /*
@@ -63,18 +109,19 @@ export class Incremental {
    * used to build this must be provided. 'Incremental' will trace JS
    * imports and file modification times tracked by 'hot.ts'.
    */
-  put<T extends ArtifactType>({
+  put<T extends ArtifactKind>({
     sources,
-    type,
+    kind,
     key,
     value,
   }: Put<T>) {
-    this.out[type].set(key, value);
+    console.log("put " + kind + ": " + key);
+    this.out[kind].set(key, value);
 
     // Update sources information
-    ASSERT(sources.length > 0, "Missing sources for " + type + " " + key);
+    ASSERT(sources.length > 0, "Missing sources for " + kind + " " + key);
     sources = sources.map((src) => path.normalize(src));
-    const fullKey = `${type}#${key}`;
+    const fullKey = `${kind}\0${key}`;
     const prevSources = this.sources.get(fullKey);
     const newSources = new Set(
       sources.map((file) =>
@@ -155,8 +202,9 @@ export class Incremental {
         );
         const { files, outputs } = invalidations;
         for (const out of outputs) {
-          const [type, artifactKey] = out.split("#", 2);
-          this.out[type as ArtifactType].delete(artifactKey);
+          const [kind, artifactKey] = out.split("\0");
+          this.out[kind as ArtifactKind].delete(artifactKey);
+          console.log("stale " + kind + ": " + artifactKey);
         }
         invalidQueue.push(...files);
       }
@@ -179,7 +227,7 @@ export class Incremental {
       },
       hash,
     };
-    const a = this.put({ ...info, type: "asset", value });
+    const a = this.put({ ...info, kind: "asset", value });
     if (!this.compress.has(hash)) {
       const label = info.key;
       this.compress.set(hash, {
@@ -412,3 +460,4 @@ import * as hot from "./hot.ts";
 import * as mime from "#sitegen/mime";
 import * as path from "node:path";
 import { Buffer } from "node:buffer";
+import * as css from "./css.ts";
