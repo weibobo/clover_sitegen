@@ -56,6 +56,11 @@ export async function renderView(
   }));
 }
 
+export function provideViews(v: typeof views, s: typeof scripts) {
+  views = v;
+  scripts = s;
+}
+
 export function joinScripts(scriptSources: string[]) {
   const { length } = scriptSources;
   if (length === 0) return "";
