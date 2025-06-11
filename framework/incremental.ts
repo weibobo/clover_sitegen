@@ -136,13 +136,15 @@ export class Incremental {
     }
   }
 
-  updateStat(fileKey: string, newLastModified: number) {
-    const stat = this.invals.get(fileKey);
-    ASSERT(stat, "Updated stat on untracked file " + fileKey);
-    if (stat.lastModified < newLastModified) {
+  updateStat(file: string, newLastModified: number) {
+    file = path.relative(hot.projectRoot, file);
+    const stat = this.invals.get(file);
+    ASSERT(stat, "Updated stat on untracked file " + file);
+    const hasUpdate = stat.lastModified < newLastModified;
+    if (hasUpdate) {
       // Invalidate
-      console.info(fileKey + " updated");
-      const invalidQueue = [fileKey];
+      console.info(file + " updated");
+      const invalidQueue = [file];
       let currentInvalid;
       while (currentInvalid = invalidQueue.pop()) {
         const invalidations = this.invals.get(currentInvalid);
@@ -160,6 +162,7 @@ export class Incremental {
       }
     }
     stat.lastModified = newLastModified;
+    return hasUpdate;
   }
 
   async putAsset(info: PutAsset) {

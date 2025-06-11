@@ -9,6 +9,9 @@ export interface View {
   scripts: Record<string, string>;
 }
 
+let views: Record<string, View> = null!;
+let scripts: Record<string, string> = null!;
+
 // An older version of the Clover Engine supported streaming suspense
 // boundaries, but those were never used. Pages will wait until they
 // are fully rendered before sending.
@@ -17,7 +20,7 @@ export async function renderView(
   id: string,
   props: Record<string, unknown>,
 ) {
-  const { views, scripts } = require("$views");
+  views ?? ({ views, scripts } = require("$views"));
   // The view contains pre-bundled CSS and scripts, but keeps the scripts
   // separate for run-time dynamic scripts. For example, the file viewer
   // includes the canvas for the current page, but only the current page.

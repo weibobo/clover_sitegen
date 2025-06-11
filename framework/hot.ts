@@ -155,7 +155,7 @@ function resolveClientRef(sourcePath: string, ref: string) {
   ) {
     throw new Error("addScript must be a .client.ts or .client.tsx");
   }
-  return path.relative(projectSrc, filePath);
+  return filePath;
 }
 
 function loadMarko(module: NodeJS.Module, filepath: string) {
@@ -171,7 +171,9 @@ function loadMarko(module: NodeJS.Module, filepath: string) {
         const ref = JSON.parse(`"${src.slice(1, -1)}"`);
         const resolved = resolveClientRef(filepath, ref);
         scannedClientRefs.add(resolved);
-        return `<CloverScriptInclude=${JSON.stringify(resolved)} />`;
+        return `<CloverScriptInclude=${
+          JSON.stringify(getScriptId(resolved))
+        } />`;
       },
     ) + '\nimport { addScript as CloverScriptInclude } from "#sitegen";\n';
   }
@@ -287,9 +289,15 @@ export function resolveClientRefs(
     const ref = JSON.parse(`"${arg.slice(1, -1)}"`);
     const resolved = resolveClientRef(filepath, ref);
     scannedClientRefs.add(resolved);
-    return `${call}(${JSON.stringify(resolved)})`;
+    return `${call}(${JSON.stringify(getScriptId(resolved))})`;
   });
   return { code, refs: Array.from(scannedClientRefs) };
+}
+
+export function getScriptId(file: string) {
+  return (path.isAbsolute(file) ? path.relative(projectSrc, file) : file)
+    .replace(/^\/?src\//, "")
+    .replaceAll("\\", "/");
 }
 
 declare global {

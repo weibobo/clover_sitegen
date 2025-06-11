@@ -21,8 +21,8 @@ export async function bundleClientJavaScript(
   if (invalidFiles.length > 0) {
     const cwd = process.cwd();
     throw new Error(
-      "All client-side scripts should be named like '.client.ts'. Exceptions: " +
-        invalidFiles.map((x) => path.join(cwd, x)).join(","),
+      "All client-side scripts should be named like '.client.ts'. Exceptions: \n" +
+        invalidFiles.map((x) => path.join(cwd, x)).join("\n"),
     );
   }
 
@@ -36,9 +36,9 @@ export async function bundleClientJavaScript(
     minify: !dev,
     outdir: "/out!",
     plugins: clientPlugins,
-    splitting: true,
     write: false,
     metafile: true,
+    external: ["node_modules/"],
   });
   if (bundle.errors.length || bundle.warnings.length) {
     throw new AggregateError(
@@ -61,11 +61,12 @@ export async function bundleClientJavaScript(
     // Register non-chunks as script entries.
     const chunk = route.startsWith("/js/c.");
     if (!chunk) {
-      route = route.replace(".client.js", ".js");
+      const key = hot.getScriptId(sources[0]);
+      route = "/js/" + key + ".js";
       incr.put({
         sources,
         type: "script",
-        key: route.slice("/js/".length, -".js".length),
+        key,
         value: text,
       });
     }
@@ -130,23 +131,14 @@ export async function bundleServerJavaScript(
     virtualFiles({
       "$views": viewSource,
     }),
-    // banFiles([
-    //   "hot.ts",
-    //   "incremental.ts",
-    //   "bundle.ts",
-    //   "generate.ts",
-    //   "css.ts",
-    // ].map((subPath) => path.join(hot.projectRoot, "framework/" + subPath))),
     projectRelativeResolution(),
     {
-      name: "marko",
+      name: "marko via build cache",
       setup(b) {
-        b.onLoad({ filter: /\.marko$/ }, async ({ path: file }) => {
-          return {
-            loader: "ts",
-            contents: hot.getSourceCode(file),
-          };
-        });
+        b.onLoad({ filter: /\.marko$/ }, async ({ path: file }) => ({
+          loader: "ts",
+          contents: hot.getSourceCode(file),
+        }));
       },
     },
     {
