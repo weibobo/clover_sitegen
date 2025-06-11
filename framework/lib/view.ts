@@ -42,10 +42,8 @@ export async function renderView(
   const { text: body, addon: { sitegen } } = await engine.ssrAsync(page, {
     sitegen: sg.initRender(),
   });
-  console.log(sitegen);
 
   // -- join document and send --
-  console.log(scripts);
   return c.html(wrapDocument({
     body,
     head: await renderedMetaPromise,
@@ -56,7 +54,7 @@ export async function renderView(
   }));
 }
 
-export function provideViews(v: typeof views, s: typeof scripts) {
+export function provideViewData(v: typeof views, s: typeof scripts) {
   views = v;
   scripts = s;
 }

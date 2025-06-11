@@ -65,7 +65,7 @@ export async function bundleClientJavaScript(
       route = "/js/" + key + ".js";
       incr.put({
         sources,
-        type: "script",
+        kind: "script",
         key,
         value: text,
       });
@@ -91,16 +91,6 @@ export async function bundleServerJavaScript(
   platform: ServerPlatform = "node",
 ) {
   const scriptMagic = "CLOVER_CLIENT_SCRIPTS_DEFINITION";
-  const viewModules = viewEntryPoints.map((view) => {
-    const module = require(view.file);
-    if (!module.meta) {
-      throw new Error(`${view.file} is missing 'export const meta'`);
-    }
-    if (!module.default) {
-      throw new Error(`${view.file} is missing a default export.`);
-    }
-    return { module, view };
-  });
   const viewSource = [
     ...viewEntryPoints.map((view, i) =>
       `import * as view${i} from ${JSON.stringify(view.file)}`
@@ -170,6 +160,16 @@ export async function bundleServerJavaScript(
     splitting: true,
     write: false,
     metafile: true,
+  });
+  const viewModules = viewEntryPoints.map((view) => {
+    const module = require(view.file);
+    if (!module.meta) {
+      throw new Error(`${view.file} is missing 'export const meta'`);
+    }
+    if (!module.default) {
+      throw new Error(`${view.file} is missing a default export.`);
+    }
+    return { module, view };
   });
   const viewData = viewModules.map(({ module, view }) => {
     return {
