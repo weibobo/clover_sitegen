@@ -1,20 +1,29 @@
-export function main() {
-  return withSpinner({
+export function main(incremental?: Incremental) {
+  return withSpinner<Record<string, unknown>, any>({
     text: "Recovering State",
-    successText: ({ elapsed }) =>
-      "sitegen! update in " + elapsed.toFixed(1) + "s",
+    successText,
     failureText: () => "sitegen FAIL",
-  }, sitegen);
+  }, async (spinner) => {
+    const incr = Incremental.fromDisk();
+    await incr.statAllFiles();
+    const result = await sitegen(spinner, incr);
+    incr.toDisk(); // Allows picking up this state again
+    return result;
+  }) as ReturnType<typeof sitegen>;
 }
 
-async function sitegen(status: Spinner) {
+export function successText({ elapsed }: { elapsed: number }) {
+  return "sitegen! update in " + elapsed.toFixed(1) + "s";
+}
+
+export async function sitegen(
+  status: Spinner,
+  incr: Incremental,
+) {
   const startTime = performance.now();
 
   let root = path.resolve(import.meta.dirname, "../src");
   const join = (...sub: string[]) => path.join(root, ...sub);
-  const incr = new Incremental();
-  // const incr = Incremental.fromDisk();
-  await incr.statAllFiles();
 
   // Sitegen reviews every defined section for resources to process
   const sections: sg.Section[] =
@@ -213,7 +222,7 @@ async function sitegen(status: Spinner) {
       ...renderResults.flatMap((r) => r.clientRefs),
       ...backend.views.flatMap((r) => r.clientRefs),
     ]),
-    (script) => path.join(hot.projectSrc, script),
+    (script) => path.resolve(hot.projectSrc, script),
   );
   const extraPublicScripts = scripts.map((entry) => entry.file);
   const uniqueCount = new Set([
@@ -264,12 +273,7 @@ async function sitegen(status: Spinner) {
           head,
           inlineCss: css.text,
           scripts: scriptFiles.map(
-            (id) =>
-              UNWRAP(
-                incr.out.script.get(
-                  path.basename(id).replace(/\.client\.[jt]sx?$/, ""),
-                ),
-              ),
+            (file) => UNWRAP(incr.out.script.get(hot.getScriptId(file))),
           ).map((x) => `{${x}}`).join("\n"),
         });
         await incr.putAsset({
@@ -293,8 +297,7 @@ async function sitegen(status: Spinner) {
   status.format = spinnerFormat;
   status.text = `Incremental Flush`;
   incr.flush(); // Write outputs
-  incr.toDisk(); // Allows picking up this state again
-  return { elapsed: (performance.now() - startTime) / 1000 };
+  return { incr, elapsed: (performance.now() - startTime) / 1000 };
 }
 
 function getItemText({ file }: FileItem) {
