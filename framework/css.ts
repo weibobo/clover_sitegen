@@ -5,6 +5,12 @@ export interface Theme {
   h1?: string;
 }
 
+export const defaultTheme: Theme = {
+  bg: "#ffffff",
+  fg: "#050505",
+  primary: "#2e7dab",
+};
+
 export function stringifyTheme(theme: Theme) {
   return [
     ":root {",
@@ -37,6 +43,18 @@ export function preprocess(css: string, theme: Theme): string {
 export interface Output {
   text: string;
   sources: string[];
+}
+
+export function styleKey(
+  cssImports: string[],
+  theme: Theme,
+) {
+  cssImports = cssImports
+    .map((file) =>
+      path.isAbsolute(file) ? path.relative(hot.projectRoot, file) : file
+    )
+    .sort();
+  return cssImports.join(":") + JSON.stringify(theme);
 }
 
 export async function bundleCssFiles(
