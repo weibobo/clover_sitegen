@@ -35,9 +35,10 @@ export interface FileStat {
   lastModified: number;
   imports: string[];
 }
-let fsGraph = new Map<string, FileStat>();
-export function getFsGraph() {
-  return fsGraph;
+const fileStats = new Map<string, FileStat>();
+
+export function getFileStat(filepath: string) {
+  return fileStats.get(path.resolve(filepath));
 }
 
 function shouldTrackPath(filename: string) {
@@ -63,18 +64,16 @@ Module.prototype._compile = function (
     const cssImportsMaybe: string[] = [];
     const imports: string[] = [];
     for (const { filename: file } of this.children) {
-      const relative = path.relative(projectRoot, file);
-      if (file.endsWith(".css")) cssImportsMaybe.push(relative);
+      if (file.endsWith(".css")) cssImportsMaybe.push(file);
       else {
-        const child = fsGraph.get(relative);
+        const child = fileStats.get(file);
         if (!child) continue;
         const { cssImportsRecursive } = child;
         if (cssImportsRecursive) cssImportsMaybe.push(...cssImportsRecursive);
-        imports.push(relative);
+        imports.push(file);
       }
     }
-    const relative = path.relative(projectRoot, filename);
-    fsGraph.set(relative, {
+    fileStats.set(filename, {
       cssImportsRecursive: cssImportsMaybe.length > 0
         ? Array.from(new Set(cssImportsMaybe))
         : null,
@@ -155,36 +154,46 @@ function resolveClientRef(sourcePath: string, ref: string) {
   ) {
     throw new Error("addScript must be a .client.ts or .client.tsx");
   }
-  return filePath;
+  return path.relative(projectSrc, filePath);
 }
 
+// TODO: extract the marko compilation tools out, lazy load them
+export interface MarkoCacheEntry {
+  src: string;
+  scannedClientRefs: string[];
+}
+export const markoCache = new Map<string, MarkoCacheEntry>();
 function loadMarko(module: NodeJS.Module, filepath: string) {
-  let src = fs.readFileSync(filepath, "utf8");
-  // A non-standard thing here is Clover Sitegen implements
-  // its own client side scripting stuff, so it overrides
-  // bare client import statements to it's own usage.
-  const scannedClientRefs = new Set<string>();
-  if (src.match(/^\s*client\s+import\s+["']/m)) {
-    src = src.replace(
-      /^\s*client\s+import\s+("[^"]+"|'[^']+')[^\n]+/m,
-      (_, src) => {
-        const ref = JSON.parse(`"${src.slice(1, -1)}"`);
-        const resolved = resolveClientRef(filepath, ref);
-        scannedClientRefs.add(resolved);
-        return `<CloverScriptInclude=${
-          JSON.stringify(getScriptId(resolved))
-        } />`;
-      },
-    ) + '\nimport { addScript as CloverScriptInclude } from "#sitegen";\n';
+  let cache = markoCache.get(filepath);
+  if (!cache) {
+    let src = fs.readFileSync(filepath, "utf8");
+    // A non-standard thing here is Clover Sitegen implements
+    // its own client side scripting stuff, so it overrides
+    // bare client import statements to it's own usage.
+    const scannedClientRefs = new Set<string>();
+    if (src.match(/^\s*client\s+import\s+["']/m)) {
+      src = src.replace(
+        /^\s*client\s+import\s+("[^"]+"|'[^']+')[^\n]+/m,
+        (_, src) => {
+          const ref = JSON.parse(`"${src.slice(1, -1)}"`);
+          const resolved = resolveClientRef(filepath, ref);
+          scannedClientRefs.add(resolved);
+          return `<CloverScriptInclude=${
+            JSON.stringify(getScriptId(resolved))
+          } />`;
+        },
+      ) + '\nimport { addScript as CloverScriptInclude } from "#sitegen";\n';
+    }
+
+    src = marko.compileSync(src, filepath).code;
+    src = src.replace("marko/debug/html", "#ssr/marko");
+    cache = { src, scannedClientRefs: Array.from(scannedClientRefs) };
+    markoCache.set(filepath, cache);
   }
 
-  src = marko.compileSync(src, filepath).code;
-  src = src.replace("marko/debug/html", "#ssr/marko");
-
-  module.cloverSourceCode = src;
-
+  const { src, scannedClientRefs } = cache;
   return loadEsbuildCode(module, filepath, src, {
-    scannedClientRefs: Array.from(scannedClientRefs),
+    scannedClientRefs,
   });
 }
 
@@ -202,12 +211,19 @@ function loadCss(module: NodeJS.Module, _filepath: string) {
 export function reloadRecursive(filepath: string) {
   filepath = path.resolve(filepath);
   const existing = cache[filepath];
-  if (existing) deleteRecursive(filepath, existing);
-  fsGraph.clear();
+  if (existing) deleteRecursiveInner(filepath, existing);
+  fileStats.clear();
   return require(filepath);
 }
 
-function deleteRecursive(id: string, module: any) {
+export function unload(filepath: string) {
+  filepath = path.resolve(filepath);
+  const existing = cache[filepath];
+  if (existing) delete cache[filepath];
+  fileStats.delete(filepath);
+}
+
+function deleteRecursiveInner(id: string, module: any) {
   if (id.includes(path.sep + "node_modules" + path.sep)) {
     return;
   }
@@ -215,15 +231,14 @@ function deleteRecursive(id: string, module: any) {
   for (const child of module.children) {
     if (child.filename.includes("/engine/")) return;
     const existing = cache[child.filename];
-    if (existing === child) deleteRecursive(child.filename, existing);
+    if (existing === child) deleteRecursiveInner(child.filename, existing);
   }
 }
 
 export function getCssImports(filepath: string) {
   filepath = path.resolve(filepath);
   if (!require.cache[filepath]) throw new Error(filepath + " was never loaded");
-  return fsGraph.get(path.relative(projectRoot, filepath))
-    ?.cssImportsRecursive ?? [];
+  return fileStats.get(filepath)?.cssImportsRecursive ?? [];
 }
 
 export function getClientScriptRefs(filepath: string) {
@@ -296,7 +311,6 @@ export function resolveClientRefs(
 
 export function getScriptId(file: string) {
   return (path.isAbsolute(file) ? path.relative(projectSrc, file) : file)
-    .replace(/^\/?src\//, "")
     .replaceAll("\\", "/");
 }
 

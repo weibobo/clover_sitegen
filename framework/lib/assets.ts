@@ -8,9 +8,10 @@ export type StaticPageId = string;
 
 export async function reload() {
   const [map, buf] = await Promise.all([
-    fs.readFile(".clover/static.json", "utf8"),
-    fs.readFile(".clover/static.blob"),
+    fs.readFile(path.join(import.meta.dirname, "static.json"), "utf8"),
+    fs.readFile(path.join(import.meta.dirname, "static.blob")),
   ]);
+  console.log("new buffer loaded");
   assets = {
     map: JSON.parse(map),
     buf,
@@ -18,8 +19,11 @@ export async function reload() {
 }
 
 export async function reloadSync() {
-  const map = fs.readFileSync(".clover/static.json", "utf8");
-  const buf = fs.readFileSync(".clover/static.blob");
+  const map = fs.readFileSync(
+    path.join(import.meta.dirname, "static.json"),
+    "utf8",
+  );
+  const buf = fs.readFileSync(path.join(import.meta.dirname, "static.blob"));
   assets = {
     map: JSON.parse(map),
     buf,
@@ -105,8 +109,14 @@ function assetInner(c: Context, asset: BuiltAsset, status: StatusCode) {
   return c.res = new Response(body, { headers, status });
 }
 
+process.on("message", (msg: any) => {
+  console.log({ msg });
+  if (msg?.type === "clover.assets.reload") reload();
+});
+
 import * as fs from "#sitegen/fs";
 import type { Context, Next } from "hono";
 import type { StatusCode } from "hono/utils/http-status";
 import type { BuiltAsset, BuiltAssetMap, View } from "../incremental.ts";
 import { Buffer } from "node:buffer";
+import * as path from "node:path";

@@ -20,8 +20,19 @@ interface ArtifactMap {
   pageMetadata: PageMetadata;
   /* Metadata about a dynamic view */
   viewMetadata: ViewMetadata;
+  /* Cached '.marko' server compilation */
+  serverMarko: hot.MarkoCacheEntry;
+  /* Backend source code, pre-replacement. Keyed by platform type. */
+  backendBundle: BackendBundle;
+  /* One file in the backend receives post-processing. */
+  backendReplace: Buffer;
 }
 type ArtifactKind = keyof ArtifactMap;
+/* Automatic path tracing is performed to make it so that
+ * specifying 'sources: [file]' refers to it and everything it imports.
+ * These kinds do not have that behavior
+ */
+const exactDependencyKinds = ["serverMarko"];
 export interface Asset {
   buffer: Buffer;
   headers: Record<string, string | undefined>;
@@ -50,6 +61,11 @@ export interface ViewMetadata {
   clientRefs: string[];
   hasLayout: boolean;
 }
+export interface BackendBundle {
+  magicWord: string;
+  fileWithMagicWord: string | null;
+  files: Record<string, Buffer>;
+}
 
 // -- incremental support types --
 export interface PutBase {
@@ -76,6 +92,9 @@ export class Incremental {
     style: new Map(),
     pageMetadata: new Map(),
     viewMetadata: new Map(),
+    serverMarko: new Map(),
+    backendBundle: new Map(),
+    backendReplace: new Map(),
   };
   /** Tracking filesystem entries to `srcId` */
   invals = new Map<SourceId, Invalidations>();
@@ -92,16 +111,52 @@ export class Incremental {
     getItemText: (job) => `${job.algo.toUpperCase()} ${job.label}`,
   });
 
+  /** Reset at the end of each update */
+  round = {
+    inserted: new Set<ArtifactId>(),
+    referenced: new Set<ArtifactId>(),
+  };
+
   getArtifact<T extends ArtifactKind>(kind: T, key: string) {
+    this.round.referenced.add(`${kind}\0${key}`);
     return this.out[kind].get(key);
   }
 
-  hasArtifact<T extends ArtifactKind>(kind: T, key: string) {
-    return this.out[kind].has(key);
+  hasArtifact(kind: ArtifactKind, key: string) {
+    return this.getArtifact(kind, key) != null;
   }
 
   sourcesFor(kind: ArtifactKind, key: string) {
-    return UNWRAP(this.sources.get(kind + "\0" + key));
+    return UNWRAP(
+      this.sources.get(kind + "\0" + key),
+      `No artifact '${kind}' '${key}'`,
+    );
+  }
+
+  shake() {
+    const toPublic = (str: string) => {
+      const [kind, key] = str.split("\0");
+      return { kind: kind as ArtifactKind, key };
+    };
+    const inserted = Array.from(this.round.inserted, toPublic);
+    const referenced = Array.from(this.round.referenced, toPublic);
+    const unreferenced: { kind: ArtifactKind; key: string }[] = [];
+
+    for (const kind in this.out) {
+      const map = this.out[kind as keyof typeof this.out];
+      if (!map) continue;
+      for (const key of map.keys()) {
+        if (!this.round.referenced.has(`${kind}\0${key}`)) {
+          unreferenced.push({ kind: kind as ArtifactKind, key });
+          console.warn("unreferened " + kind + " : " + key);
+        }
+      }
+    }
+
+    this.round.inserted.clear();
+    this.round.referenced.clear();
+
+    return { inserted, referenced, unreferenced };
   }
 
   /*
@@ -115,8 +170,24 @@ export class Incremental {
     key,
     value,
   }: Put<T>) {
-    console.log("put " + kind + ": " + key);
+    // These three invariants affect incremental accuracy.
+    if (this.round.inserted.has(`${kind}\0${key}`)) {
+      console.error(
+        `Artifact ${kind}:${key} was inserted multiple times in the same round!`,
+      );
+    } else if (!this.round.referenced.has(`${kind}\0${key}`)) {
+      console.error(
+        `Artifact ${kind}:${key} was inserted without checking if (!hasArtifact())`,
+      );
+    } else if (this.out[kind].has(key)) {
+      console.error(
+        `Artifact ${kind}:${key} is not stale, but overwritten.`,
+      );
+    }
+
     this.out[kind].set(key, value);
+
+    this.round.inserted.add(`${kind}\0${key}`);
 
     // Update sources information
     ASSERT(sources.length > 0, "Missing sources for " + kind + " " + key);
@@ -150,8 +221,7 @@ export class Incremental {
   #getOrInitInvals(source: string) {
     let invals = this.invals.get(source);
     if (!invals) {
-      const g = hot.getFsGraph().get(source);
-      const lastModified = g?.lastModified ??
+      const lastModified = hot.getFileStat(source)?.lastModified ??
         fs.statSync(path.resolve(hot.projectRoot, source)).mtimeMs;
       this.invals.set(
         source,
@@ -166,8 +236,7 @@ export class Incremental {
   }
 
   #followImports(file: string) {
-    const graph = hot.getFsGraph();
-    const stat = graph.get(file);
+    const stat = hot.getFileStat(file);
     if (!stat) return;
     for (const i of stat.imports) {
       const invals = this.#getOrInitInvals(i);
@@ -178,19 +247,23 @@ export class Incremental {
 
   async statAllFiles() {
     for (const file of this.invals.keys()) {
-      const mtime = fs.statSync(file).mtimeMs;
-      this.updateStat(file, mtime);
+      try {
+        const mtime = fs.statSync(file).mtimeMs;
+        this.updateStat(file, mtime);
+      } catch (err) {
+      }
     }
   }
 
-  updateStat(file: string, newLastModified: number) {
+  updateStat(file: string, newLastModified: number | null) {
     file = path.relative(hot.projectRoot, file);
     const stat = this.invals.get(file);
     ASSERT(stat, "Updated stat on untracked file " + file);
-    const hasUpdate = stat.lastModified < newLastModified;
+    const hasUpdate = !newLastModified || stat.lastModified < newLastModified;
     if (hasUpdate) {
       // Invalidate
-      console.info(file + " updated");
+      console.info(file + " " + (newLastModified ? "updated" : "deleted"));
+      hot.unload(file);
       const invalidQueue = [file];
       let currentInvalid;
       while (currentInvalid = invalidQueue.pop()) {
@@ -204,12 +277,15 @@ export class Incremental {
         for (const out of outputs) {
           const [kind, artifactKey] = out.split("\0");
           this.out[kind as ArtifactKind].delete(artifactKey);
-          console.log("stale " + kind + ": " + artifactKey);
         }
         invalidQueue.push(...files);
       }
     }
-    stat.lastModified = newLastModified;
+    if (newLastModified) {
+      stat.lastModified = newLastModified;
+    } else {
+      this.invals.delete(file);
+    }
     return hasUpdate;
   }
 
@@ -266,6 +342,7 @@ export class Incremental {
   serialize() {
     const writer = new BufferWriter();
 
+    // -- artifact --
     const asset = Array.from(
       this.out.asset,
       ([key, { buffer, hash, headers }]) => {
@@ -283,6 +360,31 @@ export class Incremental {
       },
     );
     const script = Array.from(this.out.script);
+    const style = Array.from(this.out.style);
+    const pageMetadata = Array.from(this.out.pageMetadata);
+    const viewMetadata = Array.from(this.out.viewMetadata);
+    const serverMarko = Array.from(this.out.serverMarko);
+    const backendBundle = Array.from(this.out.backendBundle, ([k, v]) => {
+      return [k, {
+        magicWord: v.magicWord,
+        fileWithMagicWord: v.fileWithMagicWord,
+        files: Object.entries(v.files).map(
+          ([file, contents]) => [
+            file,
+            writer.write(contents, "backendBundle" + k + ":" + file),
+          ],
+        ),
+      }] satisfies SerializedMeta["backendBundle"][0];
+    });
+    const backendReplace = Array.from(
+      this.out.backendReplace,
+      ([k, v]) =>
+        [
+          k,
+          writer.write(v, "backendReplace" + k),
+        ] satisfies SerializedMeta["backendReplace"][0],
+    );
+    // -- incremental metadata --
     const invals = Array.from(this.invals, ([key, value]) => {
       const { lastModified, files, outputs } = value;
       return [key, {
@@ -299,6 +401,12 @@ export class Incremental {
       script,
       invals,
       sources,
+      style,
+      pageMetadata,
+      viewMetadata,
+      serverMarko,
+      backendBundle,
+      backendReplace,
     } satisfies SerializedMeta;
     const meta = Buffer.from(JSON.stringify(json), "utf-8");
 
@@ -317,21 +425,39 @@ export class Incremental {
       buffer.subarray(4 + metaLength + start, 4 + metaLength + end);
 
     const incr = new Incremental();
-    incr.out.asset = new Map<string, Asset>(meta.asset.map(([key, value]) => {
-      const { hash, raw, gzip, zstd, headers } = value;
-      if ((gzip || zstd) && !incr.compress.has(hash)) {
-        incr.compress.set(hash, {
-          gzip: gzip ? view(gzip) : undefined,
-          zstd: zstd ? view(zstd) : undefined,
-        });
-      }
-      return [key, {
-        buffer: view(raw),
-        headers: headers,
-        hash: hash,
-      }];
-    }));
-    incr.out.script = new Map(meta.script);
+    incr.out = {
+      asset: new Map(meta.asset.map(([key, value]) => {
+        const { hash, raw, gzip, zstd, headers } = value;
+        if ((gzip || zstd) && !incr.compress.has(hash)) {
+          incr.compress.set(hash, {
+            gzip: gzip ? view(gzip) : undefined,
+            zstd: zstd ? view(zstd) : undefined,
+          });
+        }
+        return [key, {
+          buffer: view(raw),
+          headers: headers,
+          hash: hash,
+        }];
+      })),
+      script: new Map(meta.script),
+      style: new Map(meta.style),
+      pageMetadata: new Map(meta.pageMetadata),
+      viewMetadata: new Map(meta.viewMetadata),
+      serverMarko: new Map(meta.serverMarko),
+      backendBundle: new Map(meta.backendBundle.map(([key, value]) => {
+        return [key, {
+          magicWord: value.magicWord,
+          fileWithMagicWord: value.fileWithMagicWord,
+          files: Object.fromEntries(
+            value.files.map(([file, contents]) => [file, view(contents)]),
+          ),
+        }];
+      })),
+      backendReplace: new Map(
+        meta.backendReplace.map(([key, contents]) => [key, view(contents)]),
+      ),
+    };
     incr.invals = new Map(meta.invals.map(([key, { m, f, o }]) => {
       return [key, {
         lastModified: m,
@@ -341,6 +467,37 @@ export class Incremental {
     }));
     incr.sources = new Map(meta.sources.map(([key, ...value]) => [key, value]));
     return incr;
+  }
+
+  /*
+   * Move the cached (server) marko transpilations from this incremental
+   * into the running process.
+   */
+  loadMarkoCache() {
+    hot.markoCache.clear();
+    for (const [key, value] of this.out.serverMarko) {
+      hot.markoCache.set(path.resolve(hot.projectRoot, key), value);
+    }
+  }
+
+  /*
+   * Move the cached (server) marko transpilations from this incremental
+   * into the running process.
+   */
+  snapshotMarkoCache() {
+    for (const [file, value] of hot.markoCache) {
+      const key = path.relative(hot.projectRoot, file).replaceAll("\\", "/");
+      // Only insert if it doesn't exist. Calling 'put' when it
+      // already exists would inform the user of extra calls to put.
+      if (!this.hasArtifact("serverMarko", key)) {
+        this.put({
+          kind: "serverMarko",
+          sources: [file],
+          key,
+          value,
+        });
+      }
+    }
   }
 
   toDisk(file = ".clover/incr.state") {
@@ -362,23 +519,52 @@ export class Incremental {
     await this.compressQueue.done({ method: "success" });
   }
 
-  async flush() {
+  async flush(
+    platform: bundle.ServerPlatform,
+    dir = path.resolve(".clover/out"),
+  ) {
     ASSERT(!this.compressQueue.active);
+    const join = (...args: string[]) => path.join(dir, ...args);
     const writer = new BufferWriter();
-    // TODO: ensure all assets are actually compressed and not fake lying.
+
+    // TODO: ensure all compressed got compressed
+
     const asset = Object.fromEntries(
       Array.from(this.out.asset, ([key, { buffer, hash, headers }]) => {
         const raw = writer.write(buffer, hash);
         const { gzip: gzipBuf, zstd: zstdBuf } = this.compress.get(hash) ?? {};
-        const gzip = gzipBuf ? writer.write(gzipBuf, hash + ".gz") : null;
-        const zstd = zstdBuf ? writer.write(zstdBuf, hash + ".zstd") : null;
+        const gzip = writer.write(UNWRAP(gzipBuf), hash + ".gz");
+        const zstd = writer.write(UNWRAP(zstdBuf), hash + ".zstd");
         return [key, { raw, gzip, zstd, headers }];
       }),
     );
-    await Promise.all([
-      fs.writeFile(".clover/static.json", JSON.stringify(asset)),
-      fs.writeFile(".clover/static.blob", writer.get()),
-    ]);
+    const backendBundle = UNWRAP(this.out.backendBundle.get(platform));
+
+    // Arrange output files
+    const outFiles: Array<[file: string, contents: string | Buffer]> = [
+      // Asset manifest
+      ["static.json", JSON.stringify(asset)],
+      ["static.blob", writer.get()],
+
+      // Backend
+      ...Object.entries(backendBundle.files).map(([subPath, contents]) =>
+        [
+          subPath,
+          subPath === backendBundle.fileWithMagicWord
+            ? UNWRAP(this.out.backendReplace.get(platform))
+            : contents,
+        ] as [string, Buffer]
+      ),
+    ];
+
+    // TODO: check duplicates
+
+    // Perform all i/o
+    await Promise.all(
+      outFiles.map(([subPath, contents]) =>
+        fs.writeMkdir(join(subPath), contents, { flush: true })
+      ),
+    );
   }
 }
 
@@ -440,6 +626,17 @@ export interface SerializedMeta {
     headers: Record<string, string>;
   }]>;
   script: Array<[key: string, value: string]>;
+  style: Array<[key: string, value: string]>;
+  pageMetadata: Array<[key: string, PageMetadata]>;
+  viewMetadata: Array<[key: string, ViewMetadata]>;
+  serverMarko: Array<[key: string, hot.MarkoCacheEntry]>;
+  backendBundle: Array<[platform: string, {
+    magicWord: string;
+    fileWithMagicWord: string | null;
+    files: Array<[string, View]>;
+  }]>;
+  backendReplace: Array<[key: string, View]>;
+
   invals: Array<[key: string, {
     /** Modified */
     m: number;
@@ -461,3 +658,4 @@ import * as mime from "#sitegen/mime";
 import * as path from "node:path";
 import { Buffer } from "node:buffer";
 import * as css from "./css.ts";
+import type * as bundle from "./bundle.ts";

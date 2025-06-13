@@ -2,23 +2,35 @@
 // By using `Incremental`'s ability to automatically purge stale
 // assets, the `sitegen` function performs partial rebuilds.
 
-export function main(incremental?: Incremental) {
+export function main() {
   return withSpinner<Record<string, unknown>, any>({
     text: "Recovering State",
     successText,
     failureText: () => "sitegen FAIL",
   }, async (spinner) => {
-    // const incr = Incremental.fromDisk();
-    // await incr.statAllFiles();
-    const incr = new Incremental();
+    const incr = Incremental.fromDisk();
+    await incr.statAllFiles();
+    // const incr = new Incremental();
     const result = await sitegen(spinner, incr);
     incr.toDisk(); // Allows picking up this state again
     return result;
   }) as ReturnType<typeof sitegen>;
 }
 
-export function successText({ elapsed }: { elapsed: number }) {
-  return "sitegen! update in " + elapsed.toFixed(1) + "s";
+export function successText({
+  elapsed,
+  inserted,
+  referenced,
+  unreferenced,
+}: Awaited<ReturnType<typeof sitegen>>) {
+  const s = (array: unknown[]) => array.length === 1 ? "" : "s";
+  const kind = inserted.length === referenced.length ? "build" : "update";
+  const status = inserted.length > 0
+    ? `${kind} ${inserted.length} key${s(inserted)}`
+    : unreferenced.length > 0
+    ? `pruned ${unreferenced.length} key${s(unreferenced)}`
+    : `checked ${referenced.length} key${s(referenced)}`;
+  return `sitegen! ${status} in ${elapsed.toFixed(1)}s`;
 }
 
 export async function sitegen(
@@ -159,7 +171,10 @@ export async function sitegen(
       ...css.defaultTheme,
       ...pageTheme,
     };
-    const cssImports = [globalCssPath, ...hot.getCssImports(item.file)];
+    const cssImports = Array.from(
+      new Set([globalCssPath, ...hot.getCssImports(item.file)]),
+      (file) => path.relative(hot.projectSrc, file),
+    );
     ensureCssGetsBuilt(cssImports, theme, item.id);
 
     // -- metadata --
@@ -216,7 +231,7 @@ export async function sitegen(
     };
     const cssImports = hot.getCssImports(view.file)
       .concat("src/global.css")
-      .map((file) => path.relative(hot.projectRoot, path.resolve(file)));
+      .map((file) => path.relative(hot.projectSrc, path.resolve(file)));
     incr.put({
       kind: "viewMetadata",
       key: view.id,
@@ -250,6 +265,9 @@ export async function sitegen(
     return !existing;
   });
 
+  // Load the marko cache before render modules are loaded
+  incr.loadMarkoCache();
+
   // This is done in two passes so that a page that throws during evaluation
   // will report "Load Render Module" instead of "Render Static Page".
   const spinnerFormat = status.format;
@@ -281,22 +299,12 @@ export async function sitegen(
   await viewQueue.done({ method: "stop" });
   status.format = spinnerFormat;
 
-  // -- bundle backend and views --
-  // status.text = "Bundle backend code";
-  // const backend = await bundle.bundleServerJavaScript(
-  //   join("backend.ts"),
-  //   views,
-  // );
-  // const viewCssPromise = await Promise.all(
-  //   backend.views.map((view) =>
-  //     cssOnce.get(
-  //       view.cssImports.join(":") + JSON.stringify(view.theme),
-  //       () => cssQueue.add([view.id, view.cssImports, view.theme ?? {}]),
-  //     )
-  //   ),
-  // );
+  // -- bundle server javascript (backend and views) --
+  status.text = "Bundle JavaScript";
+  incr.snapshotMarkoCache();
+  const serverJavaScriptPromise = bundle.bundleServerJavaScript(incr, "node");
 
-  // -- bundle scripts --
+  // -- bundle client javascript --
   const referencedScripts = Array.from(
     new Set(
       [
@@ -317,19 +325,17 @@ export async function sitegen(
     (script) => path.resolve(hot.projectSrc, script),
   ).filter((file) => !incr.hasArtifact("script", hot.getScriptId(file)));
   const extraPublicScripts = scripts.map((entry) => entry.file);
-  const uniqueCount = new Set([
-    ...referencedScripts,
-    ...extraPublicScripts,
-  ]).size;
-  status.text = `Bundle ${uniqueCount} Scripts`;
-  await bundle.bundleClientJavaScript(
+  const clientJavaScriptPromise = bundle.bundleClientJavaScript(
     referencedScripts,
     extraPublicScripts,
     incr,
   );
-
-  // -- finalize backend bundle --
-  // await bundle.finalizeServerJavaScript(backend, await viewCssPromise, incr);
+  await Promise.all([
+    serverJavaScriptPromise,
+    clientJavaScriptPromise,
+    cssQueue.done({ method: "stop" }),
+  ]);
+  await bundle.finalizeServerJavaScript(incr, "node");
 
   // -- copy/compress static files --
   async function doStaticFile(item: FileItem) {
@@ -352,8 +358,6 @@ export async function sitegen(
   );
   await staticQueue.done({ method: "stop" });
   status.format = spinnerFormat;
-
-  await cssQueue.done({ method: "stop" });
 
   // -- concatenate static rendered pages --
   status.text = `Concat Pages`;
@@ -399,11 +403,19 @@ export async function sitegen(
   // to this point have been left as dangling promises.
   await incr.wait();
 
+  const { inserted, referenced, unreferenced } = incr.shake();
+
   // Flush the site to disk.
   status.format = spinnerFormat;
   status.text = `Incremental Flush`;
-  incr.flush(); // Write outputs
-  return { incr, elapsed: (performance.now() - startTime) / 1000 };
+  incr.flush("node"); // Write outputs
+  return {
+    incr,
+    inserted,
+    referenced,
+    unreferenced,
+    elapsed: (performance.now() - startTime) / 1000,
+  };
 }
 
 function getItemText({ file }: FileItem) {

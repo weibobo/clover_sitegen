@@ -1,8 +1,4 @@
 // This file implements client-side bundling, mostly wrapping esbuild.
-const clientPlugins: esbuild.Plugin[] = [
-  // There are currently no plugins needed by 'paperclover.net'
-];
-
 export async function bundleClientJavaScript(
   referencedScripts: string[],
   extraPublicScripts: string[],
@@ -11,7 +7,7 @@ export async function bundleClientJavaScript(
 ) {
   const entryPoints = [
     ...new Set([
-      ...referencedScripts,
+      ...referencedScripts.map((file) => path.resolve(hot.projectSrc, file)),
       ...extraPublicScripts,
     ]),
   ];
@@ -25,6 +21,10 @@ export async function bundleClientJavaScript(
         invalidFiles.map((x) => path.join(cwd, x)).join("\n"),
     );
   }
+
+  const clientPlugins: esbuild.Plugin[] = [
+    // There are currently no plugins needed by 'paperclover.net'
+  ];
 
   const bundle = await esbuild.build({
     bundle: true,
@@ -51,7 +51,6 @@ export async function bundleClientJavaScript(
   );
   const { metafile } = bundle;
   const promises: Promise<void>[] = [];
-  // TODO: add a shared build hash to entrypoints, derived from all the chunk hashes.
   for (const file of bundle.outputFiles) {
     const { text } = file;
     let route = file.path.replace(/^.*!/, "").replaceAll("\\", "/");
@@ -61,7 +60,7 @@ export async function bundleClientJavaScript(
     // Register non-chunks as script entries.
     const chunk = route.startsWith("/js/c.");
     if (!chunk) {
-      const key = hot.getScriptId(sources[0]);
+      const key = hot.getScriptId(path.resolve(sources[0]));
       route = "/js/" + key + ".js";
       incr.put({
         sources,
@@ -82,41 +81,40 @@ export async function bundleClientJavaScript(
   await Promise.all(promises);
 }
 
-type ServerPlatform = "node" | "passthru";
+export type ServerPlatform = "node" | "passthru";
 export async function bundleServerJavaScript(
-  /** Has 'export default app;' */
-  _: string,
-  /** Views for dynamic loading */
-  viewEntryPoints: FileItem[],
+  incr: Incremental,
   platform: ServerPlatform = "node",
 ) {
-  const scriptMagic = "CLOVER_CLIENT_SCRIPTS_DEFINITION";
+  if (incr.hasArtifact("backendBundle", platform)) return;
+
+  // Comment
+  const magicWord = "C_" + crypto.randomUUID().replaceAll("-", "_");
+
   const viewSource = [
-    ...viewEntryPoints.map((view, i) =>
-      `import * as view${i} from ${JSON.stringify(view.file)}`
+    ...Array.from(
+      incr.out.viewMetadata,
+      ([, view], i) => `import * as view${i} from ${JSON.stringify(view.file)}`,
     ),
-    `const styles = ${scriptMagic}[-2]`,
-    `export const scripts = ${scriptMagic}[-1]`,
+    `const styles = ${magicWord}[-2]`,
+    `export const scripts = ${magicWord}[-1]`,
     "export const views = {",
-    ...viewModules.flatMap(({ view, module }, i) => [
-      `  ${JSON.stringify(view.id)}: {`,
-      `    component: view${i}.default,`,
-      `    meta: view${i}.meta,`,
-      `    layout: ${
-        module.layout?.default ? `view${i}.layout?.default` : "undefined"
-      },`,
-      `    theme: ${
-        module.layout?.theme
-          ? `view${i}.layout?.theme`
-          : module.theme
-          ? `view${i}.theme`
-          : "undefined"
-      },`,
-      `    inlineCss: styles[${scriptMagic}[${i}]]`,
-      `  },`,
-    ]),
+    ...Array.from(incr.out.viewMetadata, ([key, view], i) =>
+      [
+        `  ${JSON.stringify(key)}: {`,
+        `    component: view${i}.default,`,
+        // `    meta: ${
+        //   view.staticMeta ? JSON.stringify(view.staticMeta) : `view${i}.meta`
+        // },`,
+        `    meta: view${i}.meta,`,
+        `    layout: ${view.hasLayout ? `view${i}.layout?.default` : "null"},`,
+        `    inlineCss: styles[${magicWord}[${i}]]`,
+        `  },`,
+      ].join("\n")),
     "}",
   ].join("\n");
+
+  // -- plugins --
   const serverPlugins: esbuild.Plugin[] = [
     virtualFiles({
       "$views": viewSource,
@@ -125,10 +123,21 @@ export async function bundleServerJavaScript(
     {
       name: "marko via build cache",
       setup(b) {
-        b.onLoad({ filter: /\.marko$/ }, async ({ path: file }) => ({
-          loader: "ts",
-          contents: hot.getSourceCode(file),
-        }));
+        b.onLoad(
+          { filter: /\.marko$/ },
+          async ({ path: file }) => {
+            const key = path.relative(hot.projectRoot, file)
+              .replaceAll("\\", "/");
+            const cacheEntry = incr.out.serverMarko.get(key);
+            if (!cacheEntry) {
+              throw new Error("Marko file not in cache: " + file);
+            }
+            return ({
+              loader: "ts",
+              contents: cacheEntry.src,
+            });
+          },
+        );
       },
     },
     {
@@ -145,10 +154,10 @@ export async function bundleServerJavaScript(
       },
     },
   ];
-  const bundle = await esbuild.build({
+  const { metafile, outputFiles, warnings } = await esbuild.build({
     bundle: true,
     chunkNames: "c.[hash]",
-    entryNames: "[name]",
+    entryNames: "server",
     entryPoints: [
       path.join(import.meta.dirname, "backend/entry-" + platform + ".ts"),
     ],
@@ -161,81 +170,96 @@ export async function bundleServerJavaScript(
     write: false,
     metafile: true,
   });
-  const viewModules = viewEntryPoints.map((view) => {
-    const module = require(view.file);
-    if (!module.meta) {
-      throw new Error(`${view.file} is missing 'export const meta'`);
+
+  const files: Record<string, Buffer> = {};
+  let fileWithMagicWord: string | null = null;
+  for (const output of outputFiles) {
+    const basename = output.path.replace(/^.*?!/, "");
+    const key = "out!" + basename.replaceAll("\\", "/");
+    // If this contains the generated "$views" file, then
+    // mark this file as the one for replacement. Because
+    // `splitting` is `true`, esbuild will not emit this
+    // file in more than one chunk.
+    if (metafile.outputs[key].inputs["framework/lib/view.ts"]) {
+      fileWithMagicWord = basename;
     }
-    if (!module.default) {
-      throw new Error(`${view.file} is missing a default export.`);
-    }
-    return { module, view };
+    files[basename] = Buffer.from(output.contents);
+  }
+  incr.put({
+    kind: "backendBundle",
+    key: platform,
+    value: {
+      magicWord,
+      files,
+      fileWithMagicWord,
+    },
+    sources: Object.keys(metafile.inputs).filter((x) =>
+      !x.startsWith("vfs:") &&
+      !x.startsWith("dropped:") &&
+      !x.includes("node_modules")
+    ),
   });
-  const viewData = viewModules.map(({ module, view }) => {
-    return {
-      id: view.id,
-      theme: module.theme,
-      cssImports: hot.getCssImports(view.file)
-        .concat("src/global.css")
-        .map((file) => path.resolve(file)),
-      clientRefs: hot.getClientScriptRefs(view.file),
-    };
-  });
-  return {
-    views: viewData,
-    bundle,
-    scriptMagic,
-  };
 }
 
-type Await<T> = T extends Promise<infer R> ? R : T;
-
-export function finalizeServerJavaScript(
-  backend: Await<ReturnType<typeof bundleServerJavaScript>>,
-  viewCssBundles: css.Output[],
+export async function finalizeServerJavaScript(
   incr: Incremental,
+  platform: ServerPlatform,
 ) {
-  const { metafile, outputFiles } = backend.bundle;
+  if (incr.hasArtifact("backendReplace", platform)) return;
+  const {
+    files,
+    fileWithMagicWord,
+    magicWord,
+  } = UNWRAP(incr.getArtifact("backendBundle", platform));
 
-  // Only the reachable script files need to be inserted into the bundle.
-  const reachableScriptKeys = new Set(
-    backend.views.flatMap((view) => view.clientRefs),
+  if (!fileWithMagicWord) return;
+
+  // Only the reachable resources need to be inserted into the bundle.
+  const viewScriptsList = new Set(
+    Array.from(incr.out.viewMetadata.values())
+      .flatMap((view) => view.clientRefs),
   );
-  const reachableScripts = Object.fromEntries(
-    Array.from(incr.out.script)
-      .filter(([k]) => reachableScriptKeys.has(k)),
-  );
+  const viewStyleKeys = Array.from(incr.out.viewMetadata.values())
+    .map((view) => css.styleKey(view.cssImports, view.theme));
+  const viewCssBundles = viewStyleKeys
+    .map((key) => UNWRAP(incr.out.style.get(key), "Style key: " + key));
 
   // Deduplicate styles
   const styleList = Array.from(new Set(viewCssBundles));
 
-  for (const output of outputFiles) {
-    const basename = output.path.replace(/^.*?!/, "");
-    const key = "out!" + basename.replaceAll("\\", "/");
+  // Replace the magic word
+  let text = files[fileWithMagicWord].toString("utf-8");
+  text = text.replace(
+    new RegExp(magicWord + "\\[(-?\\d)\\]", "gs"),
+    (_, i) => {
+      i = Number(i);
+      // Inline the styling data
+      if (i === -2) {
+        return JSON.stringify(styleList.map((cssText) => cssText));
+      }
+      // Inline the script data
+      if (i === -1) {
+        return JSON.stringify(Object.fromEntries(incr.out.script));
+      }
+      // Reference an index into `styleList`
+      return `${styleList.indexOf(viewCssBundles[i])}`;
+    },
+  );
 
-    // If this contains the generated "$views" file, then
-    // replace the IDs with the bundled results.
-    let text = output.text;
-    if (metafile.outputs[key].inputs["framework/lib/view.ts"]) {
-      text = text.replace(
-        /CLOVER_CLIENT_SCRIPTS_DEFINITION\[(-?\d)\]/gs,
-        (_, i) => {
-          i = Number(i);
-          // Inline the styling data
-          if (i === -2) {
-            return JSON.stringify(styleList.map((item) => item.text));
-          }
-          // Inline the script data
-          if (i === -1) {
-            return JSON.stringify(Object.fromEntries(incr.out.script));
-          }
-          // Reference an index into `styleList`
-          return `${styleList.indexOf(viewCssBundles[i])}`;
-        },
-      );
-    }
-    fs.writeMkdirSync(path.join(".clover/backend/" + basename), text);
-  }
+  incr.put({
+    kind: "backendReplace",
+    key: platform,
+    sources: [
+      // Backend input code (includes view code)
+      ...incr.sourcesFor("backendBundle", platform),
+      // Script
+      ...Array.from(viewScriptsList)
+        .flatMap((key) => incr.sourcesFor("script", hot.getScriptId(key))),
+      // Style
+      ...viewStyleKeys.flatMap((key) => incr.sourcesFor("style", key)),
+    ],
+    value: Buffer.from(text),
+  });
 }
 
 import * as esbuild from "esbuild";
@@ -248,7 +272,4 @@ import {
   virtualFiles,
 } from "./esbuild-support.ts";
 import { Incremental } from "./incremental.ts";
-import type { FileItem } from "#sitegen";
-import * as marko from "@marko/compiler";
 import * as css from "./css.ts";
-import * as fs from "./lib/fs.ts";
