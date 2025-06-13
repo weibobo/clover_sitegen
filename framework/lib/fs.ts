@@ -22,9 +22,15 @@ export function mkdirSync(dir: string) {
   return nodeMkdirSync(dir, { recursive: true });
 }
 
-export async function writeMkdir(file: string, contents: Buffer | string) {
+export type WriteFileAsyncOptions = Parameters<typeof writeFile>[2];
+
+export async function writeMkdir(
+  file: string,
+  contents: Buffer | string,
+  options?: WriteFileAsyncOptions,
+) {
   await mkdir(path.dirname(file));
-  return writeFile(file, contents);
+  return writeFile(file, contents, options);
 }
 
 export function writeMkdirSync(file: string, contents: Buffer | string) {
