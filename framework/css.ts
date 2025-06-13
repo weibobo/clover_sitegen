@@ -51,10 +51,12 @@ export function styleKey(
 ) {
   cssImports = cssImports
     .map((file) =>
-      path.isAbsolute(file) ? path.relative(hot.projectRoot, file) : file
+      (path.isAbsolute(file) ? path.relative(hot.projectSrc, file) : file)
+        .replaceAll("\\", "/")
     )
     .sort();
-  return cssImports.join(":") + JSON.stringify(theme);
+  return cssImports.join(":") + ":" +
+    Object.entries(theme).map(([k, v]) => `${k}=${v}`);
 }
 
 export async function bundleCssFiles(
@@ -62,9 +64,7 @@ export async function bundleCssFiles(
   theme: Theme,
   dev: boolean = false,
 ): Promise<Output> {
-  cssImports = cssImports.map((file) =>
-    path.isAbsolute(file) ? path.relative(hot.projectRoot, file) : file
-  );
+  cssImports = cssImports.map((file) => path.resolve(hot.projectSrc, file));
   const plugin = {
     name: "clover css",
     setup(b) {

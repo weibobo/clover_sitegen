@@ -3,12 +3,39 @@
 const debounceMilliseconds = 25;
 
 export async function main() {
+  let subprocess: child_process.ChildProcess | null = null;
+
   // Catch up state by running a main build.
   const { incr } = await generate.main();
   // ...and watch the files that cause invals.
   const watch = new Watch(rebuild);
   watch.add(...incr.invals.keys());
   statusLine();
+  // ... an
+  serve();
+
+  function serve() {
+    if (subprocess) {
+      subprocess.removeListener("close", onSubprocessClose);
+      subprocess.kill();
+    }
+    subprocess = child_process.fork(".clover/out/server.js", [
+      "--development",
+    ], {
+      stdio: "inherit",
+    });
+    subprocess.on("close", onSubprocessClose);
+  }
+
+  function onSubprocessClose(code: number | null, signal: string | null) {
+    subprocess = null;
+    const status = code != null ? `code ${code}` : `signal ${signal}`;
+    console.error(`Backend process exited with ${status}`);
+  }
+
+  process.on("beforeExit", () => {
+    subprocess?.removeListener("close", onSubprocessClose);
+  });
 
   function rebuild(files: string[]) {
     files = files.map((file) => path.relative(hot.projectRoot, file));
@@ -20,7 +47,7 @@ export async function main() {
       console.warn("Files were modified but the 'modify' time did not change.");
       return;
     }
-    withSpinner<Record<string, unknown>, any>({
+    withSpinner<any, Awaited<ReturnType<typeof generate.sitegen>>>({
       text: "Rebuilding",
       successText: generate.successText,
       failureText: () => "sitegen FAIL",
@@ -37,6 +64,20 @@ export async function main() {
       for (const file of watch.files) {
         const relative = path.relative(hot.projectRoot, file);
         if (!incr.invals.has(relative)) watch.remove(file);
+      }
+      return result;
+    }).then((result) => {
+      // Restart the server if it was changed or not running.
+      if (
+        !subprocess ||
+        result.inserted.some(({ kind }) => kind === "backendReplace")
+      ) {
+        serve();
+      } else if (
+        subprocess &&
+        result.inserted.some(({ kind }) => kind === "asset")
+      ) {
+        subprocess.send({ type: "clover.assets.reload" });
       }
       return result;
     }).catch((err) => {
@@ -142,10 +183,10 @@ class Watch {
   }
 }
 
-import { Incremental } from "./incremental.ts";
 import * as fs from "node:fs";
-import { Spinner, withSpinner } from "@paperclover/console/Spinner";
+import { withSpinner } from "@paperclover/console/Spinner";
 import * as generate from "./generate.ts";
 import * as path from "node:path";
 import * as util from "node:util";
 import * as hot from "./hot.ts";
+import * as child_process from "node:child_process";
