@@ -6,7 +6,7 @@
 // Add-ons to the rendering engine can provide opaque data, And retrieve it
 // within component calls with 'getAddonData'. For example, 'sitegen' uses this
 // to track needed client scripts without introducing patches to the engine.
-type Addons = Record<string | symbol, unknown>;
+export type Addons = Record<string | symbol, unknown>;
 
 export function ssrSync(node: Node): Result;
 export function ssrSync<A extends Addons>(node: Node, addon: A): Result<A>;
@@ -38,7 +38,7 @@ export function ssrAsync(node: Node, addon: Addons = {}) {
 }
 
 /** Inline HTML into a render without escaping it */
-export function html(rawText: string) {
+export function html(rawText: ResolvedNode): DirectHtml {
   return [kDirectHtml, rawText];
 }
 
@@ -80,7 +80,7 @@ export type Element = [
   type: string | Component,
   props: Record<string, unknown>,
 ];
-export type DirectHtml = [tag: typeof kDirectHtml, html: string];
+export type DirectHtml = [tag: typeof kDirectHtml, html: ResolvedNode];
 /**
  * Components must return a value; 'undefined' is prohibited here
  * to avoid functions that are missing a return statement.
