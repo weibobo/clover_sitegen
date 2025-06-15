@@ -1,0 +1,16 @@
+export const meta = { title: "embed image" };
+export interface Input {
+  question: Question;
+}
+
+<html-style>
+  main { padding-top: 11px; }
+  e- { margin: 0!important }
+  e- > :first-child { margin-top: 0!important }
+  e- > :last-child { margin-bottom: 0!important }
+</html-style>
+<main.qa>
+  <question question=input.question />
+</main>
+
+import { Question } from '@/q+a/models/Question';

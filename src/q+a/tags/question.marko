@@ -5,7 +5,7 @@ export interface Input {
 }
 
 // 2024-12-31 05:00:00 EST
-static const transitionDate = 1735639200000; 
+export const transitionDate = 1735639200000; 
 
 <const/{ question, admin } = input />
 <const/{ id, date } = question/>
@@ -34,4 +34,4 @@ client import "./clickable-links.client.ts";
 
 import type { Question } from "@/q+a/models/Question.ts";
 import { formatQuestionTimestamp, formatQuestionISOTimestamp } from "@/q+a/format.ts";
-import { CloverMarkdown } from "@/q+a/clover-markdown";
+import { CloverMarkdown } from "@/q+a/clover-markdown.tsx";

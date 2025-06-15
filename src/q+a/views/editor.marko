@@ -1,0 +1,65 @@
+import "./editor.css";
+export { theme } from "@/q+a/layout.tsx";
+
+export const meta = { title: "question editor" };
+
+export interface Input {
+  question: Question;
+  pendingInfo: PendingQuestion.JSON | null;
+}
+
+export interface ScriptPayload {
+  id: string;
+  qmid: string;
+  text: string;
+  type: Question.Type;
+  date: string;
+}
+
+<const/{ question } = input />
+
+<const/payload= {
+  id: question.id,
+  qmid: question.qmid,
+  text: question.text,
+  type: question.type,
+  date: question.date.toISOString(),
+} satisfies ScriptPayload/>
+
+<div#edit-grid.qa>
+  <div#topleft>
+    <button
+      onclick="location.href='/admin/q+a'"
+      style={ color: "magenta" }
+    >
+      all
+    </button>
+    <button
+      onclick="location.href='/admin/q+a/inbox'"
+      style={ color: "dodgerblue" }
+    >
+      inbox
+    </button>
+  </div>
+  <div#topright>
+    <button onclick="onCommitQuestion()" style="color:lime">
+      update
+    </button>
+    <button onclick="onDelete()" style={ color: "red" }>
+      reject
+    </button>
+    <select id="type" onchange="onTypeChange()" value=question.type>
+      <option value=QuestionType.normal>normal</>
+      <option value=QuestionType.annotation>annotation</>
+      <option value=QuestionType.reject>reject</>
+    </select>
+  </div>
+  <div#editor />
+  <main#preview>
+    <question ...{question} />
+  </main>
+</div>
+<html-script src="/js/edit_frontend.js" type="module" />
+
+import { type PendingQuestion } from "@/q+a/models/PendingQuestion.ts";
+import { Question, QuestionType } from "@/q+a/models/Question.ts";

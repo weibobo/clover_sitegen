@@ -16,7 +16,14 @@ let scripts: Record<string, string> = null!;
 // boundaries, but those were never used. Pages will wait until they
 // are fully rendered before sending.
 export async function renderView(
-  c: hono.Context,
+  context: hono.Context,
+  id: string,
+  props: Record<string, unknown>,
+) {
+  return context.html(await renderViewToString(id, { context, ...props }));
+}
+
+export async function renderViewToString(
   id: string,
   props: Record<string, unknown>,
 ) {
@@ -29,11 +36,11 @@ export async function renderView(
     inlineCss,
     layout,
     meta: metadata,
-  }: View = views[id];
+  }: View = UNWRAP(views[id], `Missing view ${id}`);
 
   // -- metadata --
   const renderedMetaPromise = Promise.resolve(
-    typeof metadata === "function" ? metadata({ context: c }) : metadata,
+    typeof metadata === "function" ? metadata(props) : metadata,
   ).then((m) => meta.renderMeta(m));
 
   // -- html --
@@ -44,14 +51,17 @@ export async function renderView(
   });
 
   // -- join document and send --
-  return c.html(wrapDocument({
+  return wrapDocument({
     body,
     head: await renderedMetaPromise,
     inlineCss,
     scripts: joinScripts(
-      Array.from(sitegen.scripts, (script) => scripts[script]),
+      Array.from(
+        sitegen.scripts,
+        (id) => UNWRAP(scripts[id], `Missing script ${id}`),
+      ),
     ),
-  }));
+  });
 }
 
 export function provideViewData(v: typeof views, s: typeof scripts) {
@@ -87,5 +97,4 @@ export function wrapDocument({
 import * as meta from "./meta.ts";
 import type * as hono from "#hono";
 import * as engine from "../engine/ssr.ts";
-import type * as css from "../css.ts";
 import * as sg from "./sitegen.ts";

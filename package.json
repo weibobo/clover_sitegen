@@ -8,6 +8,7 @@
     "hls.js": "^1.6.5",
     "hono": "^4.7.11",
     "marko": "^6.0.20",
+    "puppeteer": "^24.10.1",
     "unique-names-generator": "^4.7.1"
   },
   "devDependencies": {
@@ -16,6 +17,7 @@
   },
   "imports": {
     "#backend": "./src/backend.ts",
+    "#debug": "./framework/debug.safe.ts",
     "#sitegen": "./framework/lib/sitegen.ts",
     "#sitegen/*": "./framework/lib/*.ts",
     "#ssr": "./framework/engine/ssr.ts",
