@@ -64,6 +64,11 @@ export function projectRelativeResolution(root = process.cwd() + "/src") {
           path: path.resolve(root, id.slice(2)),
         };
       });
+      b.onResolve({ filter: /^#/ }, ({ path: id, importer }) => {
+        return {
+          path: hot.resolveFrom(importer, id),
+        };
+      });
     },
   } satisfies esbuild.Plugin;
 }
@@ -71,3 +76,4 @@ export function projectRelativeResolution(root = process.cwd() + "/src") {
 import * as esbuild from "esbuild";
 import * as string from "#sitegen/string";
 import * as path from "node:path";
+import * as hot from "./hot.ts";

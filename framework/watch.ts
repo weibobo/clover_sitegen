@@ -11,7 +11,7 @@ export async function main() {
   const watch = new Watch(rebuild);
   watch.add(...incr.invals.keys());
   statusLine();
-  // ... an
+  // ... and then serve it!
   serve();
 
   function serve() {
@@ -41,7 +41,13 @@ export async function main() {
     files = files.map((file) => path.relative(hot.projectRoot, file));
     const changed: string[] = [];
     for (const file of files) {
-      if (incr.updateStat(file, fs.statSync(file).mtimeMs)) changed.push(file);
+      let mtimeMs: number | null = null;
+      try {
+        mtimeMs = fs.statSync(file).mtimeMs;
+      } catch (err: any) {
+        if (err?.code !== "ENOENT") throw err;
+      }
+      if (incr.updateStat(file, mtimeMs)) changed.push(file);
     }
     if (changed.length === 0) {
       console.warn("Files were modified but the 'modify' time did not change.");

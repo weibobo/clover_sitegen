@@ -39,6 +39,9 @@ export async function bundleClientJavaScript(
     write: false,
     metafile: true,
     external: ["node_modules/"],
+    jsx: "automatic",
+    jsxImportSource: "#ssr",
+    jsxDev: dev,
   });
   if (bundle.errors.length || bundle.warnings.length) {
     throw new AggregateError(
@@ -135,9 +138,20 @@ export async function bundleServerJavaScript(
             return ({
               loader: "ts",
               contents: cacheEntry.src,
+              resolveDir: path.dirname(file),
             });
           },
         );
+      },
+    },
+    {
+      name: "replace client references",
+      setup(b) {
+        b.onLoad({ filter: /\.tsx?$/ }, async ({ path: file }) => ({
+          contents:
+            hot.resolveClientRefs(await fs.readFile(file, "utf-8"), file).code,
+          loader: path.extname(file).slice(1) as esbuild.Loader,
+        }));
       },
     },
     {
@@ -154,7 +168,7 @@ export async function bundleServerJavaScript(
       },
     },
   ];
-  const { metafile, outputFiles, warnings } = await esbuild.build({
+  const { metafile, outputFiles } = await esbuild.build({
     bundle: true,
     chunkNames: "c.[hash]",
     entryNames: "server",
@@ -169,6 +183,9 @@ export async function bundleServerJavaScript(
     splitting: true,
     write: false,
     metafile: true,
+    jsx: "automatic",
+    jsxImportSource: "#ssr",
+    jsxDev: false,
   });
 
   const files: Record<string, Buffer> = {};
@@ -273,3 +290,4 @@ import {
 } from "./esbuild-support.ts";
 import { Incremental } from "./incremental.ts";
 import * as css from "./css.ts";
+import * as fs from "#sitegen/fs";

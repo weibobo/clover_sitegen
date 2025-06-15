@@ -3,17 +3,16 @@
 // sub-projects like the file viewer in 'file', or the question answer system
 // in 'q+a'. Each section can define configuration, pages, backend routes, and
 // contain other files.
-interface Section {
-  root: string;
-}
-
 const join = (...paths: string[]) => path.join(import.meta.dirname, ...paths);
 
 export const siteSections: Section[] = [
-  { root: join("./") },
+  { root: join(".") },
   { root: join("q+a/") },
   { root: join("file-viewer/") },
   { root: join("friends/") },
+  // { root: join("blog/"), pageBase: "/blog" },
+  // { root: join("fiction/"), pageBase: "/fiction" },
 ];
 
 import * as path from "node:path";
+import { Section } from "#sitegen";
