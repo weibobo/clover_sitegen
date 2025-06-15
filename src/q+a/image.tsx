@@ -5,14 +5,13 @@ const cacheImageDir = path.resolve(".clover/question_images");
 const getBrowser = RefCountedExpirable(
   () =>
     puppeteer.launch({
-      // headless: false,
       args: ["--no-sandbox", "--disable-setuid-sandbox"],
     }),
   (b) => b.close(),
 );
 
 export async function renderQuestionImage(question: Question) {
-  const html = await renderViewToString("q+a/embed-image", { question });
+  const html = await renderViewToString("q+a/image-embed", { question });
 
   // this browser session will be reused if multiple images are generated
   // either at the same time or within a 5-minute time span. the dispose

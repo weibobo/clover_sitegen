@@ -1,23 +1,25 @@
+export * as layout from "@/q+a/layout.tsx";
 export interface Input {
   question: Question;
 }
 
-server export function meta({ context: { req }, question }) {
-  const isDiscord = req.get("user-agent")
+server export function meta({ context, question }) {
+  const isDiscord = context.get("user-agent")
     ?.toLowerCase()
     .includes("discordbot");
   if (question.type === QuestionType.normal) {
     return {
       title: "question permalink",
       openGraph: {
-        images: [{ url: `https://paperclover.net/q+a/${q.id}.png` }],
+        images: [{ url: `https://paperclover.net/q+a/${question.id}.png` }],
       },
       twitter: { card: "summary_large_image" },
       themeColor: isDiscord
-        ? q.date.getTime() > transitionDate ? "#8c78ff" : "#58ff71"
+        ? question.date.getTime() > transitionDate ? "#8c78ff" : "#58ff71"
         : undefined,
     };
   }
+  return { title: 'question permalink' };
 }
 
 <const/{ question }=input/>

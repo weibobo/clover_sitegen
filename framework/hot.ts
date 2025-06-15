@@ -63,7 +63,7 @@ Module.prototype._compile = function (
   if (shouldTrackPath(filename)) {
     const cssImportsMaybe: string[] = [];
     const imports: string[] = [];
-    for (const { filename: file } of this.children) {
+    for (const { filename: file, cloverClientRefs } of this.children) {
       if (file.endsWith(".css")) cssImportsMaybe.push(file);
       else {
         const child = fileStats.get(file);
@@ -71,6 +71,10 @@ Module.prototype._compile = function (
         const { cssImportsRecursive } = child;
         if (cssImportsRecursive) cssImportsMaybe.push(...cssImportsRecursive);
         imports.push(file);
+        if (cloverClientRefs && cloverClientRefs.length > 0) {
+          (this.cloverClientRefs ??= [])
+            .push(...cloverClientRefs);
+        }
       }
     }
     fileStats.set(filename, {

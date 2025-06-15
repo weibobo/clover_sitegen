@@ -52,7 +52,6 @@ export const dynamicTag = (
   if (typeof tag === "function") {
     clover: {
       const unwrapped = (tag as any).unwrapped;
-      console.log({ tag, unwrapped });
       if (unwrapped) {
         tag = unwrapped;
         break clover;
@@ -130,7 +129,7 @@ export function escapeXML(input: unknown) {
   ) {
     throw new Error(
       `Unexpected object in template placeholder: '` +
-        util.inspect({ name: "clover" }) + "'. " +
+        engine.inspect({ name: "clover" }) + "'. " +
         `To emit a literal '[object Object]', use \${String(value)}`,
     );
   }
@@ -145,4 +144,3 @@ import * as engine from "./ssr.ts";
 import type { ServerRenderer } from "marko/html/template";
 import { type Accessor } from "marko/common/types";
 import * as marko from "#marko/html";
-import * as util from "node:util";

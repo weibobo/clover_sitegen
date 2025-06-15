@@ -58,8 +58,8 @@ export async function main() {
       successText: generate.successText,
       failureText: () => "sitegen FAIL",
     }, async (spinner) => {
-      console.log("---");
-      console.log(
+      console.info("---");
+      console.info(
         "Updated" +
           (changed.length === 1
             ? " " + changed[0]

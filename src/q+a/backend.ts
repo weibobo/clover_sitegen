@@ -127,9 +127,9 @@ app.get("/q+a/:id", async (c, next) => {
   const question = Question.getByDate(timestamp);
   if (!question) return next();
 
-  // if (image) {
-  //   return getQuestionImage(question, c.req.method === "HEAD");
-  // }
+  if (image) {
+    return getQuestionImage(question, c.req.method === "HEAD");
+  }
   return renderView(c, "q+a/permalink", { question });
 });
 
@@ -193,11 +193,6 @@ app.get("/q+a/things/random", async (c) => {
   c.res = await renderView(c, "q+a/things-random", {});
 });
 
-// 404
-app.get("/q+a/*", async (c) => {
-  return serveAsset(c, "/q+a/404", 404);
-});
-
 async function questionFailure(
   c: Context,
   status: ContentfulStatusCode,
@@ -229,5 +224,5 @@ import {
 } from "./models/PendingQuestion.ts";
 import { Question, QuestionType } from "./models/Question.ts";
 import { renderView } from "#sitegen/view";
-// import { getQuestionImage } from "./question_image";
+import { getQuestionImage } from "./image.tsx";
 import { formatQuestionId, questionIdToTimestamp } from "./format.ts";
