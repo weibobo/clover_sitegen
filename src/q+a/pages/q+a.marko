@@ -12,15 +12,13 @@ export const meta: Metadata = {
 <const/questions = [...Question.getAll()] />
 
 <if=!admin>
-  <QuestionForm />
+  <question-form />
 </>
-<for|q| of=questions>
-  <QuestionRender question=q admin=admin />
+<for|question| of=questions>
+  <question ...{ question, admin } />
 </>
 <footer>
   fun fact: clover has answered ${questions.length} questions
 </footer>
 
 import { Question } from "@/q+a/models/Question.ts";
-import { QuestionForm } from "@/q+a/components/QuestionForm.marko";
-import QuestionRender from '@/q+a/components/Question.marko';

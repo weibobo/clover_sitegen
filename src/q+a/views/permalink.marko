@@ -1,0 +1,47 @@
+export interface Input {
+  question: Question;
+}
+
+server export function meta({ context: { req }, question }) {
+  const isDiscord = req.get("user-agent")
+    ?.toLowerCase()
+    .includes("discordbot");
+  if (question.type === QuestionType.normal) {
+    return {
+      title: "question permalink",
+      openGraph: {
+        images: [{ url: `https://paperclover.net/q+a/${q.id}.png` }],
+      },
+      twitter: { card: "summary_large_image" },
+      themeColor: isDiscord
+        ? q.date.getTime() > transitionDate ? "#8c78ff" : "#58ff71"
+        : undefined,
+    };
+  }
+}
+
+<const/{ question }=input/>
+<const/{ type }=question/>
+<if=type==QuestionType.normal>
+  <p>this page is a permalink to the following question:</p>
+  <question ...{question} />
+</><else if=type==QuestionType.pending>
+  <p>
+    this page is a permalink to a question that
+    has not yet been answered.
+  </p>
+  <p><a href="/q+a">read questions with existing responses</a>.</p>
+</><else if=type==QuestionType.reject>
+  <p>
+    this page is a permalink to a question, but the question
+    was deleted instead of answered. maybe it was sent multiple
+    times, or maybe the question was not a question. who knows.
+  </p>
+  <p>sorry, sister</p>
+  <p><a href="/q+a">all questions</a></p>
+</><else>
+  <p>oh dear, this question is in an invalid state</p>
+  <pre>${JSON.stringify(question, null, 2)}</pre>
+</>
+
+import { Question, QuestionType } from '@/q+a/models/Question.ts';

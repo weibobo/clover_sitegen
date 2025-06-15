@@ -1,0 +1,39 @@
+#edit-grid {
+  display: grid;
+  grid-template-columns: 1fr 80ch;
+  grid-template-rows: 3rem 1fr;
+  grid-gap: 1em;
+  height: 100vh;
+
+  button {
+    margin-right: 1rem;
+  }
+  main {
+    padding: 0;
+    margin: 0;
+  }
+}
+#topleft, #topright {
+  padding: 1rem;
+}
+#topleft {
+  padding-right: 0rem;
+}
+#topright {
+  padding-left: 0rem;
+}
+#preview {
+  overflow-y: auto;
+  e- {
+    margin-top: 0;
+  }
+}
+#editor {
+  background-color: #303030;
+  overflow-y: scroll;
+  height: 100%;
+}
+.cm-scroller {
+  overflow-y: auto;
+  height: 100%;
+}

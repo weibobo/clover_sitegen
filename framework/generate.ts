@@ -74,26 +74,40 @@ export async function sitegen(
         dir: sectionPath("pages"),
         list: pages,
         prefix: "/",
-        exclude: [".css", ".client.ts", ".client.tsx"],
+        include: [".tsx", ".mdx", ".marko"],
+        exclude: [".client.ts", ".client.tsx"],
       },
-      { dir: sectionPath("static"), list: staticFiles, prefix: "/", ext: true },
-      { dir: sectionPath("scripts"), list: scripts, prefix: rootPrefix },
+      {
+        dir: sectionPath("static"),
+        list: staticFiles,
+        prefix: "/",
+        ext: true,
+      },
+      {
+        dir: sectionPath("scripts"),
+        list: scripts,
+        prefix: rootPrefix,
+        include: [".client.ts", ".client.tsx"],
+      },
       {
         dir: sectionPath("views"),
         list: views,
         prefix: rootPrefix,
-        exclude: [".css", ".client.ts", ".client.tsx"],
+        include: [".tsx", ".mdx", ".marko"],
+        exclude: [".client.ts", ".client.tsx"],
       },
     ];
-    for (const { dir, list, prefix, exclude = [], ext = false } of kinds) {
+    for (
+      const { dir, list, prefix, include = [""], exclude = [], ext = false }
+        of kinds
+    ) {
       const items = fs.readDirRecOptionalSync(dir);
-      item: for (const subPath of items) {
+      for (const subPath of items) {
         const file = path.join(dir, subPath);
         const stat = fs.statSync(file);
         if (stat.isDirectory()) continue;
-        for (const e of exclude) {
-          if (subPath.endsWith(e)) continue item;
-        }
+        if (!include.some((e) => subPath.endsWith(e))) continue;
+        if (exclude.some((e) => subPath.endsWith(e))) continue;
         const trim = ext
           ? subPath
           : subPath.slice(0, -path.extname(subPath).length).replaceAll(
@@ -216,31 +230,33 @@ export async function sitegen(
       },
     });
   }
-  async function prepareView(view: FileItem) {
-    const module = require(view.file);
+  async function prepareView(item: FileItem) {
+    const module = require(item.file);
     if (!module.meta) {
-      throw new Error(`${view.file} is missing 'export const meta'`);
+      throw new Error(`${item.file} is missing 'export const meta'`);
     }
     if (!module.default) {
-      throw new Error(`${view.file} is missing a default export.`);
+      throw new Error(`${item.file} is missing a default export.`);
     }
     const pageTheme = module.layout?.theme ?? module.theme;
     const theme: css.Theme = {
       ...css.defaultTheme,
       ...pageTheme,
     };
-    const cssImports = hot.getCssImports(view.file)
-      .concat("src/global.css")
-      .map((file) => path.relative(hot.projectSrc, path.resolve(file)));
+    const cssImports = Array.from(
+      new Set([globalCssPath, ...hot.getCssImports(item.file)]),
+      (file) => path.relative(hot.projectSrc, file),
+    );
+    ensureCssGetsBuilt(cssImports, theme, item.id);
     incr.put({
       kind: "viewMetadata",
-      key: view.id,
-      sources: [view.file],
+      key: item.id,
+      sources: [item.file],
       value: {
-        file: path.relative(hot.projectRoot, view.file),
+        file: path.relative(hot.projectRoot, item.file),
         cssImports,
         theme,
-        clientRefs: hot.getClientScriptRefs(view.file),
+        clientRefs: hot.getClientScriptRefs(item.file),
         hasLayout: !!module.layout?.default,
       },
     });
@@ -422,7 +438,7 @@ function getItemText({ file }: FileItem) {
   return path.relative(hot.projectSrc, file).replaceAll("\\", "/");
 }
 
-import { OnceMap, Queue } from "./queue.ts";
+import { OnceMap, Queue } from "#sitegen/async";
 import { Incremental } from "./incremental.ts";
 import * as bundle from "./bundle.ts";
 import * as css from "./css.ts";
