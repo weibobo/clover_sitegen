@@ -13,7 +13,7 @@ export const createTemplate = (
 ) => {
   const { render } = marko.createTemplate(templateId, renderer);
   function wrap(props: Record<string, unknown>, n: number) {
-    // Marko components
+    // Marko Custom Tags
     const cloverAsyncMarker = { isAsync: false };
     let r: engine.Render | undefined = undefined;
     try {
@@ -21,6 +21,7 @@ export const createTemplate = (
     } catch {}
     // Support using Marko outside of Clover SSR
     if (r) {
+      engine.setCurrentRender(null);
       const markoResult = render.call(renderer, {
         ...props,
         $global: { clover: r, cloverAsyncMarker },
@@ -48,10 +49,10 @@ export const dynamicTag = (
   inputIsArgs?: 1,
   serializeReason?: 1 | 0,
 ) => {
-  marko.dynamicTag;
   if (typeof tag === "function") {
     clover: {
       const unwrapped = (tag as any).unwrapped;
+      console.log({ tag, unwrapped });
       if (unwrapped) {
         tag = unwrapped;
         break clover;
@@ -119,6 +120,23 @@ export function fork(
   marko.fork(scopeId, accessor, promise, callback, serializeMarker);
 }
 
+export function escapeXML(input: unknown) {
+  // The rationale of this check is that the default toString method
+  // creating `[object Object]` is universally useless to any end user.
+  if (
+    (typeof input === "object" && input &&
+      // only block this if it's the default `toString`
+      input.toString === Object.prototype.toString)
+  ) {
+    throw new Error(
+      `Unexpected object in template placeholder: '` +
+        util.inspect({ name: "clover" }) + "'. " +
+        `To emit a literal '[object Object]', use \${String(value)}`,
+    );
+  }
+  return marko.escapeXML(input);
+}
+
 interface Async {
   isAsync: boolean;
 }
@@ -127,3 +145,4 @@ import * as engine from "./ssr.ts";
 import type { ServerRenderer } from "marko/html/template";
 import { type Accessor } from "marko/common/types";
 import * as marko from "#marko/html";
+import * as util from "node:util";
