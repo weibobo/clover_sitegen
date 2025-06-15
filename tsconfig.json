@@ -15,5 +15,6 @@
     "strict": true,
     "verbaitimModuleSyntax": true,
     "target": "es2022"
-  }
+  },
+  "include": ["framework/**/*", "src/**/*"]
 }

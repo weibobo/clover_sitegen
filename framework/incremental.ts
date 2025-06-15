@@ -148,7 +148,7 @@ export class Incremental {
       for (const key of map.keys()) {
         if (!this.round.referenced.has(`${kind}\0${key}`)) {
           unreferenced.push({ kind: kind as ArtifactKind, key });
-          console.warn("unreferened " + kind + " : " + key);
+          this.out[kind as ArtifactKind].delete(key);
         }
       }
     }
@@ -652,7 +652,7 @@ const zstd = util.promisify(zlib.zstdCompress);
 import * as fs from "#sitegen/fs";
 import * as zlib from "node:zlib";
 import * as util from "node:util";
-import { Queue } from "./queue.ts";
+import { Queue } from "#sitegen/async";
 import * as hot from "./hot.ts";
 import * as mime from "#sitegen/mime";
 import * as path from "node:path";

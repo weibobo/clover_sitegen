@@ -15,6 +15,17 @@ app.route("", require("./q+a/backend.ts").app);
 
 app.use(assets.middleware);
 
+if (process.argv.includes("--development")) {
+  app.onError((err, c) => {
+    if (err instanceof HTTPException) {
+      // Get the custom response
+      return err.getResponse();
+    }
+
+    return c.text(util.inspect(err), 500);
+  });
+}
+
 export default app;
 
 async function removeDuplicateSlashes(c: Context, next: Next) {
@@ -31,8 +42,10 @@ async function removeDuplicateSlashes(c: Context, next: Next) {
 }
 
 import { type Context, Hono, type Next } from "#hono";
+import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import * as assets from "#sitegen/assets";
 import * as admin from "./admin.ts";
 import { scoped } from "@paperclover/console";
+import * as util from "node:util";

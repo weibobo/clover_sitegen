@@ -104,12 +104,12 @@ async function sendSuccess(c: Context, date: Date) {
       id: formatQuestionId(date),
     }, { status: 200 });
   }
-  c.res = await renderView(c, "qa_success", {
+  c.res = await renderView(c, "q+a/success", {
     permalink: `https://paperclover.net/q+a/${formatQuestionId(date)}`,
   });
 }
 // Question Permalink
-app.get("/q+a/:id", (c, next) => {
+app.get("/q+a/:id", async (c, next) => {
   // from deadname era, the seconds used to be in the url.
   // this was removed so that the url can be crafted by hand.
   let id = c.req.param("id");
@@ -138,7 +138,7 @@ app.get("/admin/q+a", async (c) => {
   return serveAsset(c, "/admin/q+a", 200);
 });
 app.get("/admin/q+a/inbox", async (c) => {
-  return renderView(c, "qa_backend_inbox", {});
+  return renderView(c, "q+a/backend-inbox", {});
 });
 app.delete("/admin/q+a/:id", async (c, next) => {
   const id = c.req.param("id");

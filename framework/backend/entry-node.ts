@@ -1,4 +1,5 @@
 import "@paperclover/console/inject";
+import "#debug";
 
 const protocol = "http";
 
