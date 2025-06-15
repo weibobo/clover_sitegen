@@ -1,4 +1,7 @@
 export * as layout from "../layout.tsx";
+export const regenerate = {
+  manual: true,
+};
 
 export interface Input {
   admin?: boolean;
@@ -11,7 +14,7 @@ export const meta: Metadata = {
 <const/{ admin = false } = input />
 <const/questions = [...Question.getAll()] />
 
-<if=!admin>
+<if=true>
   <question-form />
 </>
 <for|question| of=questions>

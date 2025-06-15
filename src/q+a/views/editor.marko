@@ -56,10 +56,12 @@ export interface ScriptPayload {
   </div>
   <div#editor />
   <main#preview>
-    <question ...{question} />
+    <question editor ...{ question } />
   </main>
 </div>
-<html-script src="/js/edit_frontend.js" type="module" />
+<html-script>self.payload=${devalue.uneval(payload)}</html-script>
+<html-script src="/js/q+a/scripts/editor.js" type="module" />
 
+import * as devalue from 'devalue';
 import { type PendingQuestion } from "@/q+a/models/PendingQuestion.ts";
 import { Question, QuestionType } from "@/q+a/models/Question.ts";

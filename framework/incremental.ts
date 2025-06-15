@@ -148,7 +148,7 @@ export class Incremental {
       for (const key of map.keys()) {
         if (!this.round.referenced.has(`${kind}\0${key}`)) {
           unreferenced.push({ kind: kind as ArtifactKind, key });
-          this.out[kind as ArtifactKind].delete(key);
+          // this.out[kind as ArtifactKind].delete(key);
         }
       }
     }

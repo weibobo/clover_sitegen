@@ -8,9 +8,9 @@ export function main() {
     successText,
     failureText: () => "sitegen FAIL",
   }, async (spinner) => {
-    const incr = Incremental.fromDisk();
-    await incr.statAllFiles();
-    // const incr = new Incremental();
+    // const incr = Incremental.fromDisk();
+    // await incr.statAllFiles();
+    const incr = new Incremental();
     const result = await sitegen(spinner, incr);
     incr.toDisk(); // Allows picking up this state again
     return result;
@@ -122,7 +122,6 @@ export async function sitegen(
       }
     }
   }
-  scripts = scripts.filter(({ file }) => !file.match(/\.client\.[tj]sx?/));
   const globalCssPath = join("global.css");
 
   // TODO: make sure that `static` and `pages` does not overlap
@@ -311,8 +310,12 @@ export async function sitegen(
     maxJobs: 2,
   });
   viewQueue.addMany(neededViews);
-  await pageQueue.done({ method: "stop" });
-  await viewQueue.done({ method: "stop" });
+  const pageAndViews = [
+    pageQueue.done({ method: "stop" }),
+    viewQueue.done({ method: "stop" }),
+  ];
+  await Promise.allSettled(pageAndViews);
+  await Promise.all(pageAndViews);
   status.format = spinnerFormat;
 
   // -- bundle server javascript (backend and views) --
