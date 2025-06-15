@@ -1,9 +1,8 @@
-import { basicSetup, EditorState, EditorView } from "codemirror";
+import { EditorState } from "@codemirror/state";
+import { basicSetup, EditorView } from "codemirror";
 import { ssrSync } from "#ssr";
-// @ts-ignore
-import type { ScriptPayload } from "../views/editor.marko";
-// @ts-ignore
-import QuestionRender from "@/q+a/components/Question.marko";
+import { ScriptPayload } from "@/q+a/view/editor.marko";
+import QuestionRender from "@/q+a/tags/question.marko";
 
 declare const payload: ScriptPayload;
 const date = new Date(payload.date);
@@ -21,9 +20,11 @@ function updatePreview(text: string) {
         type: payload.type,
         date,
       }}
+      editor
     />,
   ).text;
 }
+updatePreview(payload.text);
 
 const startState = EditorState.create({
   doc: payload.text,

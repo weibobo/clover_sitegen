@@ -23,7 +23,8 @@ export async function bundleClientJavaScript(
   }
 
   const clientPlugins: esbuild.Plugin[] = [
-    // There are currently no plugins needed by 'paperclover.net'
+    projectRelativeResolution(),
+    markoViaBuildCache(incr),
   ];
 
   const bundle = await esbuild.build({
@@ -42,6 +43,9 @@ export async function bundleClientJavaScript(
     jsx: "automatic",
     jsxImportSource: "#ssr",
     jsxDev: dev,
+    define: {
+      "ASSERT": "console.assert",
+    },
   });
   if (bundle.errors.length || bundle.warnings.length) {
     throw new AggregateError(
@@ -50,11 +54,15 @@ export async function bundleClientJavaScript(
     );
   }
   const publicScriptRoutes = extraPublicScripts.map((file) =>
-    path.basename(file).replace(/\.client\.[tj]sx?/, "")
+    "/js/" +
+    path.relative(hot.projectSrc, file).replaceAll("\\", "/").replace(
+      /\.client\.[tj]sx?/,
+      ".js",
+    )
   );
-  const { metafile } = bundle;
+  const { metafile, outputFiles } = bundle;
   const promises: Promise<void>[] = [];
-  for (const file of bundle.outputFiles) {
+  for (const file of outputFiles) {
     const { text } = file;
     let route = file.path.replace(/^.*!/, "").replaceAll("\\", "/");
     const { inputs } = UNWRAP(metafile.outputs["out!" + route]);
@@ -63,8 +71,8 @@ export async function bundleClientJavaScript(
     // Register non-chunks as script entries.
     const chunk = route.startsWith("/js/c.");
     if (!chunk) {
-      const key = hot.getScriptId(path.resolve(sources[0]));
-      route = "/js/" + key + ".js";
+      const key = hot.getScriptId(path.resolve(sources[sources.length - 1]));
+      route = "/js/" + key.replace(/\.client\.tsx?/, ".js");
       incr.put({
         sources,
         kind: "script",
@@ -123,27 +131,7 @@ export async function bundleServerJavaScript(
       "$views": viewSource,
     }),
     projectRelativeResolution(),
-    {
-      name: "marko via build cache",
-      setup(b) {
-        b.onLoad(
-          { filter: /\.marko$/ },
-          async ({ path: file }) => {
-            const key = path.relative(hot.projectRoot, file)
-              .replaceAll("\\", "/");
-            const cacheEntry = incr.out.serverMarko.get(key);
-            if (!cacheEntry) {
-              throw new Error("Marko file not in cache: " + file);
-            }
-            return ({
-              loader: "ts",
-              contents: cacheEntry.src,
-              resolveDir: path.dirname(file),
-            });
-          },
-        );
-      },
-    },
+    markoViaBuildCache(incr),
     {
       name: "replace client references",
       setup(b) {
@@ -168,6 +156,9 @@ export async function bundleServerJavaScript(
       },
     },
   ];
+  const pkg = await fs.readJson("package.json") as {
+    dependencies: Record<string, string>;
+  };
   const { metafile, outputFiles } = await esbuild.build({
     bundle: true,
     chunkNames: "c.[hash]",
@@ -186,6 +177,8 @@ export async function bundleServerJavaScript(
     jsx: "automatic",
     jsxImportSource: "#ssr",
     jsxDev: false,
+    external: Object.keys(pkg.dependencies)
+      .filter((x) => !x.startsWith("@paperclover")),
   });
 
   const files: Record<string, Buffer> = {};
@@ -279,6 +272,29 @@ export async function finalizeServerJavaScript(
   });
 }
 
+function markoViaBuildCache(incr: Incremental): esbuild.Plugin {
+  return {
+    name: "marko via build cache",
+    setup(b) {
+      b.onLoad(
+        { filter: /\.marko$/ },
+        async ({ path: file }) => {
+          const key = path.relative(hot.projectRoot, file)
+            .replaceAll("\\", "/");
+          const cacheEntry = incr.out.serverMarko.get(key);
+          if (!cacheEntry) {
+            throw new Error("Marko file not in cache: " + file);
+          }
+          return ({
+            loader: "ts",
+            contents: cacheEntry.src,
+            resolveDir: path.dirname(file),
+          });
+        },
+      );
+    },
+  };
+}
 import * as esbuild from "esbuild";
 import * as path from "node:path";
 import process from "node:process";

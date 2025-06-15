@@ -211,7 +211,7 @@ function renderNode(node: string | ASTNode | ASTNode[]): any {
   if (typeof node === "string") {
     return node;
   } else if (Array.isArray(node)) {
-    return node.flatMap((item) => renderNode(item));
+    return node.map((item) => renderNode(item));
   } else if (node.type === "text") {
     return node.content;
   } else {

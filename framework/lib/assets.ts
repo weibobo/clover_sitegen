@@ -11,7 +11,6 @@ export async function reload() {
     fs.readFile(path.join(import.meta.dirname, "static.json"), "utf8"),
     fs.readFile(path.join(import.meta.dirname, "static.blob")),
   ]);
-  console.log("new buffer loaded");
   assets = {
     map: JSON.parse(map),
     buf,
@@ -110,7 +109,6 @@ function assetInner(c: Context, asset: BuiltAsset, status: StatusCode) {
 }
 
 process.on("message", (msg: any) => {
-  console.log({ msg });
   if (msg?.type === "clover.assets.reload") reload();
 });
 

@@ -2,12 +2,13 @@
 export interface Input {
   question: Question;
   admin?: boolean;
+  editor?: boolean;
 }
 
 // 2024-12-31 05:00:00 EST
 export const transitionDate = 1735639200000; 
 
-<const/{ question, admin } = input />
+<const/{ question, admin = false, editor = false } = input />
 <const/{ id, date } = question/>
 
 <${"e-"}
@@ -30,8 +31,11 @@ export const transitionDate = 1735639200000;
 </>
 
 // this singleton script will make all the '<time>' tags clickable.
-client import "./clickable-links.client.ts";
+<if=!editor>
+  client import "./clickable-links.client.ts";
+</>
 
 import type { Question } from "@/q+a/models/Question.ts";
 import { formatQuestionTimestamp, formatQuestionISOTimestamp } from "@/q+a/format.ts";
 import { CloverMarkdown } from "@/q+a/clover-markdown.tsx";
+import { addScript as Script } from "#sitegen"
