@@ -35,7 +35,7 @@ declare global {
       [name: string]: Record<string, unknown>;
     }
     interface ElementChildrenAttribute {
-      children: unknown;
+      children: Node;
     }
     type Element = engine.Node;
     type ElementType = keyof IntrinsicElements | engine.Component;
