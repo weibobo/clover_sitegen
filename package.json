@@ -4,6 +4,7 @@
     "@hono/node-server": "^1.14.3",
     "@mdx-js/mdx": "^3.1.0",
     "@paperclover/console": "git+https://git.paperclover.net/clo/console.git",
+    "blurhash": "^2.0.5",
     "codemirror": "^6.0.1",
     "devalue": "^5.1.1",
     "esbuild": "^0.25.5",
@@ -11,6 +12,7 @@
     "hono": "^4.7.11",
     "marko": "^6.0.20",
     "puppeteer": "^24.10.1",
+    "sharp": "^0.34.2",
     "unique-names-generator": "^4.7.1"
   },
   "devDependencies": {
