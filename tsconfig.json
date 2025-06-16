@@ -13,7 +13,7 @@
     "rootDir": ".",
     "skipLibCheck": true,
     "strict": true,
-    "verbaitimModuleSyntax": true,
+    "verbatimModuleSyntax": true,
     "target": "es2022"
   },
   "include": ["framework/**/*", "src/**/*"]
