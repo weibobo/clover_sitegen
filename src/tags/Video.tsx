@@ -14,7 +14,6 @@ export namespace Video {
     borderless?: boolean;
   }
 }
- function PrecomputedBlurhash({ hash }: { hash: string }) {
 export function Video(
   { title, sources, height, poster, posterHash, width, borderless }:
     Video.Props,
@@ -23,7 +22,7 @@ export function Video(
   return (
     <figure class={`video ${borderless ? "borderless" : ""}`}>
       <figcaption>{title}</figcaption>
-      {/* posterHash && <PrecomputedBlurhash hash={posterHash} /> */}
+      {posterHash && <PrecomputedBlurhash hash={posterHash} />}
       {poster && <img src={poster} alt="waterfalls" />}
       <video
         controls

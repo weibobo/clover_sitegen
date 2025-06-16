@@ -1,0 +1,4 @@
+# this directory is private, and not checked into the git repository
+# instead, it is version-controlled via computer clover's backup system.
+*
+!.gitignore

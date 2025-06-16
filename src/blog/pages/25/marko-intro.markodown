@@ -17,7 +17,7 @@ JavaScript into HTML. Attributes are JavaScript expressions.
 
 ```marko
 <div>
-    // `input` is like props, but in global scope
+    // `input` is like props, but given in the top-level scope
     <time datetime=input.date.toISOString()>
         // Interpolation with JS template string syntax
         ${formatTimeNicely(input.date)}
@@ -28,6 +28,12 @@ JavaScript into HTML. Attributes are JavaScript expressions.
 
     // Capital letter variables for imported components
     <MarkdownContent message=input.message />
+
+    // Components also can be auto-imported by lowercase.
+    // This will look upwards for a `tags/` folder containing
+    // "custom-footer.marko", similar to how Node.js finds
+    // package names in all upwards `node_modules` folders.
+    <custom-footer />
 </div>
 
 // ESM `import` / `export` just work as expected.
