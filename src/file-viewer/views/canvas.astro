@@ -1,0 +1,12 @@
+---
+import { useInlineScript } from "../framework/page-resources.ts";
+
+const { script } = Astro.props;
+useInlineScript('canvas_' + script as any);
+useInlineScript('canvas_demo');
+---
+<canvas id="canvas"
+  data-canvas={script}
+  data-standalone="true"
+  style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;"
+></canvas>

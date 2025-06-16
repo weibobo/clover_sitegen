@@ -15,4 +15,4 @@ export const siteSections: Section[] = [
 ];
 
 import * as path from "node:path";
-import { Section } from "#sitegen";
+import type { Section } from "#sitegen";
