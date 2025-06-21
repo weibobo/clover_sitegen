@@ -1,3 +1,5 @@
+const findDomain = "paperclover.net";
+
 export function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} bytes`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -6,21 +8,25 @@ export function formatSize(bytes: number) {
   }
   return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
+
 export function formatDate(date: Date) {
   // YYYY-MM-DD, format in PST timezone
   return date.toLocaleDateString("sv", { timeZone: "America/Los_Angeles" });
 }
+
 export function formatShortDate(date: Date) {
   // YY-MM-DD, format in PST timezone
   return formatDate(date).slice(2);
 }
+
 export function formatDuration(seconds: number) {
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = seconds % 60;
   return `${minutes}:${remainingSeconds.toString().padStart(2, "0")}`;
 }
-export const escapeUri = (uri: string) =>
-  encodeURIComponent(uri)
+
+export function escapeUri(uri: string) {
+  return encodeURIComponent(uri)
     .replace(/%2F/gi, "/")
     .replace(/%3A/gi, ":")
     .replace(/%2B/gi, "+")
@@ -29,10 +35,7 @@ export const escapeUri = (uri: string) =>
     .replace(/%5F/gi, "_")
     .replace(/%2E/gi, ".")
     .replace(/%2C/gi, ",");
-
-import type { MediaFile } from "../db.ts";
-import { escapeHTML } from "../framework/bun-polyfill.ts";
-const findDomain = "paperclover.net";
+}
 
 // Returns escaped HTML
 // Features:
@@ -43,7 +46,7 @@ const findDomain = "paperclover.net";
 //   - via name of a sibling file's basename
 // - reformat (c) into ©
 //
-// This formatter was written with AI.
+// This formatter was written with AI. Then manually fixed since AI does not work.
 export function highlightLinksInTextView(
   text: string,
   siblingFiles: MediaFile[] = [],
@@ -55,7 +58,7 @@ export function highlightLinksInTextView(
   );
 
   // First escape the HTML to prevent XSS
-  let processedText = escapeHTML(text);
+  let processedText = escapeHtml(text);
 
   // Replace (c) with ©
   processedText = processedText.replace(/\(c\)/gi, "©");
@@ -116,14 +119,11 @@ export function highlightLinksInTextView(
     // Case 4: ./ relative paths
     if (match.startsWith("./")) {
       const filename = match.substring(2);
-
-      // Check if the filename exists in sibling files
       const siblingFile = siblingFiles.find((f) => f.basename === filename);
       if (siblingFile) {
         return `<a href="/file/${siblingFile.path}">${match}</a>`;
       }
 
-      // If no exact match but we have sibling files, try to create a reasonable link
       if (siblingFiles.length > 0) {
         const currentDir = siblingFiles[0].path
           .split("/")
@@ -138,21 +138,13 @@ export function highlightLinksInTextView(
 
   // Match sibling file names (only if they're not already part of a link)
   if (siblingFiles.length > 0) {
-    // Create a regex pattern that matches any of the sibling file basenames
-    // We need to escape special regex characters in the filenames
     const escapedBasenames = siblingFiles.map((f) =>
       f.basename.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     );
-
-    // Join all basenames with | for the regex alternation
     const pattern = new RegExp(`\\b(${escapedBasenames.join("|")})\\b`, "g");
-
-    // We need to be careful not to replace text that's already in a link
-    // So we'll split the text by HTML tags and only process the text parts
     const parts = processedText.split(/(<[^>]*>)/);
 
     for (let i = 0; i < parts.length; i += 2) {
-      // Only process text parts (even indices), not HTML tags (odd indices)
       if (i < parts.length) {
         parts[i] = parts[i].replace(pattern, (match: string) => {
           const file = siblingLookup[match];
@@ -262,3 +254,6 @@ export function highlightHashComments(text: string) {
     })
     .join("\n");
 }
+
+import type { MediaFile } from "@/file-viewer/models/MediaFile.ts";
+import { escapeHtml } from "#ssr";

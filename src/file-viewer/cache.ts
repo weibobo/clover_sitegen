@@ -3,16 +3,16 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { Buffer } from "node:buffer";
 import type { ClientRequest } from "node:http";
-import { LRUCache } from "lru-cache";
+import LRUCache from "lru-cache";
 import { open } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { scoped } from "@paperclover/console";
-import { escapeUri } from "./share.ts";
+import { escapeUri } from "./format.ts";
 
 declare const Deno: any;
 
 const sourceOfTruth = "https://nas.paperclover.net:43250";
-const caCert = fs.readFileSync(path.join(import.meta.dirname, "cert.pem"));
+const caCert = fs.readFileSync("src/file-viewer/cert.pem");
 
 const diskCacheRoot = path.join(import.meta.dirname, "../.clover/filecache/");
 const diskCacheMaxSize = 14 * 1024 * 1024 * 1024; // 14GB

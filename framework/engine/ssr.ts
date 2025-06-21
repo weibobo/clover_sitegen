@@ -86,7 +86,7 @@ export type DirectHtml = [tag: typeof kDirectHtml, html: ResolvedNode];
  * to avoid functions that are missing a return statement.
  */
 export type Component = (
-  props: Record<string, unknown>,
+  props: Record<any, any>,
 ) => Exclude<Node, undefined>;
 
 /**

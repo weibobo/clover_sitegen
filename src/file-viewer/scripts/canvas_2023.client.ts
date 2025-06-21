@@ -1,3 +1,5 @@
+// Partially vibe coded. A lot of manually tuning with the heart scale function
+// and how the mouse interacts with the hearts.
 (globalThis as any).canvas_2023 = function (canvas: HTMLCanvasElement) {
   const isStandalone = canvas.getAttribute("data-standalone") === "true";
   const config = {

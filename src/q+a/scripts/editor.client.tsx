@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
 import { ssrSync } from "#ssr";
-import { ScriptPayload } from "@/q+a/view/editor.marko";
+import type { ScriptPayload } from "@/q+a/views/editor.marko";
 import QuestionRender from "@/q+a/tags/question.marko";
 
 declare const payload: ScriptPayload;

@@ -1,17 +1,4 @@
-import { type Context, Hono } from "hono";
-import * as path from "node:path";
-import { etagMatches, serveAsset } from "../assets.ts";
-import { FilePermissions, MediaFile } from "../db.ts";
-import { renderDynamicPage } from "../framework/dynamic-pages.ts";
-import { renderToStringSync } from "../framework/render-to-string.ts";
-import { MediaPanel } from "../pages-dynamic/file_viewer.tsx";
-import mimeTypeDb from "./mime.json" with { type: "json" };
-import { Speedbump } from "./cotyledon.tsx";
-import { hasAsset } from "../assets.ts";
-import { CompressionFormat, fetchFile, prefetchFile } from "./cache.ts";
-import { requireFriendAuth } from "../journal/backend.ts";
-
-const app = new Hono();
+export const app = new Hono();
 
 interface APIDirectoryList {
   path: string;
@@ -86,13 +73,13 @@ app.get("/file/*", async (c, next) => {
   }
 
   // File listings
-  if (file.kind === MediaFile.Kind.directory) {
+  if (file.kind === MediaFileKind.directory) {
     if (c.req.header("Accept")?.includes("application/json")) {
       const json = {
         path: file.path,
         files: file.getPublicChildren().map((f) => ({
           basename: f.basename,
-          dir: f.kind === MediaFile.Kind.directory,
+          dir: f.kind === MediaFileKind.directory,
           time: f.date.getTime(),
           size: f.size,
           duration: f.duration ? f.duration : null,
@@ -101,7 +88,7 @@ app.get("/file/*", async (c, next) => {
       } satisfies APIDirectoryList;
       return c.json(json);
     }
-    c.res = await renderDynamicPage(c.req.raw, "file_viewer", {
+    c.res = await renderView(c, "file-viewer/clofi", {
       file,
       hasCotyledonCookie,
     });
@@ -115,7 +102,7 @@ app.get("/file/*", async (c, next) => {
   }
   if (viewMode == undefined && c.req.header("Accept")?.includes("text/html")) {
     prefetchFile(file.path);
-    c.res = await renderDynamicPage(c.req.raw, "file_viewer", {
+    c.res = await renderView(c, "file-viewer/clofi", {
       file,
       hasCotyledonCookie,
     });
@@ -220,7 +207,7 @@ app.get("/canvas/:script", async (c, next) => {
   if (!hasAsset(`/js/canvas/${script}.js`)) {
     return next();
   }
-  return renderDynamicPage(c.req.raw, "canvas", {
+  return renderView(c, "file-viewer/canvas", {
     script,
   });
 });
@@ -238,7 +225,7 @@ function fileHeaders(
 ) {
   return {
     Vary: "Accept-Encoding, Accept",
-    "Content-Type": mimeType(file.path),
+    "Content-Type": contentTypeFor(file.path),
     "Content-Length": size.toString(),
     ETag: file.hash,
     "Last-Modified": file.date.toUTCString(),
@@ -318,7 +305,7 @@ function applyRangesToBuffer(
   const result = new Uint8Array(rangeSize);
   let offset = 0;
   for (const [start, end] of ranges) {
-    result.set(buffer.slice(start, end + 1), offset);
+    result.set(buffer.subarray(start, end + 1), offset);
     offset += end - start + 1;
   }
   return result;
@@ -379,18 +366,14 @@ function applySingleRangeToStream(
   });
 }
 
-function mimeType(file: string) {
-  return (mimeTypeDb as any)[path.extname(file)] ?? "application/octet-stream";
-}
-
 function getPartialPage(c: Context, rawFilePath: string) {
   if (isCotyledonPath(rawFilePath)) {
     if (!checkCotyledonCookie(c)) {
       let root = Speedbump();
       // Remove the root element, it's created client side!
-      root = root.props.children;
+      root = root[2].children as ssr.Element;
 
-      const html = renderToStringSync(root);
+      const html = ssr.ssrSync(root).text;
       c.header("X-Cotyledon", "true");
       return c.html(html);
     }
@@ -416,10 +399,26 @@ function getPartialPage(c: Context, rawFilePath: string) {
     hasCotyledonCookie: rawFilePath === "" && checkCotyledonCookie(c),
   });
   // Remove the root element, it's created client side!
-  root = root.props.children;
+  root = root[2].children as ssr.Element;
 
-  const html = renderToStringSync(root);
+  const html = ssr.ssrSync(root).text;
   return c.html(html);
 }
 
-export { app as mediaApp };
+import { type Context, Hono } from "hono";
+
+import * as ssr from "#ssr";
+import { etagMatches, hasAsset, serveAsset } from "#sitegen/assets";
+import { renderView } from "#sitegen/view";
+import { contentTypeFor } from "#sitegen/mime";
+
+import { requireFriendAuth } from "@/friend-auth.ts";
+import { MediaFile, MediaFileKind } from "@/file-viewer/models/MediaFile.ts";
+import { FilePermissions } from "@/file-viewer/models/FilePermissions.ts";
+import { MediaPanel } from "@/file-viewer/views/clofi.tsx";
+import { Speedbump } from "@/file-viewer/cotyledon.tsx";
+import {
+  type CompressionFormat,
+  fetchFile,
+  prefetchFile,
+} from "@/file-viewer/cache.ts";
