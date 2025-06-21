@@ -5,6 +5,7 @@ export const blog: BlogMeta = {
   draft: true,
 };
 export const meta = formatBlogMeta(blob);
+export * as layout from "@/blog/layout.tsx";
 
 I've been recently playing around [Marko][1], and after adding limited support
 for it in my website generator, [sitegen][2], I instantly fell in love with how

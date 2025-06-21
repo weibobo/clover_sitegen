@@ -28,24 +28,28 @@ export async function bundleClientJavaScript(
   ];
 
   const bundle = await esbuild.build({
+    assetNames: "/asset/[hash]",
     bundle: true,
     chunkNames: "/js/c.[hash]",
     entryNames: "/js/[name]",
-    assetNames: "/asset/[hash]",
     entryPoints,
     format: "esm",
+    jsx: "automatic",
+    jsxDev: dev,
+    jsxImportSource: "#ssr",
+    logLevel: "silent",
+    metafile: true,
     minify: !dev,
     outdir: "/out!",
     plugins: clientPlugins,
     write: false,
-    metafile: true,
-    external: ["node_modules/"],
-    jsx: "automatic",
-    jsxImportSource: "#ssr",
-    jsxDev: dev,
     define: {
       "ASSERT": "console.assert",
+      MIME_INLINE_DATA: JSON.stringify(mime.rawEntriesText),
     },
+  }).catch((err: any) => {
+    err.message = `Client ${err.message}`;
+    throw err;
   });
   if (bundle.errors.length || bundle.warnings.length) {
     throw new AggregateError(
@@ -66,7 +70,8 @@ export async function bundleClientJavaScript(
     const { text } = file;
     let route = file.path.replace(/^.*!/, "").replaceAll("\\", "/");
     const { inputs } = UNWRAP(metafile.outputs["out!" + route]);
-    const sources = Object.keys(inputs);
+    const sources = Object.keys(inputs)
+      .filter((x) => !x.startsWith("<define:"));
 
     // Register non-chunks as script entries.
     const chunk = route.startsWith("/js/c.");
@@ -172,11 +177,15 @@ export async function bundleServerJavaScript(
     outdir: "/out!",
     plugins: serverPlugins,
     splitting: true,
+    logLevel: "silent",
     write: false,
     metafile: true,
     jsx: "automatic",
     jsxImportSource: "#ssr",
     jsxDev: false,
+    define: {
+      MIME_INLINE_DATA: JSON.stringify(mime.rawEntriesText),
+    },
     external: Object.keys(pkg.dependencies)
       .filter((x) => !x.startsWith("@paperclover")),
   });
@@ -204,6 +213,7 @@ export async function bundleServerJavaScript(
       fileWithMagicWord,
     },
     sources: Object.keys(metafile.inputs).filter((x) =>
+      !x.includes("<define:") &&
       !x.startsWith("vfs:") &&
       !x.startsWith("dropped:") &&
       !x.includes("node_modules")
@@ -283,6 +293,9 @@ function markoViaBuildCache(incr: Incremental): esbuild.Plugin {
             .replaceAll("\\", "/");
           const cacheEntry = incr.out.serverMarko.get(key);
           if (!cacheEntry) {
+            if (!fs.existsSync(file)) {
+              console.log(`File does not exist: ${file}`);
+            }
             throw new Error("Marko file not in cache: " + file);
           }
           return ({
@@ -295,15 +308,13 @@ function markoViaBuildCache(incr: Incremental): esbuild.Plugin {
     },
   };
 }
+
 import * as esbuild from "esbuild";
 import * as path from "node:path";
 import process from "node:process";
 import * as hot from "./hot.ts";
-import {
-  banFiles,
-  projectRelativeResolution,
-  virtualFiles,
-} from "./esbuild-support.ts";
+import { projectRelativeResolution, virtualFiles } from "./esbuild-support.ts";
 import { Incremental } from "./incremental.ts";
 import * as css from "./css.ts";
 import * as fs from "#sitegen/fs";
+import * as mime from "#sitegen/mime";

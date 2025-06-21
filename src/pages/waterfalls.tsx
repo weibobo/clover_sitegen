@@ -1,4 +1,7 @@
 import { Video } from "@/tags/Video.tsx";
+
+export const meta = { title: "waterfalls by paper clover" };
+
 export default () => (
   <main class="waterfalls">
     <div class="waterfalls_bg1" />

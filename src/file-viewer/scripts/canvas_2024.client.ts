@@ -1,4 +1,4 @@
-// Vibe coded with AI
+// Vibe coded with AI, manually tuned randomness shader + opacity.
 (globalThis as any).canvas_2024 = function (canvas: HTMLCanvasElement) {
   const isStandalone = canvas.getAttribute("data-standalone") === "true";
   if (isStandalone) {

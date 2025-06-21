@@ -48,7 +48,14 @@ export class WrappedDatabase {
   prepare<Args extends unknown[] = [], Result = unknown>(
     query: string,
   ): Stmt<Args, Result> {
-    return new Stmt(this.node.prepare(query));
+    let prepared;
+    try {
+      prepared = this.node.prepare(query);
+    } catch (err) {
+      if (err) (err as { query: string }).query = query;
+      throw err;
+    }
+    return new Stmt(prepared);
   }
 }
 
