@@ -1,4 +1,4 @@
-// Vibe coded with AI
+// Vibe coded with AI. Heavily tuned.
 (globalThis as any).canvas_2020 = function (canvas: HTMLCanvasElement) {
   const isStandalone = canvas.getAttribute("data-standalone") === "true";
   // Rain effect with slanted lines

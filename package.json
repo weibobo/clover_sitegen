@@ -34,10 +34,10 @@
       "node": "marko/debug/html"
     },
     "#hono": "hono",
-    "#hono/platform": {
+    "#hono/conninfo": {
       "bun": "hono/bun",
       "deno": "hono/deno",
-      "node": "@hono/node-server",
+      "node": "@hono/node-server/conninfo",
       "worker": "hono/cloudflare-workers"
     }
   }
