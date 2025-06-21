@@ -40,6 +40,7 @@ export function PhotoGrid({
   heights,
   items,
 }: PhotoGridProps) {
+  return;
   if (!base.endsWith("/")) base += "/";
   let rows: boolean[][] = [];
   const row = (y: number) => (rows[y] ??= new Array(width).fill(false));

@@ -1,3 +1,4 @@
+// Written by AI. Options tuned with AI.
 (globalThis as any).canvas_2022 = function (canvas: HTMLCanvasElement) {
   const isStandalone = canvas.getAttribute("data-standalone") === "true";
   // Configuration for the grid of rotating squares

@@ -72,4 +72,4 @@ app.post("/friends", async (c) => {
 import { type Context, Hono } from "hono";
 import { serveAsset } from "#sitegen/assets";
 import { setTimeout } from "node:timers/promises";
-import { getConnInfo } from "hono/bun";
+import { getConnInfo } from "#hono/conninfo";

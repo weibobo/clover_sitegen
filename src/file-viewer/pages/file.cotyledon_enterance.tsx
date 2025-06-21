@@ -1,8 +1,7 @@
-import { MediaFile } from "../db";
-import { useInlineScript } from "../framework/page-resources";
-import { Readme } from "../media/cotyledon";
-import { MediaPanel } from "../pages-dynamic/file_viewer";
-import "../media/files.css";
+import { MediaFile } from "@/file-viewer/models/MediaFile.ts";
+import { addScript } from "#sitegen";
+import { Readme } from "@/file-viewer/cotyledon.tsx";
+import { MediaPanel } from "../views/clofi.tsx";
 
 export const theme = {
   bg: "#312652",
@@ -10,9 +9,10 @@ export const theme = {
   primary: "#fabe32",
 };
 
+export const meta = { title: "living room" };
+
 export default function CotyledonPage() {
-  useInlineScript("canvas_cotyledon");
-  useInlineScript("file_viewer");
+  addScript("../scripts/canvas_cotyledon.client.ts");
   return (
     <div class="files ctld ctld-et">
       <MediaPanel

@@ -10,7 +10,7 @@ app.use(logger((msg) => msg.startsWith("-->") && logHttp(msg.slice(4))));
 app.use(admin.middleware);
 
 app.route("", require("./q+a/backend.ts").app);
-// app.route("", require("./file-viewer/backend.tsx").app);
+app.route("", require("./file-viewer/backend.tsx").app);
 // app.route("", require("./friends/backend.tsx").app);
 
 app.use(assets.middleware);

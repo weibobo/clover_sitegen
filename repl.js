@@ -11,7 +11,7 @@ process.stderr.write("Loading...");
 const { hot } = await import("./run.js"); // get plugins ready
 const { errorAllWidgets } = hot.load("@paperclover/console/Widget");
 process.stderr.write("\r" + " ".repeat("Loading...".length) + "\r");
-hot.load("node:repl").start({
+const repl = hot.load("node:repl").start({
   prompt: "% ",
   eval(code, _global, _id, done) {
     evaluate(code)
@@ -25,6 +25,7 @@ hot.load("node:repl").start({
   ignoreUndefined: true,
   //completer,
 });
+repl.setupHistory(".clover/repl-history.txt", () => {});
 
 setTimeout(() => {
   hot.reloadRecursive("./framework/generate.ts");

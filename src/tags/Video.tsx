@@ -1,7 +1,8 @@
+import "./video.css";
 import * as path from "node:path";
 import { addScript } from "#sitegen";
 import { PrecomputedBlurhash } from "./blurhash.tsx";
-import "./Video.css";
+
 export namespace Video {
   export interface Props {
     title: string;
@@ -14,11 +15,12 @@ export namespace Video {
     borderless?: boolean;
   }
 }
+
 export function Video(
   { title, sources, height, poster, posterHash, width, borderless }:
     Video.Props,
 ) {
-  addScript("./video.client.ts");
+  addScript("./hls-polyfill.client.ts");
   return (
     <figure class={`video ${borderless ? "borderless" : ""}`}>
       <figcaption>{title}</figcaption>

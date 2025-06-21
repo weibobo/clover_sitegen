@@ -1,3 +1,4 @@
+// This canvas was written partially by AI
 // @ts-ignore
 globalThis.canvas_cotyledon = function (
   canvas: HTMLCanvasElement,

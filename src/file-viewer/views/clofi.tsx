@@ -1,23 +1,15 @@
-import "./clofi.css";
-import assert from "node:assert";
-import path, { dirname } from "node:path";
-import { MediaFile } from "../db.ts";
-import { useInlineScript } from "../framework/page-resources.ts";
-import { escapeUri, formatDuration, formatSize } from "../media/share.ts";
-import {
-  highlightConvo,
-  highlightHashComments,
-  highlightLinksInTextView,
-} from "../media/text-formatting.ts";
-import { TestID } from "../test/id.ts";
-import { ForEveryone } from "../media/cotyledon.tsx";
-
 export const theme = {
   bg: "#312652",
   fg: "#f0f0ff",
   primary: "#fabe32",
 };
 
+export function meta({ file }: { file: MediaFile }) {
+  if (file.path === "/") return { title: "clo's files" };
+  return { title: file.basename + " - clo's files" };
+}
+
+// TODO: use rules.ts
 export const extensionToViewer: {
   [key: string]: (props: {
     file: MediaFile;
@@ -78,7 +70,7 @@ export default function MediaList({
   file: MediaFile;
   hasCotyledonCookie: boolean;
 }) {
-  useInlineScript("file_viewer");
+  addScript("./clofi.client.ts");
 
   const dirs: MediaFile[] = [];
   let dir: MediaFile | null = file;
@@ -130,7 +122,7 @@ export function MediaPanel({
     )
     : (
       <>
-        {file.kind === MediaFile.Kind.directory
+        {file.kind === MediaFileKind.directory
           ? (
             <span>
               {file.basename}
@@ -184,7 +176,7 @@ export function MediaPanel({
     "/2024": "2024",
   };
   if (canvases[file.path]) {
-    useInlineScript(`canvas_${canvases[file.path]}` as any);
+    addScript(`file-viewer/canvas_${canvases[file.path]}.client.ts`);
   }
   return (
     <div
@@ -198,7 +190,7 @@ export function MediaPanel({
         >
         </canvas>
       )}
-      {file.kind === MediaFile.Kind.directory && (
+      {file.kind === MediaFileKind.directory && (
         <a class="custom header" href={`/file${escapeUri(file.path)}`}>
           <div class="ico ico-dir-open"></div>
           {label}
@@ -210,7 +202,7 @@ export function MediaPanel({
         {label}
       </div>
 
-      {file.kind === MediaFile.Kind.directory
+      {file.kind === MediaFileKind.directory
         ? (
           <DirView
             dir={file}
@@ -276,7 +268,7 @@ function sortDefault(a: MediaFile, b: MediaFile) {
 
   // Then sort directories before files
   if (a.kind !== b.kind) {
-    return a.kind === MediaFile.Kind.directory ? -1 : 1;
+    return a.kind === MediaFileKind.directory ? -1 : 1;
   }
 
   // Finally sort by date (newest first), then by name (a-z) if dates are the same
@@ -433,7 +425,7 @@ function ListItem({
 
   let basenameWithoutExt = file.basenameWithoutExt;
 
-  let meta = file.kind === MediaFile.Kind.directory
+  let meta = file.kind === MediaFileKind.directory
     ? formatSize(file.size)
     : (file.duration ?? 0) > 0
     ? formatDuration(file.duration!)
@@ -468,7 +460,7 @@ function ListItem({
           )}
           {basenameWithoutExt}
           <span class="ext">{file.extension}</span>
-          {file.kind === MediaFile.Kind.directory
+          {file.kind === MediaFileKind.directory
             ? <span class="bold-slash">/</span>
             : (
               ""
@@ -482,7 +474,7 @@ function ListItem({
 }
 
 function fileIcon(file: MediaFile, dirOpen?: boolean) {
-  if (file.kind === MediaFile.Kind.directory) {
+  if (file.kind === MediaFileKind.directory) {
     return dirOpen ? "dir-open" : "dir";
   }
   if (file.basename === "readme.txt") {
@@ -712,7 +704,7 @@ function TextView({
       dangerouslySetInnerHTML={{
         __html: highlightLinksInTextView(
           contents,
-          siblingFiles.filter((f) => f.kind === MediaFile.Kind.file),
+          siblingFiles.filter((f) => f.kind === MediaFileKind.file),
         ),
       }}
     ></pre>
@@ -752,7 +744,7 @@ function CodeView({ file }: { file: MediaFile }) {
 }
 
 function VideoView({ file }: { file: MediaFile }) {
-  useInlineScript("video_player");
+  addScript("@/tags/hls-polyfill.client.ts");
   const dimensions = file.parseDimensions() ?? { width: 1920, height: 1080 };
   return (
     <>
@@ -768,7 +760,7 @@ function VideoView({ file }: { file: MediaFile }) {
       >
         <source
           src={"/file" + file.path}
-          type={contentTypeFromExt(file.path)}
+          type={mime.contentTypeFor(file.path)}
         />
       </video>
     </>
@@ -791,7 +783,7 @@ function AudioView({
     // - there is lyrics.txt in the same directory
     const audioFiles = siblings.filter(
       (f) =>
-        f.kind === MediaFile.Kind.file &&
+        f.kind === MediaFileKind.file &&
         extensionToViewer[path.extname(f.basename)] === AudioView,
     );
     if (
@@ -967,12 +959,12 @@ function ReadmeView({
   extra?: any;
 }) {
   // let showFileCandidates = siblingFiles.filter(f =>
-  //   f.kind === MediaFile.Kind.file
+  //   f.kind === MediaFileKind.file
   //   && (extensionToViewer[path.extname(f.basename)] === AudioView
   //     || extensionToViewer[path.extname(f.basename)] === VideoView)
   // );
   return (
-    <div class="content readme" data-testid={TestID.Readme}>
+    <div class="content readme">
       {/* {showFileCandidates.length === 1 && <AudioView file={showFileCandidates[0]} onlyAudio />} */}
       <TextView file={file} siblingFiles={siblingFiles} />
       {extra}
@@ -986,18 +978,6 @@ function simplifyFraction(n: number, d: number) {
   return `${n / divisor}/${d / divisor}`;
 }
 
-export function contentTypeFromExt(src: string) {
-  src = src.toLowerCase();
-  if (src.endsWith(".m3u8")) return "application/x-mpegURL";
-  if (src.endsWith(".webm")) return "video/webm";
-  if (src.endsWith(".mp4")) return "video/mp4";
-  if (src.endsWith(".mkv")) return "video/x-matroska";
-  if (src.endsWith(".avi")) return "video/x-msvideo";
-  if (src.endsWith(".mov")) return "video/quicktime";
-  if (src.endsWith(".ogg")) return "video/ogg";
-  throw new Error("Unknown video extension: " + path.extname(src));
-}
-
 // Add class properties to the components
 AudioView.class = "audio";
 ImageView.class = "image";
@@ -1005,3 +985,19 @@ VideoView.class = "video";
 TextView.class = "text";
 DownloadView.class = "download";
 CodeView.class = "code";
+
+import "./clofi.css";
+import assert from "node:assert";
+import path, { dirname } from "node:path";
+import { MediaFile, MediaFileKind } from "@/file-viewer/models/MediaFile.ts";
+import { addScript } from "#sitegen";
+import {
+  escapeUri,
+  formatDuration,
+  formatSize,
+  highlightConvo,
+  highlightHashComments,
+  highlightLinksInTextView,
+} from "@/file-viewer/format.ts";
+import { ForEveryone } from "@/file-viewer/cotyledon.tsx";
+import * as mime from "#sitegen/mime";

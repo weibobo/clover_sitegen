@@ -1,4 +1,11 @@
-// Vibe coded.
+// Initially vibe coded with AI, but a lot of tuning was done manually
+// for it to feel natural. Some of the tuning was done through AI and some
+// was manual. This implementation is not very performant and might get
+// re-visited, but it runs mostly-fine, mostly in chromium.
+//
+// The parts that need improvement are how particles are computed. Those
+// nested loops take way too long. 2d Canvas is fine for rendering. A
+// good chance moving computation to WASM and rendering to JS would help.
 (globalThis as any).canvas_2021 = function (canvas: HTMLCanvasElement) {
   const isStandalone = canvas.getAttribute("data-standalone") === "true";
   // Constants for simulation
