@@ -17,13 +17,21 @@ export function jsxDEV(
   _key: string,
   // Unused with the clover engine
   _isStaticChildren: boolean,
-  // Unused with the clover engine
-  _source: unknown,
+  source: engine.SrcLoc,
 ): engine.Element {
+  const { fileName, lineNumber, columnNumber } = source;
+
+  // Assert the component type is valid to render.
   if (typeof type !== "function" && typeof type !== "string") {
-    throw new Error("Invalid component type: " + engine.inspect(type));
+    throw new Error(
+      `Invalid component type at ${fileName}:${lineNumber}:${columnNumber}: ` +
+        engine.inspect(type) +
+        ". Clover SSR element must be a function or string",
+    );
   }
-  return [engine.kElement, type, props];
+
+  // Construct an `ssr.Element`
+  return [engine.kElement, type, props, "", source];
 }
 
 // jsxs
@@ -37,7 +45,7 @@ declare global {
     interface ElementChildrenAttribute {
       children: Node;
     }
-    type Element = engine.Node;
+    type Element = engine.Element;
     type ElementType = keyof IntrinsicElements | engine.Component;
     type ElementClass = ReturnType<engine.Component>;
   }
