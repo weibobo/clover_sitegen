@@ -42,9 +42,15 @@ app.post("/file/cotyledon", async (c) => {
 });
 
 app.get("/file/*", async (c, next) => {
-  if (c.req.header("User-Agent")?.toLowerCase()?.includes("discordbot")) {
+  const ua = c.req.header("User-Agent")?.toLowerCase() ?? "";
+  const lofi = ua.includes("msie") || ua.includes("rv:") || false;
+
+  // Discord ignores 'robots.txt' which violates the license agreement.
+  if (ua.includes("discordbot")) {
     return next();
   }
+  console.log(ua, lofi);
+
   let rawFilePath = c.req.path.slice(5) || "/";
   if (rawFilePath.endsWith("$partial")) {
     return getPartialPage(c, rawFilePath.slice(0, -"$partial".length));
@@ -88,7 +94,7 @@ app.get("/file/*", async (c, next) => {
       } satisfies APIDirectoryList;
       return c.json(json);
     }
-    c.res = await renderView(c, "file-viewer/clofi", {
+    c.res = await renderView(c, `file-viewer/${lofi ? "lofi" : "clofi"}`, {
       file,
       hasCotyledonCookie,
     });
@@ -100,7 +106,11 @@ app.get("/file/*", async (c, next) => {
   if (c.req.query("dl") !== undefined) {
     viewMode = "download";
   }
-  if (viewMode == undefined && c.req.header("Accept")?.includes("text/html")) {
+  if (
+    viewMode == undefined &&
+    c.req.header("Accept")?.includes("text/html") &&
+    !lofi
+  ) {
     prefetchFile(file.path);
     c.res = await renderView(c, "file-viewer/clofi", {
       file,

@@ -3,7 +3,7 @@
     "allowImportingTsExtensions": true,
     "baseUrl": ".",
     "incremental": true,
-    "jsx": "react-jsx",
+    "jsx": "react-jsxdev",
     "jsxImportSource": "#ssr",
     "lib": ["dom", "esnext", "esnext.iterator"],
     "module": "nodenext",

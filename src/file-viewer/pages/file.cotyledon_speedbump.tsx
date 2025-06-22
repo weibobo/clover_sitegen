@@ -1,7 +1,7 @@
 import { MediaFile } from "../models/MediaFile.ts";
-import { Speedbump } from "../cotyledon.tsx";
 import { MediaPanel } from "../views/clofi.tsx";
 import { addScript } from "#sitegen";
+import { Speedbump } from "../cotyledon.tsx";
 
 export const theme = {
   bg: "#312652",

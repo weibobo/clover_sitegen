@@ -3,7 +3,9 @@ import "#debug";
 
 const protocol = "http";
 
-const server = serve(app, ({ address, port }) => {
+const server = serve({
+  fetch: app.fetch,
+}, ({ address, port }) => {
   if (address === "::") address = "::1";
   console.info(url.format({
     protocol,

@@ -145,6 +145,7 @@ function loadEsbuildCode(
     target: "esnext",
     jsx: "automatic",
     jsxImportSource: "#ssr",
+    jsxDev: true,
     sourcefile: filepath,
   }).code;
   return module._compile(src, filepath, "commonjs");

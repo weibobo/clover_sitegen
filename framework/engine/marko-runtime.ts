@@ -123,14 +123,15 @@ export function escapeXML(input: unknown) {
   // The rationale of this check is that the default toString method
   // creating `[object Object]` is universally useless to any end user.
   if (
+    input == null ||
     (typeof input === "object" && input &&
       // only block this if it's the default `toString`
       input.toString === Object.prototype.toString)
   ) {
     throw new Error(
-      `Unexpected object in template placeholder: '` +
-        engine.inspect({ name: "clover" }) + "'. " +
-        `To emit a literal '[object Object]', use \${String(value)}`,
+      `Unexpected value in template placeholder: '` +
+        engine.inspect(input) + "'. " +
+        `To emit a literal '${input}', use \${String(value)}`,
     );
   }
   return marko.escapeXML(input);

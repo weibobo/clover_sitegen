@@ -687,6 +687,15 @@ h3 {
     transform: translateY(0);
   }
 }
+.notfound {
+  p {
+    text-align: center;
+  }
+  a {
+    text-decoration: underline;
+  }
+}
+
 /* MOBILE */
 @media (max-width: 1000px) {
   html, body {

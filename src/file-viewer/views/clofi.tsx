@@ -406,7 +406,7 @@ function ListItem({
   noDate?: boolean;
 }) {
   const dateTime = file.date;
-  let shortDate = dateTime < unknownDateWithKnownYear
+  const shortDate = dateTime < unknownDateWithKnownYear
     ? (
       dateTime < unknownDate
         ? (
@@ -565,40 +565,7 @@ function RootDirView({
   hasCotyledonCookie: boolean;
 }) {
   const children = dir.getPublicChildren();
-  let readme: MediaFile | null = null;
-
-  const groups = {
-    // years 2025 and onwards
-    years: [] as MediaFile[],
-    // named categories
-    categories: [] as MediaFile[],
-    // years 2017 to 2024
-    cotyledon: [] as MediaFile[],
-  };
-  const colorMap = {
-    years: "#a2ff91",
-    categories: "#9c91ff",
-    cotyledon: "#ff91ca",
-  };
-  for (const child of children) {
-    const basename = child.basename;
-    if (basename === readmeFile) {
-      readme = child;
-      continue;
-    }
-
-    const year = basename.match(/^(\d{4})/);
-    if (year) {
-      const n = parseInt(year[1]);
-      if (n >= 2025) {
-        groups.years.push(child);
-      } else {
-        groups.cotyledon.push(child);
-      }
-    } else {
-      groups.categories.push(child);
-    }
-  }
+  const { readme, sections } = sort.splitRootDirFiles(dir, hasCotyledonCookie);
 
   if (readme && isLast) activeFilename ||= readmeFile;
 
@@ -613,22 +580,10 @@ function RootDirView({
           />
         </ul>
       )}
-      {Object.entries(groups).map(([key, files]) => {
-        if (key === "cotyledon" && !hasCotyledonCookie) {
-          return null;
-        }
-        if (key === "years" || key === "cotyledon") {
-          files.sort((a, b) => {
-            return b.basename.localeCompare(a.basename);
-          });
-        } else {
-          files.sort((a, b) => {
-            return a.basename.localeCompare(b.basename);
-          });
-        }
+      {sections.map(({ key, titleColor, files }) => {
         return (
           <div class="group" data-group={key}>
-            <h3 style={`color:${colorMap[key as keyof typeof colorMap]};`}>
+            <h3 style={{ color: titleColor }}>
               {key}
             </h3>
             <ul>
@@ -1001,3 +956,4 @@ import {
 } from "@/file-viewer/format.ts";
 import { ForEveryone } from "@/file-viewer/cotyledon.tsx";
 import * as mime from "#sitegen/mime";
+import * as sort from "../sort.ts";
