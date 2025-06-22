@@ -79,6 +79,8 @@ export type Element = [
   tag: typeof kElement,
   type: string | Component,
   props: Record<string, unknown>,
+  _?: "",
+  source?: SrcLoc,
 ];
 export type DirectHtml = [tag: typeof kDirectHtml, html: ResolvedNode];
 /**
@@ -88,6 +90,12 @@ export type DirectHtml = [tag: typeof kDirectHtml, html: ResolvedNode];
 export type Component = (
   props: Record<any, any>,
 ) => Exclude<Node, undefined>;
+/** Emitted by JSX runtime */
+export interface SrcLoc {
+  fileName: string;
+  lineNumber: number;
+  columnNumber: number;
+}
 
 /**
  * Resolution narrows the type 'Node' into 'ResolvedNode'. Async trees are
@@ -130,9 +138,15 @@ export function resolveNode(r: Render, node: unknown): ResolvedNode {
     const { 1: tag, 2: props } = node;
     if (typeof tag === "function") {
       currentRender = r;
-      const result = tag(props);
-      currentRender = null;
-      return resolveNode(r, result);
+      try {
+        return resolveNode(r, tag(props));
+      } catch (e) {
+        const { 4: src } = node;
+        if (e && typeof e === "object") {
+        }
+      } finally {
+        currentRender = null;
+      }
     }
     if (typeof tag !== "string") throw new Error("Unexpected " + typeof type);
     const children = props?.children;

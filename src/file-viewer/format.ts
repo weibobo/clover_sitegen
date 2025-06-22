@@ -9,15 +9,15 @@ export function formatSize(bytes: number) {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
 
-export function formatDate(date: Date) {
-  // YYYY-MM-DD, format in PST timezone
-  return date.toLocaleDateString("sv", { timeZone: "America/Los_Angeles" });
-}
-
-export function formatShortDate(date: Date) {
-  // YY-MM-DD, format in PST timezone
-  return formatDate(date).slice(2);
-}
+// export function formatDateDefined(date: Date) {
+//   // YYYY-MM-DD, format in PST timezone
+//   return date.toLocaleDateString("sv", { timeZone: "America/Los_Angeles" });
+// }
+//
+// export function formatShortDate(date: Date) {
+//   // YY-MM-DD, format in PST timezone
+//   return formatDate(date).slice(2);
+// }
 
 export function formatDuration(seconds: number) {
   const minutes = Math.floor(seconds / 60);
@@ -253,6 +253,28 @@ export function highlightHashComments(text: string) {
       return `<div>${line.trimEnd() || "&nbsp;"}</div>`;
     })
     .join("\n");
+}
+
+const unknownDate = new Date("1970-01-03");
+const unknownDateWithKnownYear = new Date("1970-02-20");
+
+export function formatDate(dateTime: Date) {
+  return dateTime < unknownDateWithKnownYear
+    ? (
+      dateTime < unknownDate
+        ? (
+          "??.??.??"
+        )
+        : `xx.xx.${21 + Math.floor(dateTime.getTime() / 86400000)}`
+    )
+    : (
+      `${(dateTime.getMonth() + 1).toString().padStart(2, "0")}.${
+        dateTime
+          .getDate()
+          .toString()
+          .padStart(2, "0")
+      }.${dateTime.getFullYear().toString().slice(2)}`
+    );
 }
 
 import type { MediaFile } from "@/file-viewer/models/MediaFile.ts";

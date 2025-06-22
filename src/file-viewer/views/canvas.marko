@@ -1,0 +1,17 @@
+export interface Input {
+  script: string;
+}
+export const meta = { title: "canvas" };
+
+<const/{ script } = input />
+
+<canvas id="canvas"
+  data-canvas=script
+  data-standalone="true"
+  style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;"
+></canvas>
+<AddScript="file-viewer/scripts/canvas_" + script + ".client.ts" />
+
+client import "./canvas.client.ts";
+
+import { addScript as AddScript } from '#sitegen';
