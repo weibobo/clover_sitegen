@@ -13,7 +13,9 @@
     "marko": "^6.0.20",
     "puppeteer": "^24.10.1",
     "sharp": "^0.34.2",
-    "unique-names-generator": "^4.7.1"
+    "unique-names-generator": "^4.7.1",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.29",

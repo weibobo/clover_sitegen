@@ -34,6 +34,12 @@ export class Queue<T, R> {
     this.#passive = options.passive ?? false;
   }
 
+  cancel() {
+    const bar = this.#cachedProgress;
+    bar?.stop();
+    this.#queue = [];
+  }
+
   get bar() {
     const cached = this.#cachedProgress;
     if (!cached) {
@@ -65,7 +71,7 @@ export class Queue<T, R> {
     return cached;
   }
 
-  add(args: T) {
+  addReturn(args: T) {
     this.#total += 1;
     this.updateTotal();
     if (this.#active.length > this.#maxJobs) {
@@ -74,6 +80,10 @@ export class Queue<T, R> {
       return promise;
     }
     return this.#run(args);
+  }
+
+  add(args: T) {
+    return this.addReturn(args).then(() => {}, () => {});
   }
 
   addMany(items: T[]) {
@@ -92,10 +102,12 @@ export class Queue<T, R> {
     const itemText = this.#getItemText(args);
     const spinner = new Spinner(itemText);
     spinner.stop();
+    (spinner as any).redraw = () => (bar as any).redraw();
     const active = this.#active;
     try {
       active.unshift(spinner);
       bar.props = { active };
+      console.log(this.#name + ": " + itemText);
       const result = await this.#fn(args, spinner);
       this.#done++;
       return result;
@@ -139,7 +151,7 @@ export class Queue<T, R> {
     }
   }
 
-  async done(o: { method: "success" | "stop" }) {
+  async done(o?: { method: "success" | "stop" }) {
     if (this.#active.length === 0) {
       this.#end(o);
       return;
@@ -153,8 +165,8 @@ export class Queue<T, R> {
 
   #end(
     { method = this.#passive ? "stop" : "success" }: {
-      method: "success" | "stop";
-    },
+      method?: "success" | "stop";
+    } = {},
   ) {
     const bar = this.#cachedProgress;
     if (this.#errors.length > 0) {
@@ -170,6 +182,12 @@ export class Queue<T, R> {
 
   get active(): boolean {
     return this.#active.length !== 0;
+  }
+
+  [Symbol.dispose]() {
+    if (this.active) {
+      this.cancel();
+    }
   }
 }
 

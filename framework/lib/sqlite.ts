@@ -48,6 +48,15 @@ export class WrappedDatabase {
   prepare<Args extends unknown[] = [], Result = unknown>(
     query: string,
   ): Stmt<Args, Result> {
+    query = query.trim();
+    const lines = query.split("\n");
+    const trim = Math.min(
+      ...lines.map((line) =>
+        line.trim().length === 0 ? Infinity : line.match(/^\s*/)![0].length
+      ),
+    );
+    query = lines.map((x) => x.slice(trim)).join("\n");
+
     let prepared;
     try {
       prepared = this.node.prepare(query);
@@ -62,41 +71,63 @@ export class WrappedDatabase {
 export class Stmt<Args extends unknown[] = unknown[], Row = unknown> {
   #node: StatementSync;
   #class: any | null = null;
+  query: string;
+
   constructor(node: StatementSync) {
     this.#node = node;
+    this.query = node.sourceSQL;
   }
 
   /** Get one row */
   get(...args: Args): Row | null {
-    const item = this.#node.get(...args as any) as Row;
-    if (!item) return null;
-    const C = this.#class;
-    if (C) Object.setPrototypeOf(item, C.prototype);
-    return item;
+    return this.#wrap(args, () => {
+      const item = this.#node.get(...args as any) as Row;
+      if (!item) return null;
+      const C = this.#class;
+      if (C) Object.setPrototypeOf(item, C.prototype);
+      return item;
+    });
   }
   getNonNull(...args: Args) {
     const item = this.get(...args);
-    if (!item) throw new Error("Query returned no result");
+    if (!item) {
+      throw this.#wrap(args, () => new Error("Query returned no result"));
+    }
     return item;
   }
   iter(...args: Args): Iterator<Row> {
-    return this.array(...args)[Symbol.iterator]();
+    return this.#wrap(args, () => this.array(...args)[Symbol.iterator]());
   }
   /** Get all rows */
   array(...args: Args): Row[] {
-    const array = this.#node.all(...args as any) as Row[];
-    const C = this.#class;
-    if (C) array.forEach((item) => Object.setPrototypeOf(item, C.prototype));
-    return array;
+    return this.#wrap(args, () => {
+      const array = this.#node.all(...args as any) as Row[];
+      const C = this.#class;
+      if (C) array.forEach((item) => Object.setPrototypeOf(item, C.prototype));
+      return array;
+    });
   }
   /** Return the number of changes / row ID  */
   run(...args: Args) {
-    return this.#node.run(...args as any);
+    return this.#wrap(args, () => this.#node.run(...args as any));
   }
 
   as<R>(Class: { new (): R }): Stmt<Args, R> {
     this.#class = Class;
     return this as any;
+  }
+
+  #wrap<T>(args: unknown[], fn: () => T) {
+    try {
+      return fn();
+    } catch (err: any) {
+      if (err && typeof err === "object") {
+        err.query = this.query;
+        args = args.flat(Infinity);
+        err.queryArgs = args.length === 1 ? args[0] : args;
+      }
+      throw err;
+    }
   }
 }
 

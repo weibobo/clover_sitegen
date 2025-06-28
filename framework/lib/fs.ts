@@ -1,7 +1,10 @@
 // File System APIs. Some custom APIs, but mostly a re-export a mix of built-in
 // Node.js sync+promise fs methods. For convenince.
 export {
+  createReadStream,
+  createWriteStream,
   existsSync,
+  open,
   readdir,
   readdirSync,
   readFile,
@@ -57,6 +60,8 @@ export function readJsonSync<T>(file: string) {
 
 import * as path from "node:path";
 import {
+  createReadStream,
+  createWriteStream,
   existsSync,
   mkdirSync as nodeMkdirSync,
   readdirSync,
@@ -67,9 +72,11 @@ import {
 } from "node:fs";
 import {
   mkdir as nodeMkdir,
+  open,
   readdir,
   readFile,
   rm,
   stat,
   writeFile,
 } from "node:fs/promises";
+export { Stats } from "node:fs";
