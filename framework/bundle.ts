@@ -250,7 +250,7 @@ export async function finalizeServerJavaScript(
   // Replace the magic word
   let text = files[fileWithMagicWord].toString("utf-8");
   text = text.replace(
-    new RegExp(magicWord + "\\[(-?\\d)\\]", "gs"),
+    new RegExp(magicWord + "\\[(-?\\d+)\\]", "gs"),
     (_, i) => {
       i = Number(i);
       // Inline the styling data

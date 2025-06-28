@@ -2,26 +2,31 @@ const db = getDb("cache.sqlite");
 db.table(
   "media_files",
   /* SQL */ `
-  CREATE TABLE IF NOT EXISTS media_files (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    parent_id INTEGER,
-    path TEXT UNIQUE,
-    kind INTEGER NOT NULL,
-    timestamp INTEGER NOT NULL,
-    timestamp_updated INTEGER NOT NULL DEFAULT NOW,
-    hash TEXT NOT NULL,
-    size INTEGER NOT NULL,
-    duration INTEGER NOT NULL DEFAULT 0,
-    dimensions TEXT NOT NULL DEFAULT "",
-    contents TEXT NOT NULL,
-    dirsort TEXT,
-    processed INTEGER NOT NULL,
-    FOREIGN KEY (parent_id) REFERENCES media_files(id)
+  create table media_files (
+    id integer primary key autoincrement,
+    parent_id integer,
+    path text unique,
+    kind integer not null,
+    timestamp integer not null,
+    timestamp_updated integer not null default current_timestamp,
+    hash text not null,
+    size integer not null,
+    duration integer not null default 0,
+    dimensions text not null default "",
+    contents text not null,
+    dirsort text,
+    processed integer not null,
+    processors text not null default "",
+    foreign key (parent_id) references media_files(id)
   );
-  -- Index for quickly looking up files by path
-  CREATE INDEX IF NOT EXISTS media_files_path ON media_files (path);
-  -- Index for finding directories that need to be processed
-  CREATE INDEX IF NOT EXISTS media_files_directory_processed ON media_files (kind, processed);
+  -- index for quickly looking up files by path
+  create index media_files_path on media_files (path);
+  -- index for quickly looking up children
+  create index media_files_parent_id on media_files (parent_id);
+  -- index for quickly looking up recursive file children
+  create index media_files_file_children on media_files (kind, path);
+  -- index for finding directories that need to be processed
+  create index media_files_directory_processed on media_files (kind, processed);
 `,
 );
 
@@ -31,7 +36,7 @@ export enum MediaFileKind {
 }
 export class MediaFile {
   id!: number;
-  parent_id!: number;
+  parent_id!: number | null;
   /**
    * Has leading slash, does not have `/file` prefix.
    * @example "/2025/waterfalls/waterfalls.mp3"
@@ -69,12 +74,13 @@ export class MediaFile {
   size!: number;
   /**
    * 0 - not processed
-   * 1 - processed
+   * non-zero - processed
    *
-   * file: this is for compression
+   * file: a bit-field of the processors.
    * directory: this is for re-indexing contents
    */
   processed!: number;
+  processors!: string;
 
   // -- instance ops --
   get date() {
@@ -119,8 +125,33 @@ export class MediaFile {
     ASSERT(result.kind === MediaFileKind.directory);
     return result;
   }
-  setCompressed(compressed: boolean) {
-    MediaFile.markCompressed(this.id, compressed);
+  setProcessed(processed: number) {
+    setProcessedQuery.run({ id: this.id, processed });
+    this.processed = processed;
+  }
+  setProcessors(processed: number, processors: string) {
+    setProcessorsQuery.run({ id: this.id, processed, processors });
+    this.processed = processed;
+    this.processors = processors;
+  }
+  setDuration(duration: number) {
+    setDurationQuery.run({ id: this.id, duration });
+    this.duration = duration;
+  }
+  setDimensions(dimensions: string) {
+    setDimensionsQuery.run({ id: this.id, dimensions });
+    this.dimensions = dimensions;
+  }
+  setContents(contents: string) {
+    setContentsQuery.run({ id: this.id, contents });
+    this.contents = contents;
+  }
+  getRecursiveFileChildren() {
+    if (this.kind !== MediaFileKind.directory) return [];
+    return getChildrenFilesRecursiveQuery.array(this.path + "/");
+  }
+  delete() {
+    deleteCascadeQuery.run({ id: this.id });
   }
 
   // -- static ops --
@@ -130,7 +161,7 @@ export class MediaFile {
     if (filePath === "/") {
       return Object.assign(new MediaFile(), {
         id: 0,
-        parent_id: 0,
+        parent_id: null,
         path: "/",
         kind: MediaFileKind.directory,
         timestamp: 0,
@@ -149,11 +180,15 @@ export class MediaFile {
     date,
     hash,
     size,
-    duration = 0,
-    dimensions = "",
-    content = "",
+    duration,
+    dimensions,
+    contents,
   }: CreateFile) {
-    createFileQuery.get({
+    ASSERT(
+      !filePath.includes("\\") && filePath.startsWith("/"),
+      `Invalid path: ${filePath}`,
+    );
+    return createFileQuery.getNonNull({
       path: filePath,
       parentId: MediaFile.getOrPutDirectoryId(path.dirname(filePath)),
       timestamp: date.getTime(),
@@ -162,37 +197,46 @@ export class MediaFile {
       size,
       duration,
       dimensions,
-      contents: content,
+      contents,
     });
   }
   static getOrPutDirectoryId(filePath: string) {
-    filePath = path.posix.normalize(filePath);
-    const row = getDirectoryIdQuery.get(filePath) as { id: number };
+    ASSERT(
+      !filePath.includes("\\") && filePath.startsWith("/"),
+      `Invalid path: ${filePath}`,
+    );
+    filePath = path.normalize(filePath);
+    const row = getDirectoryIdQuery.get(filePath);
     if (row) return row.id;
     let current = filePath;
     let parts = [];
-    let parentId: null | number = 0;
+    let parentId: null | number = null;
     if (filePath === "/") {
-      return createDirectoryQuery.run(filePath, 0).lastInsertRowid as number;
+      return createDirectoryQuery.getNonNull({
+        path: filePath,
+        parentId,
+      }).id;
     }
-    // walk down the path until we find a directory that exists
+    // walk up the path until we find a directory that exists
     do {
       parts.unshift(path.basename(current));
       current = path.dirname(current);
-      parentId = (getDirectoryIdQuery.get(current) as { id: number })?.id;
+      parentId = getDirectoryIdQuery.get(current)?.id ?? null;
     } while (parentId == undefined && current !== "/");
     if (parentId == undefined) {
-      parentId = createDirectoryQuery.run({
+      parentId = createDirectoryQuery.getNonNull({
         path: current,
-        parentId: 0,
-      }).lastInsertRowid as number;
+        parentId,
+      }).id;
     }
-    // walk back up the path, creating directories as needed
+    // walk back down the path, creating directories as needed
     for (const part of parts) {
       current = path.join(current, part);
       ASSERT(parentId != undefined);
-      parentId = createDirectoryQuery.run({ path: current, parentId })
-        .lastInsertRowid as number;
+      parentId = createDirectoryQuery.getNonNull({
+        path: current,
+        parentId,
+      }).id;
     }
     return parentId;
   }
@@ -213,8 +257,8 @@ export class MediaFile {
       size,
     });
   }
-  static markCompressed(id: number, compressed: boolean) {
-    markCompressedQuery.run({ id, processed: compressed ? 2 : 1 });
+  static setProcessed(id: number, processed: number) {
+    setProcessedQuery.run({ id, processed });
   }
   static createOrUpdateDirectory(dirPath: string) {
     const id = MediaFile.getOrPutDirectoryId(dirPath);
@@ -223,6 +267,7 @@ export class MediaFile {
   static getChildren(id: number) {
     return getChildrenQuery.array(id);
   }
+  static db = db;
 }
 
 // Create a `file` entry with a given path, date, file hash, size, and duration
@@ -233,9 +278,9 @@ interface CreateFile {
   date: Date;
   hash: string;
   size: number;
-  duration?: number;
-  dimensions?: string;
-  content?: string;
+  duration: number;
+  dimensions: string;
+  contents: string;
 }
 
 // Set the `processed` flag true and update the metadata for a directory
@@ -256,14 +301,18 @@ export interface DirConfig {
 // -- queries --
 
 // Get a directory ID by path, creating it if it doesn't exist
-const createDirectoryQuery = db.prepare<[{ path: string; parentId: number }]>(
+const createDirectoryQuery = db.prepare<
+  [{ path: string; parentId: number | null }],
+  { id: number }
+>(
   /* SQL */ `
   insert into media_files (
     path, parent_id, kind, timestamp, hash, size,
     duration, dimensions, contents, dirsort, processed)
   values (
     $path, $parentId, ${MediaFileKind.directory}, 0, '', 0,
-    0, '', '', '', 0);
+    0, '', '', '', 0)
+  returning id;
 `,
 );
 const getDirectoryIdQuery = db.prepare<[string], { id: number }>(/* SQL */ `
@@ -295,13 +344,42 @@ const createFileQuery = db.prepare<[{
     processed = case 
         when media_files.hash != excluded.hash then 0 
         else media_files.processed 
-    end;
-`);
-const markCompressedQuery = db.prepare<[{
+    end
+  returning *;
+`).as(MediaFile);
+const setProcessedQuery = db.prepare<[{
   id: number;
   processed: number;
 }]>(/* SQL */ `
   update media_files set processed = $processed where id = $id;
+`);
+const setProcessorsQuery = db.prepare<[{
+  id: number;
+  processed: number;
+  processors: string;
+}]>(/* SQL */ `
+  update media_files set
+    processed = $processed,
+    processors = $processors
+  where id = $id;
+`);
+const setDurationQuery = db.prepare<[{
+  id: number;
+  duration: number;
+}]>(/* SQL */ `
+  update media_files set duration = $duration where id = $id;
+`);
+const setDimensionsQuery = db.prepare<[{
+  id: number;
+  dimensions: string;
+}]>(/* SQL */ `
+  update media_files set dimensions = $dimensions where id = $id;
+`);
+const setContentsQuery = db.prepare<[{
+  id: number;
+  contents: string;
+}]>(/* SQL */ `
+  update media_files set contents = $contents where id = $id;
 `);
 const getByPathQuery = db.prepare<[string]>(/* SQL */ `
   select * from media_files where path = ?;
@@ -330,7 +408,29 @@ const updateDirectoryQuery = db.prepare<[id: number]>(/* SQL */ `
 const getChildrenQuery = db.prepare<[id: number]>(/* SQL */ `
   select * from media_files where parent_id = ?;
 `).as(MediaFile);
+const getChildrenFilesRecursiveQuery = db.prepare<[dir: string]>(/* SQL */ `
+  select * from media_files 
+  where path like ? || '%'
+  and kind = ${MediaFileKind.file}
+`).as(MediaFile);
+const deleteCascadeQuery = db.prepare<[{ id: number }]>(/* SQL */ `
+  with recursive items as (
+    select id, parent_id from media_files where id = $id
+  union all
+    select p.id, p.parent_id 
+    from media_files p
+    join items c on p.id = c.parent_id
+    where p.parent_id is not null
+    and not exists (
+      select 1 from media_files child
+      where child.parent_id = p.id
+      and child.id <> c.id
+    )
+  )
+  delete from media_files
+    where id in (select id from items)
+`);
 
 import { getDb } from "#sitegen/sqlite";
-import * as path from "node:path";
+import * as path from "node:path/posix";
 import { FilePermissions } from "./FilePermissions.ts";
