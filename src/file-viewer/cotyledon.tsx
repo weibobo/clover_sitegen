@@ -1,3 +1,48 @@
+// WARNING
+// -------
+// This file contains spoilers for COTYLEDON
+// Consider reading through the entire archive before picking apart this
+// code, as this contains the beginning AND the ending sections, which
+// contains very percise storytelling. You've been warned...
+//
+// --> https://paperclover.net/file/cotyledon <--
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+
+// SPEEDBUMP
 export function Speedbump() {
   return (
     <div class="panel last">
@@ -80,6 +125,7 @@ export function Speedbump() {
   );
 }
 
+// OPENING
 export function Readme() {
   return (
     <div class="panel last">
@@ -136,6 +182,7 @@ export function Readme() {
   );
 }
 
+// TRUE ENDING. Written in Apple Notes.
 export function ForEveryone() {
   return (
     <>

@@ -1,19 +1,22 @@
+// This is the main file for the backend
+const app = new Hono();
 const logHttp = scoped("http", { color: "magenta" });
 
-const app = new Hono();
-
-app.notFound(assets.notFound);
-
+// Middleware
 app.use(trimTrailingSlash());
 app.use(removeDuplicateSlashes);
 app.use(logger((msg) => msg.startsWith("-->") && logHttp(msg.slice(4))));
 app.use(admin.middleware);
 
+// Backends
 app.route("", require("./q+a/backend.ts").app);
 app.route("", require("./file-viewer/backend.tsx").app);
 
+// Asset middleware has least precedence
 app.use(assets.middleware);
 
+// Handlers
+app.notFound(assets.notFound);
 if (process.argv.includes("--development")) {
   app.onError((err, c) => {
     if (err instanceof HTTPException) {

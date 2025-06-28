@@ -1,0 +1,47 @@
+body,html {
+  overflow: hidden;
+}
+h1 {
+  color: #f09;
+  margin-bottom: 0;
+}
+.job {
+  padding: 18px;
+  margin: 1em -18px;
+  border: 1px solid black;
+}
+.job *, footer * {
+  margin: 0;
+  padding: 0;
+}
+.job ul {
+  margin-left: 1em;
+}
+.job li {
+  line-height: 1.5em;
+}
+.job header, footer {
+  display: grid;
+  grid-template-columns: auto max-content;
+  grid-template-rows: 1fr 1fr;
+}
+footer {
+  margin-top: 1.5em;
+}
+footer h2 {
+  font-size: 1em;
+  margin-bottom: 0.5em;
+}
+
+.job header > em, footer > em {
+  margin-top: 2px;
+  font-size: 1.25em;
+}
+
+header h2, header em, footer h2, footer em {
+  display: inline-block;
+}
+ header em, footer em {
+   margin-left: 16px!important;
+   text-align: right;
+}
