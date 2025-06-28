@@ -1,7 +1,7 @@
 // -- file extension rules --
 
 /** Extensions that must have EXIF/etc data stripped */
-const extScrubExif = new Set([
+export const extScrubExif = new Set([
   ".jpg",
   ".jpeg",
   ".png",
@@ -10,7 +10,7 @@ const extScrubExif = new Set([
   ".m4a",
 ]);
 /** Extensions that rendered syntax-highlighted code */
-const extsCode = new Map<string, highlight.Language>(Object.entries({
+export const extsCode = new Map<string, highlight.Language>(Object.entries({
   ".json": "json",
   ".toml": "toml",
   ".ts": "ts",
@@ -36,7 +36,7 @@ const extsCode = new Map<string, highlight.Language>(Object.entries({
   ".diff": "diff",
 }));
 /** These files show an audio embed. */
-const extsAudio = new Set([
+export const extsAudio = new Set([
   ".mp3",
   ".flac",
   ".wav",
@@ -44,7 +44,7 @@ const extsAudio = new Set([
   ".m4a",
 ]);
 /** These files show a video embed. */
-const extsVideo = new Set([
+export const extsVideo = new Set([
   ".mp4",
   ".mkv",
   ".webm",
@@ -52,7 +52,7 @@ const extsVideo = new Set([
   ".mov",
 ]);
 /** These files show an image embed */
-const extsImage = new Set([
+export const extsImage = new Set([
   ".jpg",
   ".jpeg",
   ".png",
@@ -85,7 +85,7 @@ export const extsArchive = new Set([
  * Formats which are already compression formats, meaning a pass
  * through zstd would offer little to negative benefits
  */
-export const extsHaveCompression = new Set([
+export const extsPreCompressed = new Set([
   ...extsAudio,
   ...extsVideo,
   ...extsImage,

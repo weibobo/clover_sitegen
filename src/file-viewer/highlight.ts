@@ -1,10 +1,3 @@
-import { onceAsync } from "../lib.ts";
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
-import * as oniguruma from "vscode-oniguruma";
-import * as textmate from "vscode-textmate";
-import { escapeHTML } from "../framework/bun-polyfill.ts";
-
 const languages = [
   "ts",
   "tsx",
@@ -88,7 +81,6 @@ interface HighlightLinesOptions {
 }
 
 export function getStyle(scopesToCheck: string[], langugage: Language) {
-  if (import.meta.main) console.log(scopesToCheck);
   for (const scope of scopes) {
     if (scope[2] && scope[2] !== langugage) continue;
     const find = scopesToCheck.find((s) => s.startsWith(scope[0]));
@@ -98,6 +90,7 @@ export function getStyle(scopesToCheck: string[], langugage: Language) {
   }
   return null;
 }
+
 function highlightLines({
   lines,
   grammar,
@@ -120,7 +113,7 @@ function highlightLines({
       const str = lines[i].slice(token.startIndex, token.endIndex);
       if (str.trim().length === 0) {
         // Emit but do not consider scope changes
-        html += escapeHTML(str);
+        html += ssr.escapeHtml(str);
         continue;
       }
 
@@ -129,7 +122,7 @@ function highlightLines({
         if (lastHtmlStyle) html += "</span>";
         if (style) html += `<span class='${style}'>`;
       }
-      html += escapeHTML(str);
+      html += ssr.escapeHtml(str);
       lastHtmlStyle = style;
     }
     html += "\n";
@@ -140,7 +133,7 @@ function highlightLines({
   return { state, html };
 }
 
-export const getRegistry = onceAsync(async () => {
+export const getRegistry = async.once(async () => {
   const wasmBin = await fs.readFile(
     path.join(
       import.meta.dirname,
@@ -187,18 +180,24 @@ export async function highlightCode(code: string, language: Language) {
   return html;
 }
 
-import { existsSync } from "node:fs";
-if (import.meta.main) {
+export async function main() {
   // validate exts
   for (const ext of languages) {
     if (
-      !existsSync(
+      !fs.existsSync(
         path.join(import.meta.dirname, `highlight-grammar/${ext}.plist`),
       )
     ) {
       console.error(`Missing grammar for ${ext}`);
     }
-    const html = await highlightCode("wwwwwwwwwwwaaaaaaaaaaaaaaaa", ext);
+    // Sanity check
+    await highlightCode("wwwwwwwwwwwaaaaaaaaaaaaaaaa", ext);
   }
-  console.log(await highlightCode(`{"maps":"damn"`, "json"));
 }
+
+import * as async from "#sitegen/async";
+import * as fs from "#sitegen/fs";
+import * as path from "node:path";
+import * as oniguruma from "vscode-oniguruma";
+import * as textmate from "vscode-textmate";
+import * as ssr from "#ssr";
