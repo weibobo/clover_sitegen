@@ -136,7 +136,7 @@ export async function main() {
     },
     getItemText: ({ mediaFile, processor }) =>
       `${mediaFile.path.slice(1)} - ${processor.name}`,
-    maxJobs: 2,
+    maxJobs: 1,
   });
 
   function decodeProcessors(input: string) {
@@ -430,46 +430,79 @@ const procImageSubsets: Process = {
     }
   },
 };
-
-const procVideos = transcodeRules.videoFormats.map((preset) => ({
-  name: "encode image subsets",
-  include: rules.extsImage,
+const qualityMap: Record<string, string> = {
+  u: "ultra-high",
+  h: "high",
+  m: "medium",
+  l: "low",
+  d: "data-saving",
+};
+const procVideos = transcodeRules.videoFormats.map<Process>((preset) => ({
+  name: `encode ${preset.codec} ${UNWRAP(qualityMap[preset.id[1]])}`,
+  include: rules.extsVideo,
   enable: ffmpegBin != null,
-  async run({ absPath, mediaFile, stat, spin }) {
-    await produceAsset(`${mediaFile}/${preset.id}`, async (base) => {
+  async run({ absPath, mediaFile, spin }) {
+    await produceAsset(`${mediaFile.hash}/${preset.id}`, async (base) => {
       base = path.dirname(base);
+      await fs.mkdir(base);
+
+      let inputArgs = ["-i", absPath];
+      try {
+        const config = await fs.readJson<any>(
+          path.join(
+            path.dirname(absPath),
+            path.basename(absPath, path.extname(absPath)) + ".json",
+          ),
+        );
+        if (config.encoder && typeof config.encoder.videoSrc === "string") {
+          const { videoSrc, audioSrc, rate } = config.encoder;
+          inputArgs = [
+            ...rate ? ["-r", String(rate)] : [],
+            "-i",
+            videoSrc,
+            ...audioSrc ? ["-i", audioSrc] : [],
+          ];
+        }
+      } catch (err: any) {
+        if (err?.code !== "ENOENT") throw err;
+      }
+
       const args = transcodeRules.getVideoArgs(
         preset,
         base,
-        ["-i", absPath],
+        inputArgs,
       );
       try {
-        const quality = {
-          u: "ultra-high",
-          h: "high",
-          m: "medium",
-          l: "low",
-          d: "data-saving",
-        }[preset.id[1]] ?? preset.id;
+        const fakeProgress = new Progress({ text: spin.text, spinner: null });
+        fakeProgress.stop();
+        spin.format = (now: number) => fakeProgress.format(now);
+        // @ts-expect-error
+        fakeProgress.redraw = () => spin.redraw();
+
         await ffmpeg.spawn({
           ffmpeg: ffmpegBin!,
-          title: `${mediaFile.path.slice(1)} (${preset.codec} ${quality})`,
+          title: fakeProgress.text,
+          progress: fakeProgress,
           args,
         });
         return await collectFiles();
       } catch (err) {
         for (const file of await collectFiles()) {
-          // TODO: delete assets off disk
+          try {
+            fs.rm(file);
+          } catch {}
         }
         throw err;
       }
 
       async function collectFiles(): Promise<string[]> {
-        throw new Error("!");
+        return (await fs.readdir(base))
+          .filter((basename) => basename.startsWith(preset.id))
+          .map((basename) => path.join(base, basename));
       }
     });
   },
-} satisfies Process));
+}));
 
 const processors = [
   procDimensions,
@@ -596,6 +629,7 @@ export function testProgram(name: string, helpArgument: string) {
 
 const monthMilliseconds = 30 * 24 * 60 * 60 * 1000;
 
+import { Progress } from "@paperclover/console/Progress";
 import { Spinner } from "@paperclover/console/Spinner";
 import * as async from "#sitegen/async";
 import * as fs from "#sitegen/fs";

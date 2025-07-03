@@ -23,13 +23,15 @@ export interface SpawnOptions {
   title: string;
   ffmpeg?: string;
   progress?: Progress;
+  cwd: string;
 }
 
 export async function spawn(options: SpawnOptions) {
-  const { ffmpeg = "ffmpeg", args, title } = options;
+  const { ffmpeg = "ffmpeg", args, title, cwd } = options;
   const proc = child_process.spawn(ffmpeg, args, {
     stdio: ["ignore", "inherit", "pipe"],
     env: { ...process.env, SVT_LOG: "2" },
+    cwd,
   });
   const parser = new Parse();
   const bar = options.progress ?? new Progress({ text: title });
@@ -63,8 +65,10 @@ export async function spawn(options: SpawnOptions) {
     e.args = [ffmpeg, ...args].join(" ");
     e.code = code;
     e.signal = signal;
+    bar.error(e.message);
     return e;
   }
+  bar.success(title);
 }
 
 export class Parse {
@@ -158,4 +162,3 @@ import * as process from "node:process";
 import events from "node:events";
 import * as path from "node:path";
 import { Progress } from "@paperclover/console/Progress";
-
