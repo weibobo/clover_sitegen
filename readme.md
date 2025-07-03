@@ -25,7 +25,7 @@ that assist building websites. these tools power https://paperclover.net.
     - Databases with a typed SQLite wrapper. (`import "#sitegen/sqlite"`)
     - TODO: Meta and Open Graph generation. (`export const meta`)
     - TODO: Font subsetting tools to reduce bytes downloaded by fonts.
-- **Built on the battle-tested Node.js runtime.** Partial support for Deno and Bun.
+- **Built on the battle-tested Node.js runtime.**
 
 [1]: https://next.markojs.com
 
