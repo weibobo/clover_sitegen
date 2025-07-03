@@ -1,3 +1,15 @@
+// The file scanner incrementally updates an sqlite database with file
+// stats. Additionally, it runs "processors" on files, which precompute
+// expensive data such as running `ffprobe` on all media to get the
+// duration.
+//
+// Processors are also used to derive compressed and optimized assets,
+// which is how automatic JXL / AV1 encoding is done. Derived files are
+// uploaded to the clover NAS to be pulled by VPS instances for hosting.
+//
+// This is the third iteration of the scanner, hence its name "scan3";
+// Remember that any software you want to be maintainable and high
+// quality cannot be written with AI.
 const root = path.resolve("C:/media");
 const workDir = path.resolve(".clover/file-assets");
 
@@ -258,8 +270,8 @@ const execFile: typeof execFileRaw = ((
     }
     throw e;
   })) as any;
-const ffprobe = testProgram("ffprobe", "--help");
-const ffmpeg = testProgram("ffmpeg", "--help");
+const ffprobeBin = testProgram("ffprobe", "--help");
+const ffmpegBin = testProgram("ffmpeg", "--help");
 
 const ffmpegOptions = [
   "-hide_banner",
@@ -267,14 +279,12 @@ const ffmpegOptions = [
   "warning",
 ];
 
-const imageSizes = [64, 128, 256, 512, 1024, 2048];
-
 const procDuration: Process = {
   name: "calculate duration",
-  enable: ffprobe !== null,
+  enable: ffprobeBin !== null,
   include: rules.extsDuration,
   async run({ absPath, mediaFile }) {
-    const { stdout } = await execFile(ffprobe!, [
+    const { stdout } = await execFile(ffprobeBin!, [
       "-v",
       "error",
       "-show_entries",
@@ -295,7 +305,7 @@ const procDuration: Process = {
 // NOTE: Never re-order the processors. Add new ones at the end.
 const procDimensions: Process = {
   name: "calculate dimensions",
-  enable: ffprobe != null,
+  enable: ffprobeBin != null,
   include: rules.extsDimensions,
   async run({ absPath, mediaFile }) {
     const ext = path.extname(absPath);
@@ -370,40 +380,19 @@ const procHighlightCode: Process = {
   },
 };
 
-const imageSubsets = [
-  {
-    ext: ".webp",
-    // deno-fmt-disable-line
-    args: [
-      "-lossless",
-      "0",
-      "-compression_level",
-      "6",
-      "-quality",
-      "95",
-      "-method",
-      "6",
-    ],
-  },
-  {
-    ext: ".jxl",
-    args: ["-c:v", "libjxl", "-distance", "0.8", "-effort", "9"],
-  },
-];
-
 const procImageSubsets: Process = {
   name: "encode image subsets",
   include: rules.extsImage,
   depends: ["calculate dimensions"],
-  async run({ absPath, mediaFile, stat, spin }) {
+  async run({ absPath, mediaFile, spin }) {
     const { width, height } = UNWRAP(mediaFile.parseDimensions());
-    const targetSizes = imageSizes.filter((w) => w < width);
+    const targetSizes = transcodeRules.imageSizes.filter((w) => w < width);
     const baseStatus = spin.text;
 
     using stack = new DisposableStack();
     for (const size of targetSizes) {
       const { w, h } = resizeDimensions(width, height, size);
-      for (const { ext, args } of imageSubsets) {
+      for (const { ext, args } of transcodeRules.imagePresets) {
         spin.text = baseStatus +
           ` (${w}x${h}, ${ext.slice(1).toUpperCase()})`;
 
@@ -413,7 +402,7 @@ const procImageSubsets: Process = {
             async (out) => {
               await fs.mkdir(path.dirname(out));
               await fs.rm(out, { force: true });
-              await execFile(ffmpeg!, [
+              await execFile(ffmpegBin!, [
                 ...ffmpegOptions,
                 "-i",
                 absPath,
@@ -433,81 +422,51 @@ const procImageSubsets: Process = {
   },
   async undo(mediaFile) {
     const { width } = UNWRAP(mediaFile.parseDimensions());
-    const targetSizes = imageSizes.filter((w) => w < width);
+    const targetSizes = transcodeRules.imageSizes.filter((w) => w < width);
     for (const size of targetSizes) {
-      for (const { ext } of imageSubsets) {
+      for (const { ext } of transcodeRules.imagePresets) {
         unproduceAsset(`${mediaFile.hash}/${size}${ext}`);
       }
     }
   },
 };
 
-type VideoEncodePreset = {
-  id: string;
-  codec: "av1";
-  mbit: number;
-  crf?: number;
-  maxHeight?: number;
-  audioKbit?: number;
-} | {
-  id: string;
-  codec: "vp9";
-  mbit: number;
-  maxHeight?: number;
-  audioKbit?: number;
-};
-// const av1Pass1 = [
-// '-c:v', 'libsvtav1 -b:v 2M -pass 1 -svtav1-params "rc=1:tbr=2000000" -preset 8 -f null NUL
-// ];
-// const av1BaseArgs = [
-//   ["-c:v", "libsvtav1"],
-//   ["-preset", "3"],
-//   ["-c:a", "libopus"],
-//   ["-b:a", "192k"],
-// ].flat();
-// const webmBaseArgs = [
-//   "-c:v",
-//   "libsvtav1",
-//       ["-vf",],
-// ];
-const presets: VideoEncodePreset[] = [
-  { id: "av1-max", codec: "av1", mbit: 5 },
-  { id: "av1-hq", codec: "av1", mbit: 2, maxHeight: 900 },
-  { id: "av1-md", codec: "av1", mbit: 0.5, maxHeight: 720 },
-  { id: "av1-lq", codec: "av1", mbit: 0.2, maxHeight: 640 },
-];
-const procVideos = presets.map((preset) => ({
+const procVideos = transcodeRules.videoFormats.map((preset) => ({
   name: "encode image subsets",
   include: rules.extsImage,
+  enable: ffmpegBin != null,
   async run({ absPath, mediaFile, stat, spin }) {
-    await produceAsset(`${mediaFile}/${preset.id}`, (base) => {
-      const root = path.dirname(base);
-      const pass1 = [ffmpeg!, ...ffmpegOptions, "-i", absPath];
-      if (preset.codec === "av1") {
-        pass1.push("-c:v", "libstvav1");
-        pass1.push("-b:v", preset.mbit + "M");
-        if (preset.crf) pass1.push("-crf", preset.crf.toString());
-        pass1.push(
-          "-svtav1-params",
-          ["rc=1", `tbr=${preset.mbit * 1_000_000}`].join(":"),
-        );
-      } else if (preset.codec === "vp9") {
-        pass1.push("-c:v", "libvpx-vp9");
-      } else preset satisfies never;
-
-      if (preset.maxHeight != null) {
-        pass1.push("-vf", `scale=-2:min(${preset.maxHeight}\\,ih)`);
+    await produceAsset(`${mediaFile}/${preset.id}`, async (base) => {
+      base = path.dirname(base);
+      const args = transcodeRules.getVideoArgs(
+        preset,
+        base,
+        ["-i", absPath],
+      );
+      try {
+        const quality = {
+          u: "ultra-high",
+          h: "high",
+          m: "medium",
+          l: "low",
+          d: "data-saving",
+        }[preset.id[1]] ?? preset.id;
+        await ffmpeg.spawn({
+          ffmpeg: ffmpegBin!,
+          title: `${mediaFile.path.slice(1)} (${preset.codec} ${quality})`,
+          args,
+        });
+        return await collectFiles();
+      } catch (err) {
+        for (const file of await collectFiles()) {
+          // TODO: delete assets off disk
+        }
+        throw err;
       }
 
-      const logfile = path.join(preset.id + ".log");
-      pass1.push("-passlogfile", logfile);
-      const pass2 = pass1.slice();
-
-      pass1.push("-f", "null");
-      pass1.push(os.devNull);
-
-      pass2.push("-c:a", "libopus");
-      pass2.push("-b:a", (preset.audioKbit ?? 192) + "k");
+      async function collectFiles(): Promise<string[]> {
+        throw new Error("!");
+      }
     });
   },
 } satisfies Process));
@@ -645,10 +604,11 @@ import * as path from "node:path";
 import * as child_process from "node:child_process";
 import * as util from "node:util";
 import * as crypto from "node:crypto";
-import * as os from "node:os";
 
 import { MediaFile, MediaFileKind } from "@/file-viewer/models/MediaFile.ts";
 import { AssetRef } from "@/file-viewer/models/AssetRef.ts";
 import { formatDate } from "@/file-viewer/format.ts";
 import * as rules from "@/file-viewer/rules.ts";
 import * as highlight from "@/file-viewer/highlight.ts";
+import * as ffmpeg from "@/file-viewer/ffmpeg.ts";
+import * as transcodeRules from "@/file-viewer/transcode-rules.ts";
