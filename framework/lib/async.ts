@@ -74,7 +74,7 @@ export class Queue<T, R> {
   addReturn(args: T) {
     this.#total += 1;
     this.updateTotal();
-    if (this.#active.length > this.#maxJobs) {
+    if (this.#active.length >= this.#maxJobs) {
       const { promise, resolve, reject } = Promise.withResolvers<R>();
       this.#queue.push([args, resolve, reject]);
       return promise;
