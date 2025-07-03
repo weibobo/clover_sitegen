@@ -318,14 +318,10 @@ export class Incremental {
 
   async compressImpl({ algo, buffer, hash }: CompressJob) {
     let out;
-    switch (algo) {
-      case "zstd":
-        out = await zstd(buffer);
-        break;
-      case "gzip":
-        out = await gzip(buffer, { level: 9 });
-        break;
-    }
+    if (algo === "zstd") out = await zstd(buffer);
+    else if (algo === "gzip") out = await gzip(buffer, { level: 9 });
+    else algo satisfies never;
+
     let entry = this.compress.get(hash);
     if (!entry) {
       this.compress.set(

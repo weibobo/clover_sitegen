@@ -1,7 +1,25 @@
 // This file allows using Node.js in combination with
 // all available plugins. Usage: "node run <script>"
 import * as util from "node:util";
+import * as zlib from "node:zlib";
 import process from "node:process";
+
+if (!zlib.zstdCompress) {
+  const brand = process.versions.bun
+    ? `bun ${process.versions.bun}`
+    : process.versions.deno
+    ? `deno ${process.versions.deno}`
+    : null;
+
+  globalThis.console.error(
+    `sitegen depends on a node.js-compatibile runtime that supports zstd compression\n` +
+      `this is node.js version ${process.version}${
+        brand ? ` (${brand})` : ""
+      }\n\n` +
+      `get node.js --> https://nodejs.org/en/download/current`,
+  );
+  process.exit(1);
+}
 
 // Disable experimental warnings (Type Stripping, etc)
 const { emit: originalEmit } = process;
