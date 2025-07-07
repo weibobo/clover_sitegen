@@ -40,7 +40,7 @@ export async function bundleClientJavaScript(
     logLevel: "silent",
     metafile: true,
     minify: !dev,
-    outdir: "/out!",
+    outdir: "out!",
     plugins: clientPlugins,
     write: false,
     define: {
@@ -174,7 +174,7 @@ export async function bundleServerJavaScript(
     platform: "node",
     format: "esm",
     minify: false,
-    outdir: "/out!",
+    outdir: "out!",
     plugins: serverPlugins,
     splitting: true,
     logLevel: "silent",

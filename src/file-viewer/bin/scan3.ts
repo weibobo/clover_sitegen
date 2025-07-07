@@ -10,7 +10,7 @@
 // This is the third iteration of the scanner, hence its name "scan3";
 // Remember that any software you want to be maintainable and high
 // quality cannot be written with AI.
-const root = path.resolve("C:/media");
+const root = path.resolve("/Volumes/clover/Published");
 const workDir = path.resolve(".clover/file-assets");
 
 export async function main() {
@@ -118,7 +118,7 @@ export async function main() {
     },
     getItemText: (job) =>
       job.publicPath.slice(1) + (job.stat ? "" : " (deleted)"),
-    maxJobs: 2,
+    maxJobs: 10,
   });
   using qProcess = new async.Queue({
     name: "Process Contents",
@@ -136,7 +136,7 @@ export async function main() {
     },
     getItemText: ({ mediaFile, processor }) =>
       `${mediaFile.path.slice(1)} - ${processor.name}`,
-    maxJobs: 1,
+    maxJobs: 4,
   });
 
   function decodeProcessors(input: string) {
@@ -442,6 +442,7 @@ const procVideos = transcodeRules.videoFormats.map<Process>((preset) => ({
   include: rules.extsVideo,
   enable: ffmpegBin != null,
   async run({ absPath, mediaFile, spin }) {
+    if ((mediaFile.duration ?? 0) < 10) return;
     await produceAsset(`${mediaFile.hash}/${preset.id}`, async (base) => {
       base = path.dirname(base);
       await fs.mkdir(base);

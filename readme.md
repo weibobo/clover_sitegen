@@ -67,6 +67,9 @@ node run watch
 <!-- poor module support), CLIs can include a `main` function, which is executed -->
 <!-- when the REPL runs it. -->
 
+for unix systems, the provided `flake.nix` can be used with `nix develop` to
+open a shell with all needed system dependencies.
+
 ## Contributions
 
 No contributions to `src` accepted, only `framework`.
