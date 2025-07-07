@@ -28,7 +28,7 @@ export interface SpawnOptions {
 
 export async function spawn(options: SpawnOptions) {
   const { ffmpeg = "ffmpeg", args, title, cwd } = options;
-  const proc = child_process.spawn(ffmpeg, args, {
+  const proc = child_process.spawn(ffmpeg, [...defaultExtraOptions, ...args], {
     stdio: ["ignore", "inherit", "pipe"],
     env: { ...process.env, SVT_LOG: "2" },
     cwd,
@@ -59,6 +59,7 @@ export async function spawn(options: SpawnOptions) {
     } else result satisfies never;
   });
   const [code, signal] = await events.once(proc, "close");
+  running = false;
   if (code !== 0) {
     const fmt = code ? `code ${code}` : `signal ${signal}`;
     const e: any = new Error(`ffmpeg failed with ${fmt}`);
