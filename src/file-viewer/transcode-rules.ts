@@ -120,6 +120,7 @@ export const imagePresets = [
       "-effort",
       "9",
       "-update",
+      "1",
       "-frames:v",
       "1",
     ],
