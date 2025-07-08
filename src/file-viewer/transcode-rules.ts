@@ -99,14 +99,38 @@ export const imagePresets = [
       "6",
     ],
   },
-  // TODO: avif
+  {
+    ext: ".avif",
+    args: [
+      "-c:v",
+      "libaom-av1",
+      "-crf",
+      "30",
+      "-pix_fmt",
+      "yuv420p10le",
+    ],
+  },
   {
     ext: ".jxl",
-    args: ["-c:v", "libjxl", "-distance", "0.8", "-effort", "9"],
+    args: [
+      "-c:v",
+      "libjxl",
+      "-distance",
+      "0.8",
+      "-effort",
+      "9",
+      "-update",
+      "-frames:v",
+      "1",
+    ],
   },
 ];
 
-export function getVideoArgs(preset: VideoEncodePreset, outbase: string, input: string[]) {
+export function getVideoArgs(
+  preset: VideoEncodePreset,
+  outbase: string,
+  input: string[],
+) {
   const cmd = [...input];
 
   if (preset.codec === "av1") {

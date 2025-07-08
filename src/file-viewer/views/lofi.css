@@ -27,12 +27,12 @@ li a {
   border-radius: 4px;
 }
 li a:hover {
-  background-color: rgba(255,255,255,0.2);
+  background-color: rgba(255, 255, 255, 0.2);
   font-weight: bold;
-  text-decoration: none!important;
+  text-decoration: none !important;
 }
 .dir a {
-  color: #99eeFF
+  color: #99eeff;
 }
 .ext {
   opacity: 0.5;

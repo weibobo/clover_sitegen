@@ -56,11 +56,15 @@ export const extsImage = new Set([
   ".jpg",
   ".jpeg",
   ".png",
-  ".gif",
   ".webp",
   ".avif",
   ".heic",
+]);
+/** These files show an image embed, but aren't optimized */
+export const extsImageLike = new Set([
+  ...extsImage,
   ".svg",
+  ".gif",
 ]);
 
 /** These files populate `duration` using `ffprobe` */

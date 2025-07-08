@@ -1,4 +1,4 @@
-body,html {
+body, html {
   overflow: hidden;
 }
 h1 {
@@ -41,7 +41,7 @@ footer h2 {
 header h2, header em, footer h2, footer em {
   display: inline-block;
 }
- header em, footer em {
-   margin-left: 16px!important;
-   text-align: right;
+header em, footer em {
+  margin-left: 16px !important;
+  text-align: right;
 }
