@@ -107,7 +107,7 @@ export class Queue<T, R> {
     try {
       active.unshift(spinner);
       bar.props = { active };
-      console.log(this.#name + ": " + itemText);
+      // console.log(this.#name + ": " + itemText);
       const result = await this.#fn(args, spinner);
       this.#done++;
       return result;
@@ -116,6 +116,7 @@ export class Queue<T, R> {
         (err as any).job = itemText;
       }
       this.#errors.push(err);
+      console.error(util.inspect(err, false, Infinity, true));
       throw err;
     } finally {
       active.splice(active.indexOf(spinner), 1);
@@ -295,3 +296,4 @@ import { Progress } from "@paperclover/console/Progress";
 import { Spinner } from "@paperclover/console/Spinner";
 import * as path from "node:path";
 import process from "node:process";
+import * as util from "node:util";
