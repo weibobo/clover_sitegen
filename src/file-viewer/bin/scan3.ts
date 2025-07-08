@@ -252,6 +252,7 @@ interface Process {
   enable?: boolean;
   include: Set<string>;
   depends?: string[];
+  version?: number;
   /* Perform an action. */
   run(args: ProcessFileArgs): Promise<void>;
   /* Should detect if `run` was never even run before before undoing state */
@@ -384,6 +385,7 @@ const procImageSubsets: Process = {
   name: "encode image subsets",
   include: rules.extsImage,
   depends: ["calculate dimensions"],
+  version: 2,
   async run({ absPath, mediaFile, spin }) {
     const { width, height } = UNWRAP(mediaFile.parseDimensions());
     const targetSizes = transcodeRules.imageSizes.filter((w) => w < width);
@@ -485,6 +487,7 @@ const procVideos = transcodeRules.videoFormats.map<Process>((preset) => ({
           title: fakeProgress.text,
           progress: fakeProgress,
           args,
+          cwd: base,
         });
         return await collectFiles();
       } catch (err) {
@@ -522,7 +525,10 @@ const processors = [
       // Create a unique key.
       hash: new Uint16Array(
         crypto.createHash("sha1")
-          .update(process.run.toString())
+          .update(
+            process.run.toString() +
+              (process.version ? String(process.version) : ""),
+          )
           .digest().buffer,
       ).reduce((a, b) => a ^ b),
       depends: (process.depends ?? []).map((depend) => {

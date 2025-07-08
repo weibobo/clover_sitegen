@@ -16,7 +16,10 @@
             pkgs.nodejs_24 # runtime
             pkgs.deno # formatter
             (pkgs.ffmpeg.override {
+              withOpus = true;
               withSvtav1 = true;
+              withJxl = true;
+              withWebp = true;
             })
           ];
         };
