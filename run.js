@@ -12,7 +12,7 @@ if (!zlib.zstdCompress) {
     : null;
 
   globalThis.console.error(
-    `sitegen depends on a node.js-compatibile runtime that supports zstd compression\n` +
+    `sitegen depends on a node.js-compatibile runtime\n` +
       `this is node.js version ${process.version}${
         brand ? ` (${brand})` : ""
       }\n\n` +

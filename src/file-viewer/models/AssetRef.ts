@@ -10,7 +10,7 @@ db.table(
   create table if not exists asset_ref_files (
     file text not null,
     id integer not null,
-    foreign key (id) references asset_refs(id)
+    foreign key (id) references asset_refs(id) ON DELETE CASCADE
   );
   create index asset_ref_files_id on asset_ref_files(id);
 `,

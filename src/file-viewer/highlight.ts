@@ -135,10 +135,7 @@ function highlightLines({
 
 export const getRegistry = async.once(async () => {
   const wasmBin = await fs.readFile(
-    path.join(
-      import.meta.dirname,
-      "../node_modules/vscode-oniguruma/release/onig.wasm",
-    ),
+    require.resolve("vscode-oniguruma/release/onig.wasm"),
   );
   await oniguruma.loadWASM(wasmBin);
 
