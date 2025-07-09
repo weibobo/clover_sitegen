@@ -6,13 +6,14 @@
  * components, and other features are gained for free here.
  */
 function parse(src: string, options: Partial<ParseOpts> = {}) {
-
 }
 
 /* Render markdown content. Same function as 'parse', but JSX components
  * only take one argument and must start with a capital letter. */
-export function Markdown({ src, ...options }: { src: string } & Partial<ParseOpts>) {
-  return parse(src, options)
+export function Markdown(
+  { src, ...options }: { src: string } & Partial<ParseOpts>,
+) {
+  return parse(src, options);
 }
 
 function parseInline(src: string, options: Partial<InlineOpts> = {}) {
@@ -20,7 +21,7 @@ function parseInline(src: string, options: Partial<InlineOpts> = {}) {
   const opts: InlineOpts = { rules, links };
   const parts: engine.Node[] = [];
   const ruleList = Object.values(rules);
-  parse: while(true) {
+  parse: while (true) {
     for (const rule of ruleList) {
       if (!rule.match) continue;
       const match = src.match(rule.match);
@@ -29,18 +30,20 @@ function parseInline(src: string, options: Partial<InlineOpts> = {}) {
       const after = src.slice(index + match[0].length);
       const parse = rule.parse({ after, match: match[0], opts });
       if (!parse) continue;
+      // parse before
       parts.push(src.slice(0, index), parse.result);
       src = parse.rest ?? after;
       continue parse;
     }
     break;
-  } 
+  }
   parts.push(src);
   return parts;
 }
 
 // -- interfaces --
 interface ParseOpts {
+  gfm: boolean;
   blockRules: Record<string, BlockRule>;
   inlineRules: Record<string, InlineRule>;
 }
@@ -84,9 +87,9 @@ export const inlineRules: Record<string, InlineRule> = {
       return { result: <code>{inner}</code>, rest };
     },
   },
-  emphasis: {},
   link: {
     match: /(?<!!)\[/,
+    // 6.3 - links
     parse({ after, opts }) {
       // Match '[' to let the inner-most link win.
       const splitText = splitFirst(after, /[[\]]/);
@@ -127,7 +130,29 @@ export const inlineRules: Record<string, InlineRule> = {
       };
     },
   },
-  image: {},
+  image: {
+    match: /!\[/,
+    // 6.4 - images
+    parse({ after, opts }) {
+      // Match '[' to let the inner-most link win.
+      const splitText = splitFirst(after, /[[\]]/);
+      if (!splitText) return null;
+      if (splitText.delim !== "]") return null;
+      const { first: textSrc, rest: afterText } = splitText;
+    },
+  },
+  emphasis: {
+    // detect left-flanking delimiter runs, but this expression does not
+    // consider preceding escapes. instead, those are programatically
+    // checked inside the parse function.
+    match: /(?:\*+|(?<!\p{P})_+)(?!\s|\p{P}|$)/u,
+    // 6.2 - emphasis and strong emphasis
+    parse({ before, match, after, opts }) {
+      // find out how long the delim sequence is
+
+      // look for 'ends'
+    },
+  },
   autolink: {},
   html: {},
   br: {
@@ -141,7 +166,7 @@ export const inlineRules: Record<string, InlineRule> = {
 function parseLinkTarget(src: string) {
   let href: string, title: string | null = null;
   href = src;
-    return { href, title };
+  return { href, title };
 }
 
 /* Find a delimiter while considering backslash escapes. */
@@ -163,5 +188,5 @@ function splitFirst(text: string, match: RegExp) {
 
 console.log(engine.ssrSync(parseInline("meow `bwaa` `` ` `` `` `z``")));
 
-import * as engine from "#ssr";import type { ParseOptions } from "node:querystring";
-
+import * as engine from "#ssr";
+import type { ParseOptions } from "node:querystring";

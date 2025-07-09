@@ -1,12 +1,12 @@
 # clover sitegen framework
 
 this repository contains clover's "sitegen" framework, which is a set of tools
-that assist building websites. these tools power https://paperclover.net.
+that assist building websites. these tools power <https://paperclover.net>.
 
 - **HTML "Server Side Rendering") engine written from scratch.** (~500 lines)
   - A more practical JSX runtime (`class` instead of `className`, built-in
     `clsx`, `html()` helper over `dangerouslySetInnerHTML` prop, etc).
-  - Integration with [Marko][1] for concisely written components.
+  - Integration with [Marko] for concisely written components.
   - TODO: MDX-like compiler for content-heavy pages like blogs.
   - Different languages can be used at the same time. Supports `async function`
     components, `<Suspense />`, and custom extensions.
@@ -27,12 +27,16 @@ that assist building websites. these tools power https://paperclover.net.
   - TODO: Font subsetting tools to reduce bytes downloaded by fonts.
 - **Built on the battle-tested Node.js runtime.**
 
-[1]: https://next.markojs.com
+None of these tools are complex or revolutionary. Rather, this project is the
+sum of many years of experience on managing content heavy websites, and an
+example on how other over-complicate other frameworks.
+
+[Marko]: https://next.markojs.com
 
 Included is `src`, which contains `paperclover.net`. Website highlights:
 
 - [Question/Answer board, custom markdown parser and components][q+a].
-- [File viewer with prefetching + client-side navigation][file].
+- [File viewer with fast ui/ux + optimized media streaming][file].
 - [Personal, friends-only blog with password protection][friends].
 
 [q+a]: https://paperclover.net/q+a
@@ -49,16 +53,14 @@ minimum system requirements:
 
 my development machine, for example, is Dell Inspiron 7348 with Core i7
 
-```
-npm install
+    npm install
 
-# production generation
-node run generate
-node .clover/out/server
+    # production generation
+    node run generate
+    node .clover/out/server
 
-# "development" watch mode
-node run watch
-```
+    # "development" watch mode
+    node run watch
 
 <!-- `repl.js` will open a read-eval-print-loop where plugin state is cached (on my -->
 <!-- 2014 dev laptop, startup time is 600-1000ms). every file in `framework` and -->
