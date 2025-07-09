@@ -2,6 +2,7 @@
 // all available plugins. Usage: "node run <script>"
 import * as util from "node:util";
 import * as zlib from "node:zlib";
+import * as url from "node:url";
 import process from "node:process";
 
 if (!zlib.zstdCompress) {
@@ -62,7 +63,22 @@ if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
   }
   process.argv = [process.argv[0], ...process.argv.slice(2)];
   try {
-    await hot.load(found).main?.();
+    const mod = await hot.load(found);
+    if (mod.main) mod.main();
+    else if (mod.default?.fetch) {
+      const protocol = "http";
+      const { serve } = hot.load("@hono/node-server");
+      serve({
+        fetch: mod.default.fetch,
+      }, ({ address, port }) => {
+        if (address === "::") address = "::1";
+        console.info(url.format({
+          protocol,
+          hostname: address,
+          port,
+        }));
+      });
+    }
   } catch (e) {
     console.error(util.inspect(e));
   }

@@ -28,6 +28,10 @@ export function getRender() {
   });
 }
 
+export function inRender() {
+  return "sitegen" in ssr.getCurrentRender();
+}
+
 /** Add a client-side script to the page. */
 export function addScript(id: ScriptId | { value: ScriptId }) {
   getRender().scripts.add(typeof id === "string" ? id : id.value);
