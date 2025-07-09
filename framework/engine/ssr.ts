@@ -8,20 +8,13 @@
 // to track needed client scripts without introducing patches to the engine.
 export type Addons = Record<string | symbol, unknown>;
 
-export function ssrSync(node: Node): Result;
-export function ssrSync<A extends Addons>(node: Node, addon: A): Result<A>;
-export function ssrSync(node: Node, addon: Addons = {}) {
+export function ssrSync<A extends Addons>(node: Node, addon: A = {} as A) {
   const r = initRender(false, addon);
   const resolved = resolveNode(r, node);
   return { text: renderNode(resolved), addon };
 }
 
-export function ssrAsync(node: Node): Promise<Result>;
-export function ssrAsync<A extends Addons>(
-  node: Node,
-  addon: A,
-): Promise<Result<A>>;
-export function ssrAsync(node: Node, addon: Addons = {}) {
+export function ssrAsync<A extends Addons>(node: Node, addon: A = {} as A) {
   const r = initRender(true, addon);
   const resolved = resolveNode(r, node);
   if (r.async === 0) {
@@ -142,13 +135,13 @@ export function resolveNode(r: Render, node: unknown): ResolvedNode {
         return resolveNode(r, tag(props));
       } catch (e) {
         const { 4: src } = node;
-        if (e && typeof e === "object") {
-        }
+        if (e && typeof e === "object") (e as { src?: string }).src = src;
+        throw e;
       } finally {
         currentRender = null;
       }
     }
-    if (typeof tag !== "string") throw new Error("Unexpected " + typeof type);
+    if (typeof tag !== "string") throw new Error("Unexpected " + inspect(type));
     const children = props?.children;
     if (children) return [kElement, tag, props, resolveNode(r, children)];
     return node;
