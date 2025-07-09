@@ -43,13 +43,12 @@ app.post("/file/cotyledon", async (c) => {
 
 app.get("/file/*", async (c, next) => {
   const ua = c.req.header("User-Agent")?.toLowerCase() ?? "";
-  const lofi = ua.includes("msie") || ua.includes("rv:") || false;
+  const lofi = ua.includes("msie") || false;
 
   // Discord ignores 'robots.txt' which violates the license agreement.
   if (ua.includes("discordbot")) {
     return next();
   }
-  console.log(ua, lofi);
 
   let rawFilePath = c.req.path.slice(5) || "/";
   if (rawFilePath.endsWith("$partial")) {

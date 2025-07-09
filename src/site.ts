@@ -14,5 +14,10 @@ export const siteSections: Section[] = [
   // { root: join("fiction/"), pageBase: "/fiction" },
 ];
 
+export const backends: string[] = [
+  join("backend.ts"),
+  join("source-of-truth.ts"),
+];
+
 import * as path from "node:path";
 import type { Section } from "#sitegen";
