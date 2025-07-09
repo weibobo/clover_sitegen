@@ -70,31 +70,31 @@ export function Speedbump() {
           <div className="enter-container">
             <div className="image-grid">
               <button>
-                <img src="/captcha/image/1.jpeg" alt="a four-leaf clover" />
+                <img src="/captcha/1.jpeg" alt="a four-leaf clover" />
               </button>
               <button>
-                <img src="/captcha/image/2.jpeg" alt="a four-leaf clover" />
+                <img src="/captcha/2.jpeg" alt="a four-leaf clover" />
               </button>
               <button>
-                <img src="/captcha/image/3.jpeg" alt="a four-leaf clover" />
+                <img src="/captcha/3.jpeg" alt="a four-leaf clover" />
               </button>
               <button>
-                <img src="/captcha/image/4.jpeg" alt="a four-leaf clover" />
+                <img src="/captcha/4.jpeg" alt="a four-leaf clover" />
               </button>
               <button>
-                <img src="/captcha/image/5.jpeg" alt="a four-leaf clover" />
+                <img src="/captcha/5.jpeg" alt="a four-leaf clover" />
               </button>
               <button>
-                <img src="/captcha/image/6.jpeg" alt="a four-leaf clover" />
+                <img src="/captcha/6.jpeg" alt="a four-leaf clover" />
               </button>
               <button>
-                <img src="/captcha/image/7.jpeg" alt="a four-leaf clover" />
+                <img src="/captcha/7.jpeg" alt="a four-leaf clover" />
               </button>
               <button>
-                <img src="/captcha/image/8.jpeg" alt="a four-leaf clover" />
+                <img src="/captcha/8.jpeg" alt="a four-leaf clover" />
               </button>
               <button>
-                <img src="/captcha/image/9.jpeg" alt="a four-leaf clover" />
+                <img src="/captcha/9.jpeg" alt="a four-leaf clover" />
               </button>
             </div>
           </div>
