@@ -21,6 +21,7 @@
               withJxl = true;
               withWebp = true;
             })
+            pkgs.rsync
           ];
         };
       }

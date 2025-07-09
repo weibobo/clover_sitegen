@@ -104,6 +104,12 @@ export class MediaFile {
   get extension() {
     return path.extname(this.path);
   }
+  get extensionNonEmpty() {
+    const { basename } = this;
+    const ext = path.extname(basename);
+    if (ext === "") return basename;
+    return ext;
+  }
   getChildren() {
     return MediaFile.getChildren(this.id)
       .filter((file) => !file.basename.startsWith("."));
@@ -266,6 +272,9 @@ export class MediaFile {
   }
   static getChildren(id: number) {
     return getChildrenQuery.array(id);
+  }
+  static getDirectoriesToReindex() {
+    return getDirectoriesToReindexQuery.array();
   }
   static db = db;
 }
@@ -430,6 +439,21 @@ const deleteCascadeQuery = db.prepare<[{ id: number }]>(/* SQL */ `
   delete from media_files
     where id in (select id from items)
 `);
+const getDirectoriesToReindexQuery = db.prepare(`
+  with recursive directory_chain as (
+    -- base case
+    select id, parent_id, path from media_files 
+    where kind = 0 and processed = 0
+    -- recurse to find all parents so that size/hash can be updated
+    union
+    select m.id, m.parent_id, m.path
+    from media_files m
+    inner join directory_chain d on m.id = d.parent_id
+  )
+  select distinct id, parent_id, path
+  from directory_chain
+  order by path;
+`).as(MediaFile);
 
 import { getDb } from "#sitegen/sqlite";
 import * as path from "node:path/posix";

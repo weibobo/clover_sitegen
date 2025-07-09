@@ -95,7 +95,7 @@ export class Stmt<Args extends unknown[] = unknown[], Row = unknown> {
     }
     return item;
   }
-  iter(...args: Args): Iterator<Row> {
+  iter(...args: Args): IterableIterator<Row> {
     return this.#wrap(args, () => this.array(...args)[Symbol.iterator]());
   }
   /** Get all rows */

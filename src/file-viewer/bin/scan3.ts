@@ -11,7 +11,7 @@
 // Remember that any software you want to be maintainable and high
 // quality cannot be written with AI.
 const root = path.resolve("/Volumes/clover/Published");
-const workDir = path.resolve(".clover/file-assets");
+const workDir = path.resolve(".clover/derived");
 
 export async function main() {
   const start = performance.now();
@@ -27,7 +27,7 @@ export async function main() {
   // Read a directory or file stat and queue up changed files.
   using qList = new async.Queue({
     name: "Discover Tree",
-    async fn(absPath: string, spin) {
+    async fn(absPath: string) {
       const stat = await fs.stat(absPath);
 
       const publicPath = toPublicPath(absPath);
@@ -129,7 +129,7 @@ export async function main() {
       await processor.run({ absPath, stat, mediaFile, spin });
       mediaFile.setProcessed(mediaFile.processed | (1 << (16 + index)));
       for (const dependantJob of after) {
-        ASSERT(dependantJob.needs > 0);
+        ASSERT(dependantJob.needs > 0, `dependantJob.needs > 0, ${dependantJob.needs}`);
         dependantJob.needs -= 1;
         if (dependantJob.needs == 0) qProcess.add(dependantJob);
       }
@@ -152,12 +152,14 @@ export async function main() {
   async function queueProcessors(
     { absPath, stat, mediaFile }: Omit<ProcessFileArgs, "spin">,
   ) {
-    const ext = mediaFile.extension.toLowerCase();
-    let possible = processors.filter((p) => p.include.has(ext));
+    const ext = mediaFile.extensionNonEmpty.toLowerCase();
+    let possible = processors.filter((p) =>
+      p.include ? p.include.has(ext) : !p.exclude?.has(ext)
+    );
     if (possible.length === 0) return;
 
     const hash = possible.reduce((a, b) => a ^ b.hash, 0) | 1;
-    ASSERT(hash <= 0xFFFF);
+    ASSERT(hash <= 0xFFFF, `${hash.toString(16)} has no bits above 16 set`);
     let processed = mediaFile.processed;
 
     // If the hash has changed, migrate the bitfield over.
@@ -213,7 +215,7 @@ export async function main() {
         if (dependJob) {
           dependJob.after.push(job);
         } else {
-          ASSERT(job.needs > 0);
+          ASSERT(job.needs > 0, `job.needs !== 0, ${job.needs}`);
           job.needs -= 1;
           if (job.needs === 0) qProcess.add(job);
         }
@@ -241,16 +243,114 @@ export async function main() {
   await qMeta.done();
   await qProcess.done();
 
+  // Update directory metadata
+  const dirs = MediaFile.getDirectoriesToReindex()
+    .sort((a, b) => b.path.length - a.path.length);
+  for (const dir of dirs) {
+    const children = dir.getChildren();
+
+    // readme.txt
+    const readmeContent = children.find((x) =>
+      x.basename === "readme.txt"
+    )?.contents ?? "";
+
+    // dirsort
+    let dirsort: string[] | null = null;
+    const dirSortRaw =
+      children.find((x) => x.basename === ".dirsort")?.contents ?? "";
+    if (dirSortRaw) {
+      dirsort = dirSortRaw.split("\n")
+        .map((x) => x.trim())
+        .filter(Boolean);
+    }
+
+    // Permissions
+    if (children.some((x) => x.basename === ".friends")) {
+      FilePermissions.setPermissions(dir.path, 1);
+    } else {
+      FilePermissions.setPermissions(dir.path, 0);
+    }
+
+    // Recursive stats.
+    let totalSize = 0;
+    let newestDate = new Date(0);
+    let allHashes = "";
+    for (const child of children) {
+      totalSize += child.size;
+      allHashes += child.hash;
+
+      if (child.basename !== "/readme.txt" && child.date > newestDate) {
+        newestDate = child.date;
+      }
+    }
+
+    const dirHash = crypto.createHash("sha1")
+      .update(dir.path + allHashes)
+      .digest("hex");
+
+    MediaFile.markDirectoryProcessed({
+      id: dir.id,
+      timestamp: newestDate,
+      contents: readmeContent,
+      size: totalSize,
+      hash: dirHash,
+      dirsort,
+    });
+  }
+
+  // Sync to remote
+  if ((await fs.readdir(workDir)).length > 0) {
+    await rsync.spawn({
+      args: [
+        "--links",
+        "--recursive",
+        "--times",
+        "--partial",
+        "--progress",
+        "--remove-source-files",
+        "--delay-updates",
+        workDir + "/",
+        "clo@zenith:/mnt/storage1/clover/Documents/Config/clover_file/derived/",
+      ],
+      title: "Uploading Derived Assets",
+      cwd: process.cwd(),
+    });
+
+    await fs.removeEmptyDirectories(workDir);
+  } else {
+    console.info("No new derived assets");
+  }
+
   console.info(
-    "Updated file viewer index in " +
-      ((performance.now() - start) / 1000).toFixed(1) + "s",
+    "Updated file viewer index in \x1b[1m" +
+      ((performance.now() - start) / 1000).toFixed(1) + "s\x1b[0m",
+  );
+
+  MediaFile.db.prepare("VACUUM").run();
+  const { duration, count } = MediaFile.db.prepare<
+    [],
+    { count: number; duration: number }
+  >(`
+    select
+      count(*) as count,
+      sum(duration) as duration
+    from media_files
+  `).getNonNull();
+
+  console.info();
+  console.info(
+    "Global Stats:\n" +
+      `- File Count:     \x1b[1m${count}\x1b[0m\n` +
+      `- Canonical Size: \x1b[1m${formatSize(MediaFile.getByPath("/")!.size)}\x1b[0m\n` +
+      `- Media Duration: \x1b[1m${formatDurationLong(duration)}\x1b[0m\n`,
   );
 }
 
 interface Process {
   name: string;
   enable?: boolean;
-  include: Set<string>;
+  include?: Set<string>;
+  exclude?: Set<string>;
   depends?: string[];
   version?: number;
   /* Perform an action. */
@@ -350,6 +450,7 @@ const procLoadTextContents: Process = {
   async run({ absPath, mediaFile, stat }) {
     if (stat.size > 1_000_000) return;
     const text = await fs.readFile(absPath, "utf-8");
+    console.log({ text });
     mediaFile.setContents(text);
   },
 };
@@ -508,6 +609,26 @@ const procVideos = transcodeRules.videoFormats.map<Process>((preset) => ({
   },
 }));
 
+const procCompression = [
+  { name: "gzip", fn: () => zlib.createGzip({ level: 9 }) },
+  { name: "zstd", fn: () => zlib.createZstdCompress() },
+].map(({ name, fn }) => ({
+  name: `compress ${name}`,
+  exclude: rules.extsPreCompressed,
+  async run({ absPath, mediaFile }) {
+    if ((mediaFile.size ?? 0) < 10) return;
+    await produceAsset(`${mediaFile.hash}/${name}`, async (base) => {
+      fs.mkdirSync(path.dirname(base));
+      await stream.promises.pipeline(
+        fs.createReadStream(absPath),
+        fn(),
+        fs.createWriteStream(base),
+      );
+      return [base];
+    });
+  },
+} satisfies Process as Process));
+
 const processors = [
   procDimensions,
   procDuration,
@@ -515,6 +636,7 @@ const processors = [
   procHighlightCode,
   procImageSubsets,
   ...procVideos,
+  ...procCompression,
 ]
   .map((process, id, all) => {
     const strIndex = (id: number) =>
@@ -619,7 +741,7 @@ export function skipBasename(basename: string): boolean {
 }
 
 export function toPublicPath(absPath: string) {
-  ASSERT(path.isAbsolute(absPath));
+  ASSERT(path.isAbsolute(absPath), "non-absolute " + absPath);
   if (absPath === root) return "/";
   return "/" + path.relative(root, absPath).replaceAll("\\", "/");
 }
@@ -642,14 +764,22 @@ import * as async from "#sitegen/async";
 import * as fs from "#sitegen/fs";
 
 import * as path from "node:path";
+import * as zlib from "node:zlib";
 import * as child_process from "node:child_process";
 import * as util from "node:util";
 import * as crypto from "node:crypto";
+import * as stream from "node:stream";
 
 import { MediaFile, MediaFileKind } from "@/file-viewer/models/MediaFile.ts";
 import { AssetRef } from "@/file-viewer/models/AssetRef.ts";
-import { formatDate } from "@/file-viewer/format.ts";
+import { FilePermissions } from "@/file-viewer/models/FilePermissions.ts";
+import {
+  formatDate,
+  formatDurationLong,
+  formatSize,
+} from "@/file-viewer/format.ts";
 import * as rules from "@/file-viewer/rules.ts";
 import * as highlight from "@/file-viewer/highlight.ts";
 import * as ffmpeg from "@/file-viewer/ffmpeg.ts";
+import * as rsync from "@/file-viewer/rsync.ts";
 import * as transcodeRules from "@/file-viewer/transcode-rules.ts";

@@ -58,6 +58,32 @@ export function readJsonSync<T>(file: string) {
   return JSON.parse(readFileSync(file, "utf-8")) as T;
 }
 
+export async function removeEmptyDirectories(dir: string, removeRoot = false) {
+  try {
+    const entries = await readdir(dir, { withFileTypes: true });
+    let len = entries.length;
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        const subDirPath = path.join(dir, entry.name);
+        if (await removeEmptyDirectories(subDirPath, true)) len -= 1;
+      }
+    }
+    if (len === 0) {
+      if (removeRoot) {
+        await rmdir(dir);
+      }
+      return true;
+    }
+  } catch (error: any) {
+    if (error.code === "ENOENT") {
+      // Directory doesn't exist, ignore
+      return;
+    }
+    throw error;
+  }
+  return false;
+}
+
 import * as path from "node:path";
 import {
   createReadStream,
@@ -76,6 +102,7 @@ import {
   readdir,
   readFile,
   rm,
+  rmdir,
   stat,
   writeFile,
 } from "node:fs/promises";

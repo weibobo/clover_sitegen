@@ -73,7 +73,7 @@ export const extsDuration = new Set([...extsAudio, ...extsVideo]);
 export const extsDimensions = new Set([...extsImage, ...extsVideo]);
 
 /** These files read file contents into `contents`, as-is */
-export const extsReadContents = new Set([".txt", ".chat"]);
+export const extsReadContents = new Set([".txt", ".chat", ".dirsort"]);
 
 export const extsArchive = new Set([
   ".zip",
@@ -92,10 +92,20 @@ export const extsArchive = new Set([
 export const extsPreCompressed = new Set([
   ...extsAudio,
   ...extsVideo,
-  ...extsImage,
+  ...extsImageLike,
   ...extsArchive,
-  // TODO: are any of these NOT good for compression
+  ".docx",
+  ".xlsx",
+  ".pptx",
+  ".psd",
+  ".sketch",
+  ".ai",
+  ".3ds",
+  ".fbx",
+  ".blend",
+  ".dng",
 ]);
+extsPreCompressed.delete(".svg");
 
 export function fileIcon(
   file: Pick<MediaFile, "kind" | "basename" | "path">,
