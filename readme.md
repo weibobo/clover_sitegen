@@ -88,7 +88,7 @@ Deployment of the source of truth can be done with Docker Compose:
         container_name: backend
         build:
           # this uses loopback to hit the self-hosted git server
-          context: http://localhost:3000/clo/sitegen.git
+          context: http://127.0.0.1:3000/clo/sitegen.git
           dockerfile: src/source-of-truth.dockerfile
         environment:
           # configuration
@@ -105,7 +105,7 @@ Deployment of the source of truth can be done with Docker Compose:
           - /mnt/storage1/clover/Published:/published
 
 Due to caching, one may need to manually purge images via
-`docker image rm ix-paperclover-backend -f` when an update is desired
+`docker image rm ix-clover-backend -f` when an update is desired
 
 TODO: deployment instructions for a web node
 
