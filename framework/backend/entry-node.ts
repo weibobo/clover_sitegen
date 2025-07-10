@@ -6,7 +6,7 @@ const app = require(globalThis.CLOVER_SERVER_ENTRY ?? process.argv[2]);
 const protocol = "http";
 
 const server = serve({
-  fetch: app.fetch,
+  fetch: app.default.fetch,
   port: Number(process.env.PORT ?? 3000),
 }, ({ address, port }) => {
   if (address === "::") address = "::1";

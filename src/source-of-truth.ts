@@ -31,7 +31,7 @@ const nasRoot = process.platform === "win32"
 const rawFileRoot = process.env.CLOVER_FILE_RAW ??
   path.join(nasRoot, "Published");
 const derivedFileRoot = process.env.CLOVER_FILE_DERIVED ??
-  path.join(nasRoot, "Documents/Config/clover_file/derived");
+  path.join(nasRoot, "Documents/Config/paperclover/derived");
 
 if (!fs.existsSync(rawFileRoot)) throw new Error(`${rawFileRoot} does not exist`);
 if (!fs.existsSync(derivedFileRoot)) throw new Error(`${derivedFileRoot} does not exist`);
