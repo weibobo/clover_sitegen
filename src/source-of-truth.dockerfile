@@ -14,7 +14,8 @@ run npx esbuild --bundle \
   --minify \
   --sourcemap=linked \
   --entry-names=index \
-  --outdir=/app
+  --outdir=/app \
+  && cp framework/lib/mime.txt /app/
 
 from node:24-alpine as runtime
 
