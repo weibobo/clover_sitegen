@@ -1,6 +1,8 @@
 import "@paperclover/console/inject";
 import "#debug";
 
+const app = require(globalThis.CLOVER_SERVER_ENTRY ?? process.argv[2]);
+
 const protocol = "http";
 
 const server = serve({
@@ -29,7 +31,11 @@ process.on("SIGTERM", () => {
   });
 });
 
-import app from "#backend";
+declare global {
+  /* Control via --define:globalThis.CLOVER_SERVER_ENTRY="..." */
+  var CLOVER_SERVER_ENTRY: string;
+}
+
 import url from "node:url";
 import { serve } from "@hono/node-server";
 import process from "node:process";

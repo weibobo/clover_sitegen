@@ -34,10 +34,8 @@ async function removeDuplicateSlashes(c: Context, next: Next) {
 }
 
 import { type Context, Hono, type Next } from "#hono";
-import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import * as assets from "#sitegen/assets";
 import * as admin from "./admin.ts";
 import { scoped } from "@paperclover/console";
-import * as util from "node:util";
