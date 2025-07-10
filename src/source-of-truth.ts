@@ -60,7 +60,6 @@ app.get("/file/*", async (c) => {
     ? path.join(derivedFileRoot, file.hash, derivedAsset)
     : path.join(rawFileRoot, file.path);
   let handle: { fd: number; refs: number } | null = null;
-  console.log("start", fullPath);
   try {
     handle = await fds.get(fullPath) ?? null;
     if (!handle) {
