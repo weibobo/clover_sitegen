@@ -1,6 +1,6 @@
-from node:24-alpine as builder
+from node:24 as builder
 
-run apk add --no-cache git
+run apt install -y git
 
 workdir /paperclover.net
 copy package*.json ./
@@ -17,12 +17,12 @@ run npx esbuild --bundle \
   --outdir=/app \
   && cp framework/lib/mime.txt /app/
 
-from node:24-alpine as runtime
+from node:24 as runtime
 
 workdir /app
 copy --from=builder /app/ ./
 
-env PORT=3001
+env PORT=43200
 # must be configured
 env CLOVER_DB=/dev/null
 env CLOVER_FILE_RAW=/dev/null
