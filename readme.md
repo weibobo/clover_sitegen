@@ -104,6 +104,9 @@ Deployment of the source of truth can be done with Docker Compose:
           - /mnt/storage1/clover/Documents/Config/paperclover:/data
           - /mnt/storage1/clover/Published:/published
 
+Due to caching, one may need to manually purge images via
+`docker image rm ix-paperclover-backend -f` when an update is desired
+
 TODO: deployment instructions for a web node
 
 ## Contributions
