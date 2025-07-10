@@ -15,6 +15,7 @@ export {
   statSync,
   writeFile,
   writeFileSync,
+  type FileHandle,
 };
 
 export function mkdir(dir: string) {
@@ -105,5 +106,6 @@ import {
   rmdir,
   stat,
   writeFile,
+  type FileHandle,
 } from "node:fs/promises";
 export { Stats } from "node:fs";
