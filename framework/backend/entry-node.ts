@@ -7,6 +7,7 @@ const protocol = "http";
 
 const server = serve({
   fetch: app.fetch,
+  port: Number(process.env.PORT ?? 3000),
 }, ({ address, port }) => {
   if (address === "::") address = "::1";
   console.info(url.format({
