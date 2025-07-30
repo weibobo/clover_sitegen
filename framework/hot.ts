@@ -42,8 +42,7 @@ export function getFileStat(filepath: string) {
 }
 
 function shouldTrackPath(filename: string) {
-  return !filename.includes("node_modules") &&
-    !filename.includes(import.meta.dirname);
+  return !filename.includes("node_modules");
 }
 
 const Module = load<typeof import("node:module")>("node:module");
@@ -59,8 +58,8 @@ Module.prototype._compile = function (
     filename,
     format,
   );
-  const stat = fs.statSync(filename);
   if (shouldTrackPath(filename)) {
+    const stat = fs.statSync(filename);
     const cssImportsMaybe: string[] = [];
     const imports: string[] = [];
     for (const { filename: file, cloverClientRefs } of this.children) {
