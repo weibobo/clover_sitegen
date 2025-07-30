@@ -19,6 +19,8 @@ export const load = createRequire(
 };
 export const { cache } = load;
 
+load<any>("source-map-support").install({hookRequire: true});
+
 // Register extensions by overwriting `require.extensions`
 const require = load;
 const exts = require.extensions;
@@ -138,7 +140,7 @@ function loadEsbuildCode(
       import.meta.url = ${JSON.stringify(pathToFileURL(filepath).toString())};
       import.meta.dirname = ${JSON.stringify(path.dirname(filepath))};
       import.meta.filename = ${JSON.stringify(filepath)};
-    `.trim().replace(/\n/g, "") + src;
+    `.trim().replace(/[\n\s]/g, "") + src;
   }
   src = esbuild.transformSync(src, {
     loader,
@@ -148,6 +150,7 @@ function loadEsbuildCode(
     jsxImportSource: "#ssr",
     jsxDev: true,
     sourcefile: filepath,
+    sourcemap: 'inline',
   }).code;
   return module._compile(src, filepath, "commonjs");
 }
