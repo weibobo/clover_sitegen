@@ -1,162 +1,86 @@
-export async function main() {
-  // const startTime = performance.now();
+const { toRel, toAbs } = incr;
+const globalCssPath = toAbs("src/global.css");
 
-  // -- readdir to find all site files --
-  const siteConfig = await incr.work({
-    label: "reading manifest",
-    run: (io) => io.import<{ siteSections: sg.Section[] }>("site.ts"),
-  });
+export async function main() {
+  const startTime = performance.now();
+
+  // -- read config and discover files --
+  const siteConfig = await incr.work(readManifest);
   const {
     staticFiles,
     scripts,
     views,
     pages,
-  } = (await Promise.all(
-    siteConfig.siteSections.map(({ root: sectionRoot }) =>
-      incr.work({
-        key: sectionRoot,
-        label: "discovering files in " + sectionRoot,
-        run: (io) => scanSiteSection(io, sectionRoot),
-      })
-    ),
-  )).reduce((acc, next) => ({
+  } = await discoverAllFiles(siteConfig);
+
+  // TODO: make sure that `static` and `pages` does not overlap
+
+  // TODO: loadMarkoCache
+
+  // -- perform build-time rendering --
+  const builtPages = pages.map((item) => incr.work(preparePage, item));
+  const builtViews = views.map((item) => incr.work(prepareView, item));
+  const builtStaticFiles = staticFiles.map((item) =>
+    incr.work(
+      async (io, { id, file }) => io.writeAsset(id, await io.readFile(file)),
+      item,
+    )
+  );
+  const routes = await Promise.all([...builtViews, ...builtPages]);
+
+  // -- bundle server javascript (backend and views) --
+  const backends = siteConfig.backends.map((backend) => incr.work(bundle.bundleServerJavaScript, {}))
+
+  // -- page resources --
+  const scriptMap = incr.work(bundle.bundleClientJavaScript, {
+    clientRefs: routes.flatMap((x) => x.clientRefs),
+    extraPublicScripts: scripts.map((entry) => entry.file),
+    dev: false,
+  });
+  const styleMap = prepareInlineCss(routes);
+
+  // -- backend --
+
+  // -- assemble page assets --
+  const pAssemblePages = builtPages.map((page) =>
+    assembleAndWritePage(page, styleMap, scriptMap)
+  );
+
+
+  incr.serializeToDisk();
+}
+
+readManifest.label = "reading manifest";
+export async function readManifest(io: Io) {
+  const cfg = await io.import<typeof import("../src/site.ts")>("src/site.ts");
+  return {
+    siteSections: cfg.siteSections.map((section) => ({
+      root: toRel(section.root),
+    })),
+    backends: cfg.backends.map(toRel),
+  };
+}
+
+export async function discoverAllFiles(
+  siteConfig: Awaited<ReturnType<typeof readManifest>>,
+) {
+  return (
+    await Promise.all(
+      siteConfig.siteSections.map(({ root: sectionRoot }) =>
+        incr.work(scanSiteSection, toAbs(sectionRoot))
+      ),
+    )
+  ).reduce((acc, next) => ({
     staticFiles: acc.staticFiles.concat(next.staticFiles),
     pages: acc.pages.concat(next.pages),
     views: acc.views.concat(next.views),
     scripts: acc.scripts.concat(next.scripts),
   }));
-
-  const globalCssPath = path.join(hot.projectSrc, "global.css");
-
-  // TODO: loadMarkoCache
-
-  const builtPages = pages.map((item) =>
-    incr.work({
-      label: item.id,
-      key: item,
-      async run(io) {
-        // -- load and validate module --
-        let {
-          default: Page,
-          meta: metadata,
-          theme: pageTheme,
-          layout,
-        } = await io.import<any>(item.file);
-        if (!Page) {
-          throw new Error("Page is missing a 'default' export.");
-        }
-        if (!metadata) {
-          throw new Error("Page is missing 'meta' export with a title.");
-        }
-
-        // -- css --
-        if (layout?.theme) pageTheme = layout.theme;
-        const theme: css.Theme = {
-          ...css.defaultTheme,
-          ...pageTheme,
-        };
-        const cssImports = Array.from(
-          new Set([globalCssPath, ...hot.getCssImports(item.file)]),
-          (file) => path.relative(hot.projectSrc, file),
-        );
-
-        // -- metadata --
-        const renderedMetaPromise = Promise.resolve(
-          typeof metadata === "function" ? metadata({ ssr: true }) : metadata,
-        ).then((m) => meta.renderMeta(m));
-
-        // -- html --
-        let page = [engine.kElement, Page, {}];
-        if (layout?.default) {
-          page = [engine.kElement, layout.default, { children: page }];
-        }
-        const bodyPromise = engine.ssrAsync(page, {
-          sitegen: sg.initRender(),
-        });
-
-        const [{ text, addon }, renderedMeta] = await Promise.all([
-          bodyPromise,
-          renderedMetaPromise,
-        ]);
-        if (!renderedMeta.includes("<title>")) {
-          throw new Error(
-            "Page is missing 'meta.title'. " +
-              "All pages need a title tag.",
-          );
-        }
-        const styleKey = css.styleKey(cssImports, theme);
-        return {
-          html: text,
-          meta: renderedMeta,
-          cssImports,
-          theme: theme ?? null,
-          styleKey,
-          clientRefs: Array.from(addon.sitegen.scripts),
-        };
-      },
-    })
-  );
-
-  // const builtViews = views.map((item) =>
-  //   incr.work({
-  //     label: item.id,
-  //     key: item,
-  //     async run(io) {
-  //       const module = require(item.file);
-  //       if (!module.meta) {
-  //         throw new Error(`${item.file} is missing 'export const meta'`);
-  //       }
-  //       if (!module.default) {
-  //         throw new Error(`${item.file} is missing a default export.`);
-  //       }
-  //       const pageTheme = module.layout?.theme ?? module.theme;
-  //       const theme: css.Theme = {
-  //         ...css.defaultTheme,
-  //         ...pageTheme,
-  //       };
-  //       const cssImports = Array.from(
-  //         new Set([globalCssPath, ...hot.getCssImports(item.file)]),
-  //         (file) => path.relative(hot.projectSrc, file),
-  //       );
-  //       const styleKey = css.styleKey(cssImports, theme);
-  //       return {
-  //         file: path.relative(hot.projectRoot, item.file),
-  //         cssImports,
-  //         theme,
-  //         clientRefs: hot.getClientScriptRefs(item.file),
-  //         hasLayout: !!module.layout?.default,
-  //         styleKey,
-  //       };
-  //     },
-  //   })
-  // );
-  //
-  // // -- inline style sheets, used and shared by pages and views --
-  // const builtCss = Promise.all([...builtViews, ...builtPages]).then((items) => {
-  //   const map = new Map<string, {}>();
-  //   for (const { styleKey, cssImports, theme } of items) {
-  //     if (map.has(styleKey)) continue;
-  //     map.set(
-  //       styleKey,
-  //       incr.work({
-  //         label: `bundle css ${styleKey}`,
-  //         async run(io) {
-  //           await Promise.all(cssImports.map((file) => io.trackFile(file)));
-  //           const { text } = await css.bundleCssFiles(cssImports, theme);
-  //           return text;
-  //         },
-  //       }),
-  //     );
-  //   }
-  // });
-
-  // TODO: make sure that `static` and `pages` does not overlap
-await Promise.all(builtPages);
-  incr.serializeToDisk();
-  // -- bundle server javascript (backend and views) --
 }
 
-async function scanSiteSection(io: incr.Io, sectionRoot: string) {
+scanSiteSection.getLabel = (input: string) =>
+  "discovering files in " + toRel(input);
+export async function scanSiteSection(io: Io, sectionRoot: string) {
   // Static files are compressed and served as-is.
   // - "{section}/static/*.png"
   let staticFiles: FileItem[] = [];
@@ -229,23 +153,164 @@ async function scanSiteSection(io: incr.Io, sectionRoot: string) {
       if (exclude.some((e) => subPath.endsWith(e))) continue;
       const trim = ext
         ? subPath
-        : subPath.slice(0, -path.extname(subPath).length).replaceAll(
-          ".",
-          "/",
-        );
+        : subPath.slice(0, -path.extname(subPath).length).replaceAll(".", "/");
       let id = prefix + trim.replaceAll("\\", "/");
       if (prefix === "/" && id.endsWith("/index")) {
         id = id.slice(0, -"/index".length) || "/";
       }
-      list.push({ id, file: file });
+      list.push({ id, file: path.relative(hot.projectRoot, file) });
     }
   }
 
   return { staticFiles, pages, views, scripts };
 }
 
+export async function preparePage(io: Io, item: sg.FileItem) {
+  // -- load and validate module --
+  let {
+    default: Page,
+    meta: metadata,
+    theme: pageTheme,
+    layout,
+  } = await io.import<any>(item.file);
+  if (!Page) {
+    throw new Error("Page is missing a 'default' export.");
+  }
+  if (!metadata) {
+    throw new Error("Page is missing 'meta' export with a title.");
+  }
+
+  // -- css --
+  if (layout?.theme) pageTheme = layout.theme;
+  const theme: css.Theme = {
+    ...css.defaultTheme,
+    ...pageTheme,
+  };
+  const cssImports = Array.from(
+    new Set([globalCssPath, ...hot.getCssImports(item.file)]),
+    (file) => path.relative(hot.projectSrc, file),
+  );
+
+  // -- metadata --
+  const renderedMetaPromise = Promise.resolve(
+    typeof metadata === "function" ? metadata({ ssr: true }) : metadata,
+  ).then((m) => meta.renderMeta(m));
+
+  // -- html --
+  let page = [engine.kElement, Page, {}];
+  if (layout?.default) {
+    page = [engine.kElement, layout.default, { children: page }];
+  }
+  const bodyPromise = engine.ssrAsync(page, {
+    sitegen: sg.initRender(),
+  });
+
+  const [{ text, addon }, renderedMeta] = await Promise.all([
+    bodyPromise,
+    renderedMetaPromise,
+  ]);
+  if (!renderedMeta.includes("<title>")) {
+    throw new Error(
+      "Page is missing 'meta.title'. " + "All pages need a title tag.",
+    );
+  }
+  const styleKey = css.styleKey(cssImports, theme);
+  return {
+    id: item.id,
+    html: text,
+    meta: renderedMeta,
+    cssImports,
+    theme: theme ?? null,
+    styleKey,
+    clientRefs: Array.from(addon.sitegen.scripts),
+  };
+}
+
+export async function prepareView(io: Io, item: sg.FileItem) {
+  const module = await io.import<any>(item.file);
+  if (!module.meta) {
+    throw new Error(`${item.file} is missing 'export const meta'`);
+  }
+  if (!module.default) {
+    throw new Error(`${item.file} is missing a default export.`);
+  }
+  const pageTheme = module.layout?.theme ?? module.theme;
+  const theme: css.Theme = {
+    ...css.defaultTheme,
+    ...pageTheme,
+  };
+  const cssImports = Array.from(
+    new Set([globalCssPath, ...hot.getCssImports(item.file)]),
+    (file) => path.relative(hot.projectSrc, file),
+  );
+  const styleKey = css.styleKey(cssImports, theme);
+  return {
+    file: path.relative(hot.projectRoot, item.file),
+    cssImports,
+    theme,
+    clientRefs: hot.getClientScriptRefs(item.file),
+    hasLayout: !!module.layout?.default,
+    styleKey,
+  };
+}
+
+export function prepareInlineCss(
+  items: Array<{
+    styleKey: string;
+    cssImports: string[];
+    theme: css.Theme;
+  }>,
+) {
+  const map = new Map<string, incr.Ref<string>>();
+  for (const { styleKey, cssImports, theme } of items) {
+    if (map.has(styleKey)) continue;
+    map.set(
+      styleKey,
+      incr.work(css.bundleCssFiles, {
+        cssImports,
+        theme,
+        dev: false,
+      }),
+    );
+  }
+  return map;
+}
+
+type PreparedPage = Awaited<ReturnType<typeof preparePage>>;
+export async function assembleAndWritePage(
+  pageWork: Promise<PreparedPage>,
+  styleMap: Map<string, incr.Ref<string>>,
+  scriptWork: incr.Ref<Record<string, string>>,
+) {
+  const page = await pageWork;
+  return incr.work(
+    async (io, { id, html, meta, styleKey, clientRefs }) => {
+      const inlineCss = await io.readWork(UNWRAP(styleMap.get(styleKey)));
+
+      const scriptIds = clientRefs.map(hot.getScriptId);
+      const scriptMap = await io.readWork(scriptWork);
+      const scripts = scriptIds.map((ref) =>
+        UNWRAP(scriptMap[ref], `Missing script ${ref}`)
+      )
+        .map((x) => `{${x}}`).join("\n");
+
+      const doc = wrapDocument({
+        body: html,
+        head: meta,
+        inlineCss,
+        scripts,
+      });
+      io.writeAsset(id, doc, {
+        "Content-Type": "text/html",
+      });
+    },
+    page,
+  );
+}
+
 import * as sg from "#sitegen";
-import * as incr from "./incremental2.ts";
+import * as incr from "./incremental.ts";
+import { Io } from "./incremental.ts";
 import { OnceMap, Queue } from "#sitegen/async";
 import * as bundle from "./bundle.ts";
 import * as css from "./css.ts";

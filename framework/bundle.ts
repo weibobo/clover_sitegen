@@ -1,17 +1,20 @@
 // This file implements client-side bundling, mostly wrapping esbuild.
+bundleClientJavaScript.label = "bundle client-side javascript";
 export async function bundleClientJavaScript(
-  referencedScripts: string[],
-  extraPublicScripts: string[],
-  incr: Incremental,
-  dev: boolean = false,
+  io: Io,
+  { clientRefs, extraPublicScripts, dev = false }: {
+    clientRefs: string[],
+    extraPublicScripts: string[],
+    dev: boolean
+  }
 ) {
   const entryPoints = [
     ...new Set([
-      ...referencedScripts.map((file) => path.resolve(hot.projectSrc, file)),
+      ...clientRefs.map(x => `src/${x}`),
       ...extraPublicScripts,
-    ]),
+    ].map(toAbs)),
   ];
-  if (entryPoints.length === 0) return;
+  if (entryPoints.length === 0) return {};
   const invalidFiles = entryPoints
     .filter((file) => !file.match(/\.client\.[tj]sx?/));
   if (invalidFiles.length > 0) {
@@ -24,7 +27,7 @@ export async function bundleClientJavaScript(
 
   const clientPlugins: esbuild.Plugin[] = [
     projectRelativeResolution(),
-    markoViaBuildCache(incr),
+    markoViaBuildCache(),
   ];
 
   const bundle = await esbuild.build({
@@ -65,7 +68,7 @@ export async function bundleClientJavaScript(
     )
   );
   const { metafile, outputFiles } = bundle;
-  const promises: Promise<void>[] = [];
+  const scripts: Record<string, string> = {};
   for (const file of outputFiles) {
     const { text } = file;
     let route = file.path.replace(/^.*!/, "").replaceAll("\\", "/");
@@ -78,33 +81,27 @@ export async function bundleClientJavaScript(
     if (!chunk) {
       const key = hot.getScriptId(path.resolve(sources[sources.length - 1]));
       route = "/js/" + key.replace(/\.client\.tsx?/, ".js");
-      incr.put({
-        sources,
-        kind: "script",
-        key,
-        value: text,
-      });
+      scripts[key] = text;
     }
     // Register chunks and public scripts as assets.
     if (chunk || publicScriptRoutes.includes(route)) {
-      promises.push(incr.putAsset({
-        sources,
-        key: route,
-        body: text,
-      }));
+      io.writeAsset(route, text);
     }
   }
-  await Promise.all(promises);
+  return scripts;
 }
 
 export type ServerPlatform = "node" | "passthru";
 export async function bundleServerJavaScript(
-  incr: Incremental,
-  platform: ServerPlatform = "node",
+  io: Io,
+  {
+    entry,
+    platform,
+  }: {
+  entry: string,
+platform: ServerPlatform
+  },
 ) {
-  if (incr.hasArtifact("backendBundle", platform)) return;
-
-  // Comment
   const magicWord = "C_" + crypto.randomUUID().replaceAll("-", "_");
 
   const viewSource = [
@@ -136,7 +133,7 @@ export async function bundleServerJavaScript(
       "$views": viewSource,
     }),
     projectRelativeResolution(),
-    markoViaBuildCache(incr),
+    markoViaBuildCache(),
     {
       name: "replace client references",
       setup(b) {
@@ -282,39 +279,14 @@ export async function finalizeServerJavaScript(
   });
 }
 
-function markoViaBuildCache(incr: Incremental): esbuild.Plugin {
-  return {
-    name: "marko via build cache",
-    setup(b) {
-      b.onLoad(
-        { filter: /\.marko$/ },
-        async ({ path: file }) => {
-          const key = path.relative(hot.projectRoot, file)
-            .replaceAll("\\", "/");
-          const cacheEntry = incr.out.serverMarko.get(key);
-          if (!cacheEntry) {
-            if (!fs.existsSync(file)) {
-              console.log(`File does not exist: ${file}`);
-            }
-            throw new Error("Marko file not in cache: " + file);
-          }
-          return ({
-            loader: "ts",
-            contents: cacheEntry.src,
-            resolveDir: path.dirname(file),
-          });
-        },
-      );
-    },
-  };
-}
 
 import * as esbuild from "esbuild";
 import * as path from "node:path";
 import process from "node:process";
 import * as hot from "./hot.ts";
-import { projectRelativeResolution, virtualFiles } from "./esbuild-support.ts";
-import { Incremental } from "./incremental.ts";
+import { markoViaBuildCache, projectRelativeResolution, virtualFiles } from "./esbuild-support.ts";
+import { Io, toAbs, toRel } from "./incremental.ts";
 import * as css from "./css.ts";
 import * as fs from "#sitegen/fs";
 import * as mime from "#sitegen/mime";
+import * as incr from './incremental.ts';

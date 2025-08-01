@@ -368,40 +368,6 @@ export async function sitegen(
   // -- concatenate static rendered pages --
   status.text = `Concat Pages`;
   await Promise.all(pages.map(async (page) => {
-    if (incr.hasArtifact("asset", page.id)) return;
-    const {
-      html,
-      meta,
-      cssImports,
-      theme,
-      clientRefs,
-    } = UNWRAP(incr.out.pageMetadata.get(page.id));
-    const scriptIds = clientRefs.map(hot.getScriptId);
-    const styleKey = css.styleKey(cssImports, theme);
-    const style = UNWRAP(
-      incr.out.style.get(styleKey),
-      `Missing style ${styleKey}`,
-    );
-    const doc = wrapDocument({
-      body: html,
-      head: meta,
-      inlineCss: style,
-      scripts: scriptIds.map(
-        (ref) => UNWRAP(incr.out.script.get(ref), `Missing script ${ref}`),
-      ).map((x) => `{${x}}`).join("\n"),
-    });
-    await incr.putAsset({
-      sources: [
-        page.file,
-        ...incr.sourcesFor("style", styleKey),
-        ...scriptIds.flatMap((ref) => incr.sourcesFor("script", ref)),
-      ],
-      key: page.id,
-      body: doc,
-      headers: {
-        "Content-Type": "text/html",
-      },
-    });
   }));
   status.format = () => "";
   status.text = ``;

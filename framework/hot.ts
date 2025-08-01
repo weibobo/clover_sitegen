@@ -114,7 +114,7 @@ function loadEsbuild(module: NodeJS.Module, filepath: string) {
 interface LoadOptions {
   scannedClientRefs?: string[];
 }
-function loadEsbuildCode(
+export function loadEsbuildCode(
   module: NodeJS.Module,
   filepath: string,
   src: string,
@@ -155,7 +155,7 @@ function loadEsbuildCode(
   return module._compile(src, filepath, "commonjs");
 }
 
-function resolveClientRef(sourcePath: string, ref: string) {
+export function resolveClientRef(sourcePath: string, ref: string) {
   const filePath = resolveFrom(sourcePath, ref);
   if (
     !filePath.endsWith(".client.ts") &&
@@ -166,44 +166,10 @@ function resolveClientRef(sourcePath: string, ref: string) {
   return path.relative(projectSrc, filePath);
 }
 
-// TODO: extract the marko compilation tools out, lazy load them
-export interface MarkoCacheEntry {
-  src: string;
-  scannedClientRefs: string[];
-}
-export const markoCache = new Map<string, MarkoCacheEntry>();
+let lazyMarko: typeof import('./marko.ts') | null = null;
 function loadMarko(module: NodeJS.Module, filepath: string) {
-  let cache = markoCache.get(filepath);
-  if (!cache) {
-    let src = fs.readFileSync(filepath, "utf8");
-    // A non-standard thing here is Clover Sitegen implements
-    // its own client side scripting stuff, so it overrides
-    // bare client import statements to it's own usage.
-    const scannedClientRefs = new Set<string>();
-    if (src.match(/^\s*client\s+import\s+["']/m)) {
-      src = src.replace(
-        /^\s*client\s+import\s+("[^"]+"|'[^']+')[^\n]+/m,
-        (_, src) => {
-          const ref = JSON.parse(`"${src.slice(1, -1)}"`);
-          const resolved = resolveClientRef(filepath, ref);
-          scannedClientRefs.add(resolved);
-          return `<CloverScriptInclude=${
-            JSON.stringify(getScriptId(resolved))
-          } />`;
-        },
-      ) + '\nimport { addScript as CloverScriptInclude } from "#sitegen";\n';
-    }
-
-    src = marko.compileSync(src, filepath).code;
-    src = src.replace("marko/debug/html", "#ssr/marko");
-    cache = { src, scannedClientRefs: Array.from(scannedClientRefs) };
-    markoCache.set(filepath, cache);
-  }
-
-  const { src, scannedClientRefs } = cache;
-  return loadEsbuildCode(module, filepath, src, {
-    scannedClientRefs,
-  });
+  lazyMarko ??= require<typeof import('./marko.ts')>("./framework/marko.ts");
+  lazyMarko.loadMarko(module, filepath);
 }
 
 function loadMdx(module: NodeJS.Module, filepath: string) {
@@ -345,11 +311,10 @@ declare module "node:module" {
   ): unknown;
 }
 
-import * as fs from "./lib/fs.ts";
+import * as fs from "#sitegen/fs";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
-import * as marko from "@marko/compiler";
 import { createRequire } from "node:module";
 import * as mdx from "@mdx-js/mdx";
 import * as self from "./hot.ts";

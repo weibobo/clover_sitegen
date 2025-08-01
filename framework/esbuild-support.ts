@@ -73,7 +73,35 @@ export function projectRelativeResolution(root = process.cwd() + "/src") {
   } satisfies esbuild.Plugin;
 }
 
+export function markoViaBuildCache(): esbuild.Plugin {
+  return {
+    name: "marko via build cache",
+    setup(b) {
+      b.onLoad(
+        { filter: /\.marko$/ },
+        async ({ path: file }) => {
+          const cacheEntry = markoCache.get(file);
+          if (!cacheEntry) {
+            if (!fs.existsSync(file)) {
+              console.warn(`File does not exist: ${file}`);
+            }
+            console.log(markoCache.keys());
+            throw new Error("Marko file not in cache: " + file);
+          }
+          return ({
+            loader: "ts",
+            contents: cacheEntry.src,
+            resolveDir: path.dirname(file),
+          });
+        },
+      );
+    },
+  };
+}
+
 import * as esbuild from "esbuild";
 import * as string from "#sitegen/string";
 import * as path from "node:path";
-import * as hot from "./hot.ts";
+import * as fs from "#sitegen/fs";
+import * as incr from "./incremental.ts";
+import * as hot from "./hot.ts";import { markoCache } from "./marko.ts";
