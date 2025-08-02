@@ -83,7 +83,7 @@ Module.prototype._compile = function (
         ? Array.from(new Set(cssImportsMaybe))
         : null,
       imports,
-      lastModified: stat.mtimeMs,
+      lastModified: Math.floor(stat.mtimeMs),
     });
   }
   return result;

@@ -1,5 +1,7 @@
+type Awaitable<T> = T | Promise<T>;
+
 export function virtualFiles(
-  map: Record<string, string | esbuild.OnLoadResult>,
+  map: Record<string, string | esbuild.OnLoadResult | (() => Awaitable<string | esbuild.OnLoadResult>)>,
 ) {
   return {
     name: "clover vfs",
@@ -18,8 +20,9 @@ export function virtualFiles(
       );
       b.onLoad(
         { filter: /./, namespace: "vfs" },
-        ({ path }) => {
-          const entry = map[path];
+        async ({ path }) => {
+          let entry = map[path];
+          if (typeof entry === 'function') entry = await entry();
           return ({
             resolveDir: ".",
             loader: "ts",
@@ -97,6 +100,13 @@ export function markoViaBuildCache(): esbuild.Plugin {
       );
     },
   };
+}
+
+export function isIgnoredSource(source: string) {
+  return source.includes("<define:") ||
+    source.startsWith("vfs:") ||
+    source.startsWith("dropped:") ||
+    source.includes("node_modules")
 }
 
 import * as esbuild from "esbuild";

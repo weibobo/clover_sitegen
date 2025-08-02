@@ -1,76 +1,181 @@
 // Incremental compilation framework
 let running = false;
-let seenWorks = new Set<string>();
+let jobs = 0;
+let newKeys = 0;
+let seenWorks = new Set<string>(); // for detecting conflict vs overwrite
+let seenWrites = new Set<string>(); // for detecting conflict vs overwrite
 let works = new Map<string, Work>();
-let files = new Map<string, File>();
-let assets = new Map<string, Asset>();
+let files = new Map<string, TrackedFile>(); // keyed by `toRel` path
+let writes = new Map<string, FileWrite>();
+let assets = new Map<string, Asset>(); // keyed by hash
 
-export interface Ref<T> extends Promise<T> {
+export interface Ref<T> {
+  /** This method is compatible with `await` syntax */
+  then(
+    onFulfilled: (value: T) => void,
+    onRejected: (error: unknown) => void,
+  ): void;
   key: string;
 }
+type Job<I = any, O = any> = (io: Io, input: I) => Promise<O>;
 
 /**
- * Declare and begin a unit of work. Return value is memoized and
- * only re-run when inputs (via `Io`) change. Outputs are written
- * at the end of a compilation (see `compile`).
+ * Declare and a unit of work. Return value is memoized and
+ * only rebuilt when inputs (declared via `Io`) change. Outputs
+ * are written at the end of a compilation (see `compile`).
+ *
+ * If the returned `Ref` is not awaited or read
+ * via io.readWork, the job is never started.
  */
-export function work<O>(job: (io: Io) => Promise<O>): Ref<O>;
-export function work<I, O>(job:(io: Io, input: I) => Promise<O>, input: I): Ref<O>;
-export function work<I, O>(job: (io: Io, input: I) => Promise<O>, input: I = null as I): Ref<O> {
+export function work<O>(job: Job<void, O>): Ref<O>;
+export function work<I, O>(job: Job<I, O>, input: I): Ref<O>;
+export function work<I, O>(job: Job<I, O>, input: I = null as I): Ref<O> {
   const keySource = [
     JSON.stringify(util.getCallSites(2)[1]),
     util.inspect(input),
-  ];
-  const key = crypto
-    .createHash("sha1")
-    .update(keySource.join(":"))
-    .digest("base64url");
+  ].join(":");
+  const key = crypto.createHash("sha1").update(keySource).digest("base64url");
+  ASSERT(running);
   ASSERT(
     !seenWorks.has(key),
-    `Key '${key}' must be unique during the build.` +
-    `To fix this, provide a manual 'key' argument.`,
+    `Key '${key}' must be unique during the build. ` +
+      `To fix this, provide a manual 'key' argument.`,
   );
   seenWorks.add(key);
 
   const prev = works.get(key) as Work<O> | null;
   if (prev) {
-    const promise = Promise.resolve(prev.value) as Ref<O>;
-    promise.key = key;
-    return promise;
+    return { key, then: (done) => done(prev.value) };
+  }
+
+  async function perform() {
+    const io = new Io(key);
+    jobs += 1;
+    newKeys += 1;
+    try {
+      const value = await job(io, input);
+      validateSerializable(value, "");
+      const { reads, writes } = io;
+      works.set(key, {
+        value,
+        affects: [],
+        reads,
+        writes,
+      });
+      for (const add of reads.files) {
+        const { affects } = UNWRAP(files.get(add));
+        ASSERT(!affects.includes(key));
+        affects.push(key);
+      }
+      for (const add of reads.works) {
+        const { affects } = UNWRAP(works.get(add));
+        ASSERT(!affects.includes(key));
+        affects.push(key);
+      }
+      return value;
+    } finally {
+      jobs -= 1;
+    }
+  }
+
+  let cached: Promise<O>;
+  return {
+    key,
+    then: (fufill, reject) => void (cached ??= perform()).then(fufill, reject),
   };
-
-  const io = new Io();
-  const promise = job(io, input).then((value) => {
-    const { needs, writes } = io;
-
-    // Apply the deltas to the graph
-    applyDiff(key, files, [], needs.files);
-    applyDiff(key, works, [], needs.works);
-
-    validateSerializable(value, "");
-
-    works.set(key, {
-      value,
-      affects: [],
-      needs,
-      writes
-    });
-  }) as Ref<O>;
-  promise.key = key;
-  return promise;
 }
+
 export async function compile<T>(compiler: () => Promise<T>) {
   ASSERT(!running, `Cannot run twice`);
-  running = true;
   try {
+    running = true;
+    ASSERT(jobs === 0);
+    const start = performance.now();
+    const timerSpinner = new Spinner({
+      text: () =>
+        `sitegen! [${
+          ((performance.now() - start) / 1000).toFixed(
+            1,
+          )
+        }s]`,
+      fps: 10,
+    });
+    using _endTimerSpinner = { [Symbol.dispose]: () => timerSpinner.stop() };
+
     const value = await compiler();
+    ASSERT(jobs === 0);
+    timerSpinner.text = "incremental flush";
+    await flush(start);
+    timerSpinner.stop();
     seenWorks.clear();
-    ASSERT(!queue.active, `Queue was still running`);
-    await queue.done();
+    newKeys = 0;
     return { value };
   } finally {
     running = false;
   }
+}
+
+export async function flush(start: number) {
+  // Trim
+  const detachedFiles = new Set<string>;
+  const referencedAssets = new Set<string>;
+  for (const [k, { writes: { assets } }] of works) {
+    if (seenWorks.has(k)) {
+      for (const asset of assets.values()) referencedAssets.add(asset.hash);
+      continue;
+    }
+    deleteWork(k);
+  }
+  for (const [k, file] of files) {
+    if (file.affects.length > 0) continue;
+    files.delete(k);
+    detachedFiles.add(k);
+  }
+  for (const k of assets.keys()) {
+    if (!referencedAssets.has(k))
+      assets.delete(k);
+  }
+
+  const p = [];
+  // File writes
+  let dist = 0;
+  for (const [key, { buffer, size }] of writes) {
+    if (buffer) p.push(fs.writeMkdir(path.join(`.clover/o/${key}`), buffer));
+    dist += size;
+  }
+  // Asset map
+  {
+    const { json, blob } = getAssetManifest();
+    const jsonString = Buffer.from(JSON.stringify(json));
+    p.push(fs.writeMkdir(".clover/o/static.json", jsonString));
+    p.push(fs.writeMkdir(".clover/o/static.blob", blob));
+    dist += blob.byteLength + jsonString.byteLength;
+  }
+  await Promise.all(p);
+
+  // Incremental state
+  const serialized = msgpackr.pack(serialize());
+  await fs.writeMkdir(".clover/incr.state", serialized);
+  const time = (performance.now() - start).toFixed(0);
+  console.success(`sitegen! in ${time} ms`);
+  console.writeLine(`  - ${works.size} keys (${works.size - newKeys} cached)`);
+  console.writeLine(`  - ${assets.size} static assets`);
+  console.writeLine(
+    `  - dist: ${formatSize(dist)}, incremental: ${
+      formatSize(serialized.byteLength)
+    }`,
+  );
+}
+
+export async function restore() {
+  let buffer;
+  try {
+    buffer = await fs.readFile(".clover/incr.state");
+  } catch (err: any) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  if (!buffer) return;
+  await deserialize(buffer);
 }
 
 export function forceInvalidate(file: string) {
@@ -83,12 +188,37 @@ export function forceInvalidateEntry(entry: { affects: string[] }) {
   const queue = [...entry.affects];
   let key;
   while ((key = queue.shift())) {
-    const { needs, affects } = UNWRAP(works.get(key));
-    applyDiff(key, files, needs.files, []);
-    applyDiff(key, works, needs.works, []);
-    works.delete(key);
+    const affects = deleteWork(key);
     queue.push(...affects);
   }
+}
+
+function deleteWork(key: string) {
+  console.info({ key });
+  const { reads, affects, writes: w } = UNWRAP(works.get(key));
+  for (const remove of reads.files) {
+    const { affects } = UNWRAP(files.get(remove));
+    ASSERT(affects.includes(key));
+    affects.splice(affects.indexOf(key), 1);
+  }
+  for (const remove of reads.works) {
+    const { affects } = UNWRAP(works.get(remove), remove);
+    ASSERT(affects.includes(key));
+    affects.splice(affects.indexOf(key), 1);
+  }
+  for (const remove of affects) {
+    const { reads: { works: list } } = UNWRAP(works.get(remove), remove);
+    ASSERT(list.has(key));
+    list.delete(key);
+  }
+  for (const file of w.files) {
+    if (UNWRAP(writes.get(file)).work === key)
+      writes.delete(file);
+  }
+  // Assets are temporarily kept, trimmed via manual GC after compilation.
+
+  works.delete(key);
+  return affects;
 }
 
 export function reset() {
@@ -99,48 +229,182 @@ export function reset() {
 }
 
 export function serialize() {
-  // Aiming for a compact JSON format.
-  const fileEntries = Array.from(files, ([k, v]) => [
-    k,
-    "lastModified" in v ? "f" : "d",
-    "lastModified" in v ? v.lastModified : v.contentHash,
-    ...v.affects,
-  ]);
-  const workEntries = Array.from(works, ([k, v]) => [k, v.value, ...v.affects]);
-  return JSON.stringify({
-    file: fileEntries,
-    work: workEntries,
-  });
+  const fileEntries = Array.from(files, ([k, v]) =>
+    [
+      k,
+      v.type,
+      v.type === 'f' ? v.lastModified : v.type === 'd' ? v.contentHash : null,
+      ...v.affects,
+    ] as const);
+  const workEntries = Array.from(works, ([k, v]) =>
+    [
+      k,
+      v.value,
+      Array.from(v.reads.files),
+      Array.from(v.reads.works),
+      Array.from(v.writes.files),
+      Array.from(v.writes.assets, ([k, { headers }]) => [k, headers] as const),
+      v.affects,
+    ] as const);
+  const expectedFilesOnDisk = Array.from(
+    writes,
+    ([k, { size, work }]) => [k, size, work] as const,
+  );
+  const assetEntries = Array.from(
+    assets,
+    ([k, asset]) => [k, asset.raw, asset.gzip, asset.zstd] as const,
+  );
+  return [
+    1,
+    fileEntries,
+    workEntries,
+    expectedFilesOnDisk,
+    assetEntries,
+  ] as const;
 }
-export function serializeToDisk(file = ".clover/incr.state") {
-  fs.writeMkdirSync(file, serialize());
+type SerializedState = ReturnType<typeof serialize>;
+
+/* No-op on failure */
+async function deserialize(buffer: Buffer) {
+  const decoded = msgpackr.decode(buffer) as SerializedState;
+  if (!Array.isArray(decoded)) return false;
+  if (decoded[0] !== 1) return false;
+  const [, fileEntries, workEntries, expectedFilesOnDisk, assetEntries] =
+    decoded;
+  for (const [k, type, content, ...affects] of fileEntries) {
+    if (type === "f") {
+      ASSERT(typeof content === "number");
+      files.set(k, { type, affects, lastModified: content });
+    } else if (type === 'd') {
+      ASSERT(typeof content === "string");
+      files.set(k, { type, affects, contentHash: content, contents: [] });
+    } else {
+      files.set(k, { type, affects });
+    }
+  }
+  for (const entry of workEntries) {
+    const [
+      k,
+      value,
+      readFiles,
+      readWorks,
+      writeFiles,
+      writeAssets,
+      affects,
+    ] = entry;
+    works.set(k, {
+      value,
+      reads: {
+        files: new Set(readFiles),
+        works: new Set(readWorks),
+      },
+      writes: {
+        files: new Set(writeFiles),
+        assets: new Map(Array.from(writeAssets, ([k, headers]) => [k, {
+          hash: JSON.parse(UNWRAP(headers.etag)),
+          headers,
+        }])),
+      },
+      affects,
+    });
+  }
+  const statFiles = await Promise.all(expectedFilesOnDisk
+    .map(([k, size, work]) =>
+      fs.stat(path.join(".clover/o", k))
+        .catch((err) => {
+          if (err.code === "ENOENT") return null;
+          throw err;
+        })
+        .then((stat) => ({ k, size, work, stat }))
+    ));
+  for (const { k, stat, work, size } of statFiles) {
+    if (stat?.size === size) {
+      writes.set(k, {
+        size: size,
+        buffer: null,
+        work,
+      });
+    } else {
+      forceInvalidateEntry({ affects: [work] });
+    }
+  }
+  for (const [hash, raw, gzip, zstd] of assetEntries) {
+    assets.set(hash, { raw, gzip, zstd });
+  }
+
+  await Promise.all(Array.from(files, async ([k, file]) => {
+    try {
+      if (file.type === "d") {
+        const contents = file.contents = await fs.readdir(k);
+        contents.sort();
+        const contentHash = crypto
+          .createHash("sha1")
+          .update(contents.join("\0"))
+          .digest("base64url");
+        if (file.contentHash !== contentHash) {
+          file.contentHash = contentHash;
+          throw new Error();
+        }
+      } else if (file.type === 'f') {
+        const lastModified = await fs.stat(k)
+          .then(x => Math.floor(x.mtimeMs), () => 0);
+        if (file.lastModified !== lastModified) {
+          file.lastModified = lastModified;
+          throw new Error();
+        }
+      } else {
+        file.type satisfies 'null';
+        const stat = await fs.stat(k).catch(() => null);
+        if (stat)  throw new Error();
+      }
+    } catch (e) {
+      forceInvalidateEntry(file);
+      if (file.type === 'null') files.delete(k);
+    }
+  }));
 }
 
-
+export function getAssetManifest() {
+  const writer = new BufferWriter();
+  const asset = Object.fromEntries(
+    Array.from(works, (work) => work[1].writes.assets)
+      .filter((map) => map.size > 0)
+      .flatMap((map) =>
+        Array.from(map, ([key, { hash, headers }]) => {
+          const { raw, gzip, zstd } = UNWRAP(
+            assets.get(hash),
+            `Asset ${key} (${hash})`,
+          );
+          return [key, {
+            raw: writer.write(raw, "raw:" + hash),
+            gzip: writer.write(gzip, "raw:" + hash),
+            zstd: writer.write(zstd, "raw:" + hash),
+            headers,
+          }] as const;
+        })
+      ),
+  ) satisfies BuiltAssetMap;
+  return { json: asset, blob: writer.get() };
+}
 
 /* Input/Output with automatic tracking.
  * - Inputs read with Io are tracked to know when to rebuild
  * - Outputs written with Io are deleted when abandoned.
  */
 export class Io {
-  needs: Needs = {
-    files: new Set(),
-    works: new Set(),
-  };
-  writes: Writes = {
-    files: new Map(),
-    assets: new Map(),
-  };
+  constructor(public key: string) {}
+  reads: Reads = { files: new Set(), works: new Set() };
+  writes: Writes = { files: new Set(), assets: new Map() };
 
   #trackFs(file: string) {
     const resolved = toAbs(file);
     const key = toRel(resolved);
-    this.needs.files.add(key);
+    this.reads.files.add(key);
     return { resolved, key };
   }
-  readWork<T>(ref: Ref<T>): Promise<T> {
-    this.needs.works.add(ref.key);
-    return ref;
+  async readWork<T>(ref: Ref<T>): Promise<T> {
+    this.reads.works.add(ref.key);
+    return await ref;
   }
   /** Track a file in the compilation without reading it. */
   async trackFile(file: string) {
@@ -148,33 +412,41 @@ export class Io {
     if (!files.get(key)) {
       let lastModified: number = 0;
       try {
-        lastModified = (await fs.stat(file)).mtimeMs;
-      } catch {}
-      files.set(key, {
-        affects: [],
-        lastModified,
-      });
+        lastModified = Math.floor((await fs.stat(file)).mtimeMs);
+        files.set(key, { type: "f", lastModified, affects: [] });
+      } catch {
+        files.set(key, { type: "null", affects: [] });
+      }
     }
     return resolved;
   }
   async readFile(file: string) {
     return fs.readFile(await this.trackFile(file), "utf-8");
   }
+  async readJson<T>(file: string) {
+    return JSON.parse(await this.readFile(file)) as T;
+  }
   async readDir(dir: string) {
     const { key, resolved } = this.#trackFs(dir);
-    let result: string[] = [];
+      const existing = files.get(key);
     try {
-      result = await fs.readdir(resolved);
-      return result;
-    } finally {
+      if (existing?.type === 'd') return existing.contents;
+      const contents = await fs.readdir(resolved);
+      contents.sort();
       const contentHash = crypto
         .createHash("sha1")
-        .update(result.join("\0"))
+        .update(contents.join("\0"))
         .digest("base64url");
       files.set(key, {
+        type: "d",
         affects: [],
         contentHash,
+        contents,
       });
+      return contents;
+    } catch (err) {
+      if (!existing) files.set(key, { type: "null", affects: [] });
+      throw err;
     }
   }
   async readDirRecursive(dir: string): Promise<string[]> {
@@ -205,11 +477,12 @@ export class Io {
       const seen = new Set<string>();
       let current;
       while ((current = queue.shift())) {
-        const stat = hot.getFileStat(resolved);
+        const stat = hot.getFileStat(current);
         if (!stat) continue;
         const { key } = this.#trackFs(current);
         if (!files.get(key)) {
           files.set(key, {
+            type: "f",
             affects: [],
             lastModified: stat?.lastModified ?? 0,
           });
@@ -223,74 +496,104 @@ export class Io {
       }
     }
   }
-  writeAsset(pathname: string, blob: string | Buffer, headersOption?: HeadersInit) {
+  async writeAsset(
+    pathname: string,
+    blob: string | Buffer,
+    headersOption?: HeadersInit,
+  ) {
     ASSERT(pathname.startsWith("/"));
+    ASSERT(!seenWrites.has("a:" + pathname));
+
+    const buffer = typeof blob === "string" ? Buffer.from(blob) : blob;
+
     const headers = new Headers(headersOption ?? {});
-    const hash = crypto.createHash('sha1').update(blob).digest('hex');
+    const hash = crypto.createHash("sha1").update(buffer).digest("hex");
     if (!headers.has("Content-Type")) {
       headers.set("Content-Type", mime.contentTypeFor(pathname));
     }
     headers.set("ETag", JSON.stringify(hash));
-    ASSERT(!this.writes.assets.has(pathname));
     this.writes.assets.set(pathname, {
       hash,
       // @ts-expect-error TODO
-      headers: Object.fromEntries(headers)
+      headers: Object.fromEntries(headers),
     });
+    if (!assets.has(hash)) {
+      jobs += 1;
+      assets.set(hash, undefined!);
+      const [gzipBuffer, zstdBuffer] = await Promise.all([
+        gzip(buffer),
+        zstdCompress(buffer),
+      ]);
+      assets.set(hash, {
+        raw: buffer,
+        gzip: gzipBuffer,
+        zstd: zstdBuffer,
+      });
+      jobs -= 1;
+    }
   }
   writeFile(subPath: string, blob: string | Buffer) {
-    ASSERT(!this.writes.assets.has(subPath));
-    this.writes.files.set(subPath, Buffer.isBuffer(blob) ? blob : Buffer.from(blob));
+    ASSERT(!subPath.startsWith("/"));
+    ASSERT(
+      !seenWrites.has("f:" + subPath),
+      `File overwritten: ${JSON.stringify(subPath)}`,
+    );
+    seenWrites.add("f:" + subPath);
+    const buffer = Buffer.isBuffer(blob) ? blob : Buffer.from(blob);
+    writes.set(subPath, {
+      buffer,
+      size: buffer.byteLength,
+      work: this.key,
+    });
   }
 }
 
-function applyDiff(
-  key: string,
-  list: Map<string, { affects: string[] }>,
-  beforeIter: Iterable<string>,
-  afterIter: Iterable<string>,
-) {
-  const before = Array.from(beforeIter);
-  const after = Array.from(afterIter);
-  for (const add of after.filter((x) => !before.includes(x))) {
-    const { affects } = UNWRAP(list.get(add));
-    ASSERT(!affects.includes(key));
-    affects.push(key);
+class BufferWriter {
+  size = 0;
+  seen = new Map<string, BufferView>();
+  buffers: Buffer[] = [];
+
+  write(buffer: Buffer, hash: string): BufferView {
+    let view = this.seen.get(hash);
+    if (view) return view;
+    view = [this.size, this.size += buffer.byteLength];
+    this.seen.set(hash, view);
+    this.buffers.push(buffer);
+    return view;
   }
-  for (const remove of before.filter((x) => !after.includes(x))) {
-    const { affects } = UNWRAP(list.get(remove));
-    ASSERT(affects.includes(key));
-    affects.splice(affects.indexOf(key), 1);
+
+  get() {
+    return Buffer.concat(this.buffers);
   }
 }
 
 export function validateSerializable(value: unknown, key: string) {
-       if (typeof value === "string") {
-         if (value.includes(hot.projectRoot)) {
-           throw new Error(
-             `Return value must not contain the CWD for portability, found at ${key}`,
-           );
-         }
-       } else if (value && typeof value === "object") {
-         if (Array.isArray(value)) {
-           value.forEach((item, i) => validateSerializable(item, `${key}[${i}]`));
-         } else if (Object.getPrototypeOf(value) === Object.prototype) {
-           Object.entries(value).forEach(([k, v]) =>
-             validateSerializable(v, `${key}.${k}`)
-           );
-         } else {
-           throw new Error(
-             `Return value must be a plain JS object, found ${
-               Object.getPrototypeOf(value).constructor.name
-             } at ${key}`,
-           );
-         }
-       } else if (["bigint", "function", "symbol"].includes(typeof value)) {
-         throw new Error(
-           `Return value must be a plain JS object, found ${typeof value} at ${key}`,
-         );
-       }
-     }
+  if (typeof value === "string") {
+    if (value.includes(hot.projectRoot)) {
+      throw new Error(
+        `Return value must not contain the CWD for portability, found at ${key}`,
+      );
+    }
+  } else if (value && typeof value === "object") {
+    if (Array.isArray(value)) {
+      value.forEach((item, i) => validateSerializable(item, `${key}[${i}]`));
+    } else if (Object.getPrototypeOf(value) === Object.prototype) {
+      Object.entries(value).forEach(([k, v]) =>
+        validateSerializable(v, `${key}.${k}`)
+      );
+    } else {
+      throw new Error(
+        `Return value must be a plain JS object, found ${
+          Object.getPrototypeOf(value).constructor.name
+        } at ${key}`,
+      );
+    }
+  } else if (["bigint", "function", "symbol"].includes(typeof value)) {
+    throw new Error(
+      `Return value must be a plain JS object, found ${typeof value} at ${key}`,
+    );
+  }
+}
 
 export function toAbs(absPath: string) {
   return path.resolve(hot.projectRoot, absPath);
@@ -300,39 +603,43 @@ export function toRel(absPath: string) {
   return path.relative(hot.projectRoot, absPath).replaceAll("\\", "/");
 }
 
-type BufferView = [start: number, end: number];
-type File = TrackedFile | TrackedDir;
-interface Needs {
+export type BufferView = [start: number, end: number];
+interface Reads {
   files: Set<string>;
   works: Set<string>;
 }
+interface FileWrite {
+  buffer: Buffer | null;
+  size: number;
+  work: string;
+}
 interface Writes {
-  files: Map<string, Buffer>;
+  files: Set<string>;
   assets: Map<string, {
-    hash: string,
-    headers: Record<string, string>
+    hash: string;
+    headers: Record<string, string>;
   }>;
 }
 interface Asset {
   raw: Buffer;
   gzip: Buffer;
   zstd: Buffer;
-  refs: number;
 }
 interface Work<T = unknown> {
   value: T;
-  affects: string[];
-  needs: Needs;
+  reads: Reads;
   writes: Writes;
-}
-interface TrackedFile {
-  lastModified: number;
   affects: string[];
 }
-interface TrackedDir {
-  contentHash: string;
-  affects: string[];
-}
+type TrackedFile =
+  & {
+    affects: string[];
+  }
+  & (
+    | { type: "f"; lastModified: number }
+    | { type: "d"; contentHash: string; contents: string[] | null }
+    | { type: "null"; }
+  );
 export interface BuiltAssetMap {
   [route: string]: BuiltAsset;
 }
@@ -343,12 +650,17 @@ export interface BuiltAsset {
   headers: Record<string, string>;
 }
 
+const gzip = util.promisify(zlib.gzip);
+const zstdCompress = util.promisify(zlib.zstdCompress);
+
 import * as fs from "#sitegen/fs";
 import * as path from "node:path";
 import * as hot from "./hot.ts";
 import * as util from "node:util";
 import * as crypto from "node:crypto";
-import * as async from "#sitegen/async";
-import type { Spinner } from "@paperclover/console/Spinner";
 import * as mime from "#sitegen/mime";
-import type { View } from "#sitegen/view";
+import * as zlib from "node:zlib";
+import * as console from "@paperclover/console";
+import { Spinner } from "@paperclover/console/Spinner";
+import { formatSize } from "@/file-viewer/format.ts";
+import * as msgpackr from "msgpackr";

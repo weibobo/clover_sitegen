@@ -62,7 +62,7 @@ export async function bundleCssFiles(
     dev: boolean,
   }
 ) {
-  cssImports = await Promise.all(cssImports.map((file) => io.trackFile(file)));
+  cssImports = await Promise.all(cssImports.map((file) => io.trackFile('src/' + file)));
   const plugin = {
     name: "clover css",
     setup(b) {
