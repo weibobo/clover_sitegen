@@ -64,7 +64,8 @@ Module.prototype._compile = function (
     const stat = fs.statSync(filename);
     const cssImportsMaybe: string[] = [];
     const imports: string[] = [];
-    for (const { filename: file, cloverClientRefs } of this.children) {
+    for (const childModule of this.children) {
+      const { filename: file, cloverClientRefs } = childModule;
       if (file.endsWith(".css")) cssImportsMaybe.push(file);
       else {
         const child = fileStats.get(file);
@@ -72,6 +73,7 @@ Module.prototype._compile = function (
         const { cssImportsRecursive } = child;
         if (cssImportsRecursive) cssImportsMaybe.push(...cssImportsRecursive);
         imports.push(file);
+        (childModule.cloverImporters ??= []).push(this);
         if (cloverClientRefs && cloverClientRefs.length > 0) {
           (this.cloverClientRefs ??= [])
             .push(...cloverClientRefs);
@@ -193,9 +195,13 @@ export function reloadRecursive(filepath: string) {
 
 export function unload(filepath: string) {
   filepath = path.resolve(filepath);
-  const existing = cache[filepath];
-  if (existing) delete cache[filepath];
-  fileStats.delete(filepath);
+  const module = cache[filepath];
+  if (!module) return;
+  delete cache[filepath];
+  lazyMarko?.markoCache.delete(filepath)
+  for (const importer of module.cloverImporters ?? []) {
+    unload(importer.filename);
+  }
 }
 
 function deleteRecursiveInner(id: string, module: any) {
@@ -294,6 +300,7 @@ declare global {
     interface Module {
       cloverClientRefs?: string[];
       cloverSourceCode?: string;
+      cloverImporters?: Module[],
 
       _compile(
         this: NodeJS.Module,

@@ -30,10 +30,8 @@ type Job<I = any, O = any> = (io: Io, input: I) => Promise<O>;
 export function work<O>(job: Job<void, O>): Ref<O>;
 export function work<I, O>(job: Job<I, O>, input: I): Ref<O>;
 export function work<I, O>(job: Job<I, O>, input: I = null as I): Ref<O> {
-  const keySource = [
-    JSON.stringify(util.getCallSites(2)[1]),
-    util.inspect(input),
-  ].join(":");
+  const source = JSON.stringify(util.getCallSites(2)[1]);
+  const keySource = [source, util.inspect(input)].join(":");
   const key = crypto.createHash("sha1").update(keySource).digest("base64url");
   ASSERT(running);
   ASSERT(
@@ -61,6 +59,7 @@ export function work<I, O>(job: Job<I, O>, input: I = null as I): Ref<O> {
         affects: [],
         reads,
         writes,
+        debug: source,
       });
       for (const add of reads.files) {
         const { affects } = UNWRAP(files.get(add));
@@ -107,11 +106,17 @@ export async function compile<T>(compiler: () => Promise<T>) {
     timerSpinner.text = "incremental flush";
     await flush(start);
     timerSpinner.stop();
-    seenWorks.clear();
-    newKeys = 0;
-    return { value };
+    return {
+      value,
+      watchFiles: new Set(files.keys()),
+      newOutputs: Array.from(seenWrites).filter(x => x.startsWith('f:')).map(x => x.slice(2)),
+      newAssets: !Array.from(seenWrites).some(x => x.startsWith('a:')),
+    };
   } finally {
     running = false;
+    newKeys = 0;
+    seenWrites.clear();
+    seenWorks.clear();
   }
 }
 
@@ -178,13 +183,7 @@ export async function restore() {
   await deserialize(buffer);
 }
 
-export function forceInvalidate(file: string) {
-  const resolved = toAbs(file);
-  const key = toRel(resolved);
-  forceInvalidateEntry(UNWRAP(files.get(key), `Untracked file '${file}'`));
-}
-
-export function forceInvalidateEntry(entry: { affects: string[] }) {
+function forceInvalidate(entry: { affects: string[] }) {
   const queue = [...entry.affects];
   let key;
   while ((key = queue.shift())) {
@@ -194,8 +193,9 @@ export function forceInvalidateEntry(entry: { affects: string[] }) {
 }
 
 function deleteWork(key: string) {
-  console.info({ key });
-  const { reads, affects, writes: w } = UNWRAP(works.get(key));
+  const work = works.get(key);
+  if (!work) return [];
+  const { reads, affects, writes: w } = work;
   for (const remove of reads.files) {
     const { affects } = UNWRAP(files.get(remove));
     ASSERT(affects.includes(key));
@@ -325,43 +325,54 @@ async function deserialize(buffer: Buffer) {
         work,
       });
     } else {
-      forceInvalidateEntry({ affects: [work] });
+      forceInvalidate({ affects: [work] });
     }
   }
   for (const [hash, raw, gzip, zstd] of assetEntries) {
     assets.set(hash, { raw, gzip, zstd });
   }
 
-  await Promise.all(Array.from(files, async ([k, file]) => {
-    try {
-      if (file.type === "d") {
-        const contents = file.contents = await fs.readdir(k);
-        contents.sort();
-        const contentHash = crypto
-          .createHash("sha1")
-          .update(contents.join("\0"))
-          .digest("base64url");
-        if (file.contentHash !== contentHash) {
-          file.contentHash = contentHash;
-          throw new Error();
-        }
-      } else if (file.type === 'f') {
-        const lastModified = await fs.stat(k)
-          .then(x => Math.floor(x.mtimeMs), () => 0);
-        if (file.lastModified !== lastModified) {
-          file.lastModified = lastModified;
-          throw new Error();
-        }
-      } else {
-        file.type satisfies 'null';
-        const stat = await fs.stat(k).catch(() => null);
-        if (stat)  throw new Error();
+  await Promise.all(Array.from(files, ([key, file]) => invalidateEntry(key, file)));
+}
+
+export async function invalidate(filePath: string): Promise<boolean> {
+  const key = toRel(toAbs(filePath));
+  const file = UNWRAP(files.get(key), `Untracked file '${key}'`)
+  return invalidateEntry(key, file)
+}
+
+export async function invalidateEntry(key: string, file: TrackedFile): Promise<boolean> {
+  try {
+    if (file.type === "d") {
+      const contents = file.contents = await fs.readdir(key);
+      contents.sort();
+      const contentHash = crypto
+        .createHash("sha1")
+        .update(contents.join("\0"))
+        .digest("base64url");
+      if (file.contentHash !== contentHash) {
+        file.contentHash = contentHash;
+        throw new Error();
       }
-    } catch (e) {
-      forceInvalidateEntry(file);
-      if (file.type === 'null') files.delete(k);
+    } else if (file.type === 'f') {
+      const lastModified = await fs.stat(key)
+        .then(x => Math.floor(x.mtimeMs), () => 0);
+      if (file.lastModified !== lastModified) {
+        file.lastModified = lastModified;
+        throw new Error();
+      }
+    } else {
+      file.type satisfies 'null';
+      const stat = await fs.stat(key).catch(() => null);
+      if (stat)  throw new Error();
     }
-  }));
+    return false;
+  } catch (e) {
+    forceInvalidate(file);
+    hot.unload(toAbs(key));
+    if (file.type === 'null') files.delete(key);
+    return true;
+  }
 }
 
 export function getAssetManifest() {
@@ -377,8 +388,8 @@ export function getAssetManifest() {
           );
           return [key, {
             raw: writer.write(raw, "raw:" + hash),
-            gzip: writer.write(gzip, "raw:" + hash),
-            zstd: writer.write(zstd, "raw:" + hash),
+            gzip: writer.write(gzip, "gzip:" + hash),
+            zstd: writer.write(zstd, "zstd:" + hash),
             headers,
           }] as const;
         })
@@ -577,7 +588,7 @@ export function validateSerializable(value: unknown, key: string) {
   } else if (value && typeof value === "object") {
     if (Array.isArray(value)) {
       value.forEach((item, i) => validateSerializable(item, `${key}[${i}]`));
-    } else if (Object.getPrototypeOf(value) === Object.prototype) {
+    } else if (Object.getPrototypeOf(value) === Object.prototype || Buffer.isBuffer(value)) {
       Object.entries(value).forEach(([k, v]) =>
         validateSerializable(v, `${key}.${k}`)
       );
@@ -626,6 +637,7 @@ interface Asset {
   zstd: Buffer;
 }
 interface Work<T = unknown> {
+  debug?: string;
   value: T;
   reads: Reads;
   writes: Writes;
@@ -637,7 +649,7 @@ type TrackedFile =
   }
   & (
     | { type: "f"; lastModified: number }
-    | { type: "d"; contentHash: string; contents: string[] | null }
+    | { type: "d"; contentHash: string; contents: string[] }
     | { type: "null"; }
   );
 export interface BuiltAssetMap {

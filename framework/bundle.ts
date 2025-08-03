@@ -173,7 +173,7 @@ export async function bundleServerJavaScript(
       },
     ];
 
-    const { metafile, outputFiles } = await esbuild.build({
+    const { metafile, outputFiles, errors, warnings } = await esbuild.build({
       bundle: true,
       chunkNames: "c.[hash]",
       entryNames: path.basename(entry, path.extname(entry)),
@@ -194,7 +194,7 @@ export async function bundleServerJavaScript(
       jsxDev: false,
       define: {
         MIME_INLINE_DATA: JSON.stringify(mime.rawEntriesText),
-        CLOVER_SERVER_ENTRY: JSON.stringify(entry),
+        'globalThis.CLOVER_SERVER_ENTRY': JSON.stringify(entry),
       },
       external: Object.keys(pkg.dependencies)
         .filter((x) => !x.startsWith("@paperclover")),
@@ -208,7 +208,7 @@ export async function bundleServerJavaScript(
     } | null = null;
     for (const output of outputFiles) {
       const basename = output.path.replace(/^.*?!(?:\/|\\)/, "");
-      const key = "out!" + basename.replaceAll("\\", "/");
+      const key = "out!/" + basename.replaceAll("\\", "/");
       // If this contains the generated "$views" file, then
       // mark this file as the one for replacement. Because
       // `splitting` is `true`, esbuild will not emit this

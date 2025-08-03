@@ -2,102 +2,67 @@
 
 const debounceMilliseconds = 25;
 
+let subprocess: child_process.ChildProcess | null = null;
+process.on("beforeExit", () => {
+  subprocess?.removeListener("close", onSubprocessClose);
+});
+
+let watch: Watch;
+
 export async function main() {
-  let subprocess: child_process.ChildProcess | null = null;
-
   // Catch up state by running a main build.
-  const { incr } = await generate.main();
-  // ...and watch the files that cause invals.
-  const watch = new Watch(rebuild);
-  watch.add(...incr.invals.keys());
-  statusLine();
-  // ... and then serve it!
-  serve();
+  await incr.restore();
+  watch = new Watch(rebuild);
+  rebuild([]);
+}
 
-  function serve() {
-    if (subprocess) {
-      subprocess.removeListener("close", onSubprocessClose);
-      subprocess.kill();
-    }
-    subprocess = child_process.fork(".clover/out/server.js", [
-      "--development",
-    ], {
-      stdio: "inherit",
-    });
-    subprocess.on("close", onSubprocessClose);
+function serve() {
+  if (subprocess) {
+    subprocess.removeListener("close", onSubprocessClose);
+    subprocess.kill();
   }
-
-  function onSubprocessClose(code: number | null, signal: string | null) {
-    subprocess = null;
-    const status = code != null ? `code ${code}` : `signal ${signal}`;
-    console.error(`Backend process exited with ${status}`);
-  }
-
-  process.on("beforeExit", () => {
-    subprocess?.removeListener("close", onSubprocessClose);
+  subprocess = child_process.fork(".clover/o/backend.js", [
+    "--development",
+  ], {
+    stdio: "inherit",
   });
+  subprocess.on("close", onSubprocessClose);
+}
 
-  function rebuild(files: string[]) {
-    files = files.map((file) => path.relative(hot.projectRoot, file));
-    const changed: string[] = [];
-    for (const file of files) {
-      let mtimeMs: number | null = null;
-      try {
-        mtimeMs = fs.statSync(file).mtimeMs;
-      } catch (err: any) {
-        if (err?.code !== "ENOENT") throw err;
-      }
-      if (incr.updateStat(file, mtimeMs)) changed.push(file);
-    }
-    if (changed.length === 0) {
-      console.warn("Files were modified but the 'modify' time did not change.");
-      return;
-    }
-    withSpinner<any, Awaited<ReturnType<typeof generate.sitegen>>>({
-      text: "Rebuilding",
-      successText: generate.successText,
-      failureText: () => "sitegen FAIL",
-    }, async (spinner) => {
-      console.info("---");
-      console.info(
-        "Updated" +
-          (changed.length === 1
-            ? " " + changed[0]
-            : changed.map((file) => "\n- " + file)),
-      );
-      const result = await generate.sitegen(spinner, incr);
-      incr.toDisk(); // Allows picking up this state again
-      for (const file of watch.files) {
-        const relative = path.relative(hot.projectRoot, file);
-        if (!incr.invals.has(relative)) watch.remove(file);
-      }
-      return result;
-    }).then((result) => {
-      // Restart the server if it was changed or not running.
-      if (
-        !subprocess ||
-        result.inserted.some(({ kind }) => kind === "backendReplace")
-      ) {
-        serve();
-      } else if (
-        subprocess &&
-        result.inserted.some(({ kind }) => kind === "asset")
-      ) {
-        subprocess.send({ type: "clover.assets.reload" });
-      }
-      return result;
-    }).catch((err) => {
-      console.error(util.inspect(err));
-    }).finally(statusLine);
-  }
+function onSubprocessClose(code: number | null, signal: string | null) {
+  subprocess = null;
+  const status = code != null ? `code ${code}` : `signal ${signal}`;
+  console.error(`Backend process exited with ${status}`);
+}
 
-  function statusLine() {
-    console.info(
-      `Watching ${incr.invals.size} files \x1b[36m[last change: ${
-        new Date().toLocaleTimeString()
-      }]\x1b[39m`,
-    );
+function rebuild(files: string[]) {
+  for (const file of files) {
+    incr.invalidate(file);
   }
+  incr.compile(generate.generate).then(({
+    watchFiles,
+    newOutputs,
+    newAssets
+  }) => {
+    const removeWatch = [...watch.files].filter(x => !watchFiles.has(x))
+    for (const file of removeWatch) watch.remove(file);
+    watch.add(...watchFiles);
+    // Restart the server if it was changed or not running.
+    if (!subprocess || newOutputs.includes("backend.js")) {
+      serve();
+    } else if (subprocess && newAssets) {
+      subprocess.send({ type: "clover.assets.reload" });
+    }
+  }).catch((err) => {
+    console.error(util.inspect(err));
+  }).finally(statusLine);
+}
+
+function statusLine() {
+  console.info(
+    `Watching ${watch.files.size} files `
+    + `\x1b[36m[last change: ${new Date().toLocaleTimeString()}]\x1b[39m`,
+  );
 }
 
 class Watch {
@@ -174,11 +139,21 @@ class Watch {
     for (const w of this.watchers) w.close();
   }
 
+  #getFiles(absPath: string, event: fs.WatchEventType) {
+    const files = [];
+    if (this.files.has(absPath)) files.push(absPath);
+    if (event === 'rename') {
+      const dir = path.dirname(absPath);
+      if (this.files.has(dir)) files.push(dir);
+    }
+    return files;
+  }
+
   #handleEvent(root: string, event: fs.WatchEventType, subPath: string | null) {
     if (!subPath) return;
-    const file = path.join(root, subPath);
-    if (!this.files.has(file)) return;
-    this.stale.add(file);
+    const files = this.#getFiles(path.join(root, subPath), event);
+    if (files.length === 0) return;
+    for(const file of files) this.stale.add(file);
     const { debounce } = this;
     if (debounce !== null) clearTimeout(debounce);
     this.debounce = setTimeout(() => {
@@ -192,6 +167,7 @@ class Watch {
 import * as fs from "node:fs";
 import { withSpinner } from "@paperclover/console/Spinner";
 import * as generate from "./generate.ts";
+import * as incr from "./incremental.ts";
 import * as path from "node:path";
 import * as util from "node:util";
 import * as hot from "./hot.ts";
