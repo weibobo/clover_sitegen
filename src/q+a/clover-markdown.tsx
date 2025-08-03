@@ -104,13 +104,15 @@ questionRules.insertBefore("paragraph", {
         assert(x.startsWith("q: "));
         return x.slice(3);
       });
-    const content = lines.map((line, i) => {
-      const parsed = parseInline(parse, line, state);
-      if (i < lines.length - 1) {
-        parsed.push({ type: "br" });
-      }
-      return parsed;
-    }).flat();
+    const content = lines
+      .map((line, i) => {
+        const parsed = parseInline(parse, line, state);
+        if (i < lines.length - 1) {
+          parsed.push({ type: "br" });
+        }
+        return parsed;
+      })
+      .flat();
     return {
       content,
     };
@@ -140,7 +142,13 @@ function BasicNode(node: ASTNode, children: any) {
 
 function ListRenderer(node: ASTNode, children: any[]) {
   const T = node.ordered ? "ol" : "ul";
-  return <T>{children.map((child) => <li>{child}</li>)}</T>;
+  return (
+    <T>
+      {children.map((child) => (
+        <li>{child}</li>
+      ))}
+    </T>
+  );
 }
 
 function MarkdownLink(node: ASTNode, children: any[]) {
@@ -174,7 +182,11 @@ function ArtifactRef(node: ASTNode) {
   if (!url) {
     return <span>{title}</span>;
   }
-  return <a class={`custom artifact artifact-${type}`} href={url}>{title}</a>;
+  return (
+    <a class={`custom artifact artifact-${type}`} href={url}>
+      {title}
+    </a>
+  );
 }
 
 const br = <br />;
@@ -202,7 +214,7 @@ const ssrFunctions: any = {
 
   // Custom Elements
   question: BasicNode,
-  html: (node: any) => ssr.html(node.data),
+  html: (node: any) => render.raw(node.data),
   mentionQuestion: QuestionRef,
   mentionArtifact: ArtifactRef,
 };
@@ -247,4 +259,4 @@ import {
   parseCaptureInline,
   parseInline,
 } from "./simple-markdown.ts";
-import * as ssr from "#ssr";
+import * as render from "#engine/render";

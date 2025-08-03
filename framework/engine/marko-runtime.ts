@@ -11,29 +11,22 @@ export const createTemplate = (
   templateId: string,
   renderer: ServerRenderer,
 ) => {
-  const { render } = marko.createTemplate(templateId, renderer);
+  const { render: renderFn } = marko.createTemplate(templateId, renderer);
   function wrap(props: Record<string, unknown>, n: number) {
     // Marko Custom Tags
     const cloverAsyncMarker = { isAsync: false };
-    let r: engine.Render | undefined = undefined;
-    try {
-      r = engine.getCurrentRender();
-    } catch {}
+    const r = render.current;
     // Support using Marko outside of Clover SSR
-    if (r) {
-      engine.setCurrentRender(null);
-      const markoResult = render.call(renderer, {
-        ...props,
-        $global: { clover: r, cloverAsyncMarker },
-      });
-      if (cloverAsyncMarker.isAsync) {
-        return markoResult.then(engine.html);
-      }
-      const rr = markoResult.toString();
-      return engine.html(rr);
-    } else {
-      return renderer(props, n);
+    if (!r) return renderer(props, n);
+    const markoResult = renderFn.call(renderer, {
+      ...props,
+      $global: { clover: r, cloverAsyncMarker },
+    });
+    if (cloverAsyncMarker.isAsync) {
+      return markoResult.then(render.raw);
     }
+    const rr = markoResult.toString();
+    return render.raw(rr);
   }
   wrap.render = render;
   wrap.unwrapped = renderer;
@@ -56,20 +49,16 @@ export const dynamicTag = (
         tag = unwrapped;
         break clover;
       }
-      let r: engine.Render;
-      try {
-        r = engine.getCurrentRender();
-        if (!r) throw 0;
-      } catch {
-        r = marko.$global().clover as engine.Render;
-      }
+      const r = render.current ?? (marko.$global().clover as render.State);
       if (!r) throw new Error("No Clover Render Active");
-      const subRender = engine.initRender(r.async !== -1, r.addon);
-      const resolved = engine.resolveNode(subRender, [
-        engine.kElement,
-        tag,
-        inputOrArgs,
-      ]);
+      const subRender = render.init(r.async !== -1, r.addon);
+      const resolved = render.resolveNode(
+        subRender,
+        render.element(
+          tag as render.Component,
+          inputOrArgs as Record<any, any>,
+        ),
+      );
 
       if (subRender.async > 0) {
         const marker = marko.$global().cloverAsyncMarker as Async;
@@ -79,7 +68,7 @@ export const dynamicTag = (
         const { resolve, reject, promise } = Promise.withResolvers<string>();
         subRender.asyncDone = () => {
           const rejections = subRender.rejections;
-          if (!rejections) return resolve(engine.renderNode(resolved));
+          if (!rejections) return resolve(render.stringifyNode(resolved));
           (r.rejections ??= []).push(...rejections);
           return reject(new Error("Render had errors"));
         };
@@ -91,7 +80,7 @@ export const dynamicTag = (
           0,
         );
       } else {
-        marko.write(engine.renderNode(resolved));
+        marko.write(render.stringifyNode(resolved));
       }
       return;
     }
@@ -124,13 +113,15 @@ export function escapeXML(input: unknown) {
   // creating `[object Object]` is universally useless to any end user.
   if (
     input == null ||
-    (typeof input === "object" && input &&
+    (typeof input === "object" &&
+      input &&
       // only block this if it's the default `toString`
       input.toString === Object.prototype.toString)
   ) {
     throw new Error(
       `Unexpected value in template placeholder: '` +
-        engine.inspect(input) + "'. " +
+        render.inspect(input) +
+        "'. " +
         `To emit a literal '${input}', use \${String(value)}`,
     );
   }
@@ -141,7 +132,7 @@ interface Async {
   isAsync: boolean;
 }
 
-import * as engine from "./ssr.ts";
+import * as render from "#engine/render";
 import type { ServerRenderer } from "marko/html/template";
 import { type Accessor } from "marko/common/types";
 import * as marko from "#marko/html";

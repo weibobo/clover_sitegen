@@ -14,12 +14,8 @@ export async function main() {
 export async function generate() {
   // -- read config and discover files --
   const siteConfig = await incr.work(readManifest);
-  const {
-    staticFiles,
-    scripts,
-    views,
-    pages,
-  } = await discoverAllFiles(siteConfig);
+  const { staticFiles, scripts, views, pages } =
+    await discoverAllFiles(siteConfig);
 
   // TODO: make sure that `static` and `pages` does not overlap
 
@@ -28,12 +24,15 @@ export async function generate() {
   // -- perform build-time rendering --
   const builtPages = pages.map((item) => incr.work(preparePage, item));
   const builtViews = views.map((item) => incr.work(prepareView, item));
-  const builtStaticFiles = Promise.all((staticFiles.map((item) =>
-    incr.work(
-      async (io, { id, file }) => void await io.writeAsset(id, await io.readFile(file)),
-      item,
-    )
-  )));
+  const builtStaticFiles = Promise.all(
+    staticFiles.map((item) =>
+      incr.work(
+        async (io, { id, file }) =>
+          void (await io.writeAsset(id, await io.readFile(file))),
+        item,
+      ),
+    ),
+  );
   const routes = await Promise.all([...builtViews, ...builtPages]);
 
   // -- page resources --
@@ -47,23 +46,19 @@ export async function generate() {
   // -- backend --
   const builtBackend = bundle.bundleServerJavaScript({
     entries: siteConfig.backends,
-    platform: 'node',
+    platform: "node",
     styleMap,
     scriptMap,
     viewItems: views,
     viewRefs: builtViews,
-  })
+  });
 
   // -- assemble page assets --
   const pAssemblePages = builtPages.map((page) =>
-    assembleAndWritePage(page, styleMap, scriptMap)
+    assembleAndWritePage(page, styleMap, scriptMap),
   );
 
-  await Promise.all([
-    builtBackend,
-    builtStaticFiles,
-    ...pAssemblePages,
-  ]);
+  await Promise.all([builtBackend, builtStaticFiles, ...pAssemblePages]);
 }
 
 export async function readManifest(io: Io) {
@@ -82,7 +77,7 @@ export async function discoverAllFiles(
   return (
     await Promise.all(
       siteConfig.siteSections.map(({ root: sectionRoot }) =>
-        incr.work(scanSiteSection, toAbs(sectionRoot))
+        incr.work(scanSiteSection, toAbs(sectionRoot)),
       ),
     )
   ).reduce((acc, next) => ({
@@ -110,9 +105,10 @@ export async function scanSiteSection(io: Io, sectionRoot: string) {
   let scripts: FileItem[] = [];
 
   const sectionPath = (...sub: string[]) => path.join(sectionRoot, ...sub);
-  const rootPrefix = hot.projectSrc === sectionRoot
-    ? ""
-    : path.relative(hot.projectSrc, sectionRoot) + "/";
+  const rootPrefix =
+    hot.projectSrc === sectionRoot
+      ? ""
+      : path.relative(hot.projectSrc, sectionRoot) + "/";
   const kinds = [
     {
       dir: sectionPath("pages"),
@@ -186,12 +182,8 @@ export async function preparePage(io: Io, item: sg.FileItem) {
     theme: pageTheme,
     layout,
   } = await io.import<any>(item.file);
-  if (!Page) {
-    throw new Error("Page is missing a 'default' export.");
-  }
-  if (!metadata) {
-    throw new Error("Page is missing 'meta' export with a title.");
-  }
+  if (!Page) throw new Error("Page is missing a 'default' export.");
+  if (!metadata) throw new Error("Page is missing 'meta' export with a title.");
 
   // -- css --
   if (layout?.theme) pageTheme = layout.theme;
@@ -210,12 +202,12 @@ export async function preparePage(io: Io, item: sg.FileItem) {
   ).then((m) => meta.renderMeta(m));
 
   // -- html --
-  let page = [engine.kElement, Page, {}];
+  let page = render.element(Page);
   if (layout?.default) {
-    page = [engine.kElement, layout.default, { children: page }];
+    page = render.element(layout.default, { children: page });
   }
-  const bodyPromise = engine.ssrAsync(page, {
-    sitegen: sg.initRender(),
+  const bodyPromise = render.async(page, {
+    [sg.userData.key]: sg.initRender(),
   });
 
   const [{ text, addon }, renderedMeta] = await Promise.all([
@@ -235,23 +227,16 @@ export async function preparePage(io: Io, item: sg.FileItem) {
     cssImports,
     theme: theme ?? null,
     styleKey,
-    clientRefs: Array.from(addon.sitegen.scripts),
+    clientRefs: Array.from(addon[sg.userData.key].scripts),
   };
 }
 
 export async function prepareView(io: Io, item: sg.FileItem) {
   const module = await io.import<any>(item.file);
-  if (!module.meta) {
-    throw new Error(`${item.file} is missing 'export const meta'`);
-  }
-  if (!module.default) {
-    throw new Error(`${item.file} is missing a default export.`);
-  }
+  if (!module.meta) throw new Error(`View is missing 'export const meta'`);
+  if (!module.default) throw new Error(`View is missing a default export.`);
   const pageTheme = module.layout?.theme ?? module.theme;
-  const theme: css.Theme = {
-    ...css.defaultTheme,
-    ...pageTheme,
-  };
+  const theme: css.Theme = { ...css.defaultTheme, ...pageTheme };
   const cssImports = Array.from(
     new Set([globalCssPath, ...hot.getCssImports(item.file)]),
     (file) => path.relative(hot.projectSrc, file),
@@ -269,22 +254,14 @@ export async function prepareView(io: Io, item: sg.FileItem) {
 export type PreparedView = Awaited<ReturnType<typeof prepareView>>;
 
 export function prepareInlineCss(
-  items: Array<{
-    styleKey: string;
-    cssImports: string[];
-    theme: css.Theme;
-  }>,
+  items: Array<{ styleKey: string; cssImports: string[]; theme: css.Theme }>,
 ) {
   const map = new Map<string, incr.Ref<string>>();
   for (const { styleKey, cssImports, theme } of items) {
     if (map.has(styleKey)) continue;
     map.set(
       styleKey,
-      incr.work(css.bundleCssFiles, {
-        cssImports,
-        theme,
-        dev: false,
-      }),
+      incr.work(css.bundleCssFiles, { cssImports, theme, dev: false }),
     );
   }
   return map;
@@ -297,29 +274,26 @@ export async function assembleAndWritePage(
   scriptWork: incr.Ref<Record<string, string>>,
 ) {
   const page = await pageWork;
-  return incr.work(
-    async (io, { id, html, meta, styleKey, clientRefs }) => {
-      const inlineCss = await io.readWork(UNWRAP(styleMap.get(styleKey)));
+  return incr.work(async (io, { id, html, meta, styleKey, clientRefs }) => {
+    const inlineCss = await io.readWork(UNWRAP(styleMap.get(styleKey)));
 
-      const scriptIds = clientRefs.map(hot.getScriptId);
-      const scriptMap = await io.readWork(scriptWork);
-      const scripts = scriptIds.map((ref) =>
-        UNWRAP(scriptMap[ref], `Missing script ${ref}`)
-      )
-        .map((x) => `{${x}}`).join("\n");
+    const scriptIds = clientRefs.map(hot.getScriptId);
+    const scriptMap = await io.readWork(scriptWork);
+    const scripts = scriptIds
+      .map((ref) => UNWRAP(scriptMap[ref], `Missing script ${ref}`))
+      .map((x) => `{${x}}`)
+      .join("\n");
 
-      const doc = wrapDocument({
-        body: html,
-        head: meta,
-        inlineCss,
-        scripts,
-      });
-      await io.writeAsset(id, doc, {
-        "Content-Type": "text/html",
-      });
-    },
-    page,
-  );
+    const doc = wrapDocument({
+      body: html,
+      head: meta,
+      inlineCss,
+      scripts,
+    });
+    await io.writeAsset(id, doc, {
+      "Content-Type": "text/html",
+    });
+  }, page);
 }
 
 import * as sg from "#sitegen";
@@ -327,11 +301,10 @@ import * as incr from "./incremental.ts";
 import { Io } from "./incremental.ts";
 import * as bundle from "./bundle.ts";
 import * as css from "./css.ts";
-import * as engine from "./engine/ssr.ts";
+import * as render from "#engine/render";
 import * as hot from "./hot.ts";
 import * as fs from "#sitegen/fs";
 import type { FileItem } from "#sitegen";
 import * as path from "node:path";
 import * as meta from "#sitegen/meta";
-import { Spinner, withSpinner } from "@paperclover/console/Spinner";
 import { wrapDocument } from "./lib/view.ts";
