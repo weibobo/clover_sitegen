@@ -30,4 +30,22 @@ export function addScript(id: ScriptId | { value: ScriptId }) {
   userData.get().scripts.add(typeof id === "string" ? id : id.value);
 }
 
+export function wrapDocument({
+  body,
+  head,
+  inlineCss,
+  scripts,
+}: {
+  head: string;
+  body: string;
+  inlineCss: string;
+  scripts: string;
+}) {
+  return `<!doctype html><html lang=en><head>${head}${
+    inlineCss ? `<style>${inlineCss}</style>` : ""
+  }</head><body>${body}${
+    scripts ? `<script>${scripts}</script>` : ""
+  }</body></html>`;
+}
+
 import * as render from "#engine/render";

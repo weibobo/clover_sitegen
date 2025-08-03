@@ -35,6 +35,11 @@ export async function generate() {
   );
   const routes = await Promise.all([...builtViews, ...builtPages]);
 
+  const viewsAndDynPages: incr.Ref<PageOrView>[] = [
+    ...builtViews,
+    ...builtPages.filter((page) => UNWRAP(page.value).regenerate),
+  ];
+
   // -- page resources --
   const scriptMap = incr.work(bundle.bundleClientJavaScript, {
     clientRefs: routes.flatMap((x) => x.clientRefs),
@@ -49,8 +54,11 @@ export async function generate() {
     platform: "node",
     styleMap,
     scriptMap,
-    viewItems: views,
-    viewRefs: builtViews,
+    viewItems: viewsAndDynPages.map((ref) => {
+      const { id, file, type } = UNWRAP(ref.value);
+      return { id: type === "page" ? `page:${id}` : id, file };
+    }),
+    viewRefs: viewsAndDynPages,
   });
 
   // -- assemble page assets --
@@ -181,6 +189,7 @@ export async function preparePage(io: Io, item: sg.FileItem) {
     meta: metadata,
     theme: pageTheme,
     layout,
+    regenerate,
   } = await io.import<any>(item.file);
   if (!Page) throw new Error("Page is missing a 'default' export.");
   if (!metadata) throw new Error("Page is missing 'meta' export with a title.");
@@ -219,16 +228,36 @@ export async function preparePage(io: Io, item: sg.FileItem) {
       "Page is missing 'meta.title'. " + "All pages need a title tag.",
     );
   }
+
+  // -- regeneration --
+  let regeneration: Regeneration | null = null;
+  if (typeof regenerate?.seconds === "number") {
+    regeneration ??= {};
+    regeneration.seconds = regenerate.seconds;
+  }
+  if (regenerate?.tags) {
+    regeneration ??= {};
+    regeneration.tags = regenerate.tags;
+  }
+
   const styleKey = css.styleKey(cssImports, theme);
   return {
+    type: "page",
     id: item.id,
+    file: item.file,
+    regenerate: regeneration,
     html: text,
     meta: renderedMeta,
     cssImports,
     theme: theme ?? null,
     styleKey,
     clientRefs: Array.from(addon[sg.userData.key].scripts),
-  };
+  } as const;
+}
+
+interface Regeneration {
+  seconds?: number;
+  tags?: string[];
 }
 
 export async function prepareView(io: Io, item: sg.FileItem) {
@@ -243,13 +272,15 @@ export async function prepareView(io: Io, item: sg.FileItem) {
   );
   const styleKey = css.styleKey(cssImports, theme);
   return {
-    file: path.relative(hot.projectRoot, item.file),
+    type: "view",
+    id: item.id,
+    file: item.file,
     cssImports,
     theme,
     clientRefs: hot.getClientScriptRefs(item.file),
     hasLayout: !!module.layout?.default,
     styleKey,
-  };
+  } as const;
 }
 export type PreparedView = Awaited<ReturnType<typeof prepareView>>;
 
@@ -284,7 +315,7 @@ export async function assembleAndWritePage(
       .map((x) => `{${x}}`)
       .join("\n");
 
-    const doc = wrapDocument({
+    const doc = sg.wrapDocument({
       body: html,
       head: meta,
       inlineCss,
@@ -295,6 +326,8 @@ export async function assembleAndWritePage(
     });
   }, page);
 }
+
+export type PageOrView = PreparedPage | PreparedView;
 
 import * as sg from "#sitegen";
 import * as incr from "./incremental.ts";
@@ -307,4 +340,3 @@ import * as fs from "#sitegen/fs";
 import type { FileItem } from "#sitegen";
 import * as path from "node:path";
 import * as meta from "#sitegen/meta";
-import { wrapDocument } from "./lib/view.ts";

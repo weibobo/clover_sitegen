@@ -111,7 +111,7 @@ export type ServerPlatform = "node" | "passthru";
 export interface ServerSideOptions {
   entries: string[];
   viewItems: sg.FileItem[];
-  viewRefs: incr.Ref<PreparedView>[];
+  viewRefs: incr.Ref<PageOrView>[];
   styleMap: Map<string, incr.Ref<string>>;
   scriptMap: incr.Ref<Record<string, string>>;
   platform: ServerPlatform;
@@ -150,118 +150,128 @@ export async function bundleServerJavaScript({
     };
   }, viewItems);
 
-  const wBundles = entries.map(
-    (entry) =>
+  await incr.work(async (io) => {
+    io.writeFile(
+      "../ts/view.d.ts",
       [
-        entry,
-        incr.work(async (io, entry) => {
-          const pkg = await io.readJson<{
-            dependencies: Record<string, string>;
-          }>("package.json");
+        "export interface RegisteredViews {",
+        ...viewItems
+          .filter((view) => !view.id.startsWith("page:"))
+          .map(
+            (view) =>
+              `  ${JSON.stringify(view.id)}: ` +
+              `typeof import(${JSON.stringify(path.relative(".clover/ts", toAbs(view.file)))}),`,
+          ),
+        "}",
+      ].join("\n"),
+    );
+  });
 
-          let magicWord = null as string | null;
-          // -- plugins --
-          const serverPlugins: esbuild.Plugin[] = [
-            virtualFiles({
-              // only add dependency when imported.
-              $views: async () => {
-                const view = await io.readWork(wViewSource);
-                ({ magicWord } = view);
-                return view.file;
-              },
-            }),
-            projectRelativeResolution(),
-            markoViaBuildCache(),
-            {
-              name: "replace client references",
-              setup(b) {
-                b.onLoad({ filter: /\.tsx?$/ }, async ({ path: file }) => ({
-                  contents: hot.resolveClientRefs(
-                    await fs.readFile(file, "utf-8"),
-                    file,
-                  ).code,
-                  loader: path.extname(file).slice(1) as esbuild.Loader,
-                }));
-              },
-            },
-            {
-              name: "mark css external",
-              setup(b) {
-                b.onResolve({ filter: /\.css$/ }, () => ({
-                  path: ".",
-                  namespace: "dropped",
-                }));
-                b.onLoad({ filter: /./, namespace: "dropped" }, () => ({
-                  contents: "",
-                }));
-              },
-            },
-          ];
+  const wBundles = entries.map((entry) =>
+    incr.work(async (io, entry) => {
+      const pkg = await io.readJson<{
+        dependencies: Record<string, string>;
+      }>("package.json");
 
-          const { metafile, outputFiles } = await esbuild.build({
-            bundle: true,
-            chunkNames: "c.[hash]",
-            entryNames: path.basename(entry, path.extname(entry)),
-            entryPoints: [
-              path.join(
-                import.meta.dirname,
-                "backend/entry-" + platform + ".ts",
-              ),
-            ],
-            platform: "node",
-            format: "esm",
-            minify: false,
-            outdir: "out!",
-            plugins: serverPlugins,
-            splitting: true,
-            logLevel: "silent",
-            write: false,
-            metafile: true,
-            jsx: "automatic",
-            jsxImportSource: "#engine",
-            jsxDev: false,
-            define: {
-              MIME_INLINE_DATA: JSON.stringify(mime.rawEntriesText),
-              "globalThis.CLOVER_SERVER_ENTRY": JSON.stringify(entry),
-            },
-            external: Object.keys(pkg.dependencies).filter(
-              (x) => !x.startsWith("@paperclover"),
-            ),
-          });
-          await trackEsbuild(io, metafile);
+      let magicWord = null as string | null;
+      // -- plugins --
+      const serverPlugins: esbuild.Plugin[] = [
+        virtualFiles({
+          // only add dependency when imported.
+          $views: async () => {
+            const view = await io.readWork(wViewSource);
+            ({ magicWord } = view);
+            return view.file;
+          },
+        }),
+        projectRelativeResolution(),
+        markoViaBuildCache(),
+        {
+          name: "replace client references",
+          setup(b) {
+            b.onLoad({ filter: /\.tsx?$/ }, async ({ path: file }) => ({
+              contents: hot.resolveClientRefs(
+                await fs.readFile(file, "utf-8"),
+                file,
+              ).code,
+              loader: path.extname(file).slice(1) as esbuild.Loader,
+            }));
+          },
+        },
+        {
+          name: "mark css external",
+          setup(b) {
+            b.onResolve({ filter: /\.css$/ }, () => ({
+              path: ".",
+              namespace: "dropped",
+            }));
+            b.onLoad({ filter: /./, namespace: "dropped" }, () => ({
+              contents: "",
+            }));
+          },
+        },
+      ];
 
-          let fileWithMagicWord: {
-            bytes: Buffer;
-            basename: string;
-            magicWord: string;
-          } | null = null;
-          for (const output of outputFiles) {
-            const basename = output.path.replace(/^.*?!(?:\/|\\)/, "");
-            const key = "out!/" + basename.replaceAll("\\", "/");
-            // If this contains the generated "$views" file, then
-            // mark this file as the one for replacement. Because
-            // `splitting` is `true`, esbuild will not emit this
-            // file in more than one chunk.
-            if (
-              magicWord &&
-              metafile.outputs[key].inputs["framework/lib/view.ts"]
-            ) {
-              ASSERT(!fileWithMagicWord);
-              fileWithMagicWord = {
-                basename,
-                bytes: Buffer.from(output.contents),
-                magicWord,
-              };
-            } else {
-              io.writeFile(basename, Buffer.from(output.contents));
-            }
-          }
-          return fileWithMagicWord;
-        }, entry),
-      ] as const,
+      const { metafile, outputFiles } = await esbuild.build({
+        bundle: true,
+        chunkNames: "c.[hash]",
+        entryNames: path.basename(entry, path.extname(entry)),
+        entryPoints: [
+          path.join(import.meta.dirname, "backend/entry-" + platform + ".ts"),
+        ],
+        platform: "node",
+        format: "esm",
+        minify: false,
+        outdir: "out!",
+        plugins: serverPlugins,
+        splitting: true,
+        logLevel: "silent",
+        write: false,
+        metafile: true,
+        jsx: "automatic",
+        jsxImportSource: "#engine",
+        jsxDev: false,
+        define: {
+          MIME_INLINE_DATA: JSON.stringify(mime.rawEntriesText),
+          "globalThis.CLOVER_SERVER_ENTRY": JSON.stringify(entry),
+        },
+        external: Object.keys(pkg.dependencies).filter(
+          (x) => !x.startsWith("@paperclover"),
+        ),
+      });
+      await trackEsbuild(io, metafile);
+
+      let fileWithMagicWord: {
+        bytes: Buffer;
+        basename: string;
+        magicWord: string;
+      } | null = null;
+      for (const output of outputFiles) {
+        const basename = output.path.replace(/^.*?!(?:\/|\\)/, "");
+        const key = "out!/" + basename.replaceAll("\\", "/");
+        // If this contains the generated "$views" file, then
+        // mark this file as the one for replacement. Because
+        // `splitting` is `true`, esbuild will not emit this
+        // file in more than one chunk.
+        if (
+          magicWord &&
+          metafile.outputs[key].inputs["framework/lib/view.ts"]
+        ) {
+          ASSERT(!fileWithMagicWord);
+          fileWithMagicWord = {
+            basename,
+            bytes: Buffer.from(output.contents),
+            magicWord,
+          };
+        } else {
+          io.writeFile(basename, Buffer.from(output.contents));
+        }
+      }
+      return fileWithMagicWord;
+    }, entry),
   );
 
-  const wProcessed = wBundles.map(async ([entry, wBundle]) => {
+  const wProcessed = wBundles.map(async (wBundle) => {
     if (!(await wBundle)) return;
     await incr.work(async (io) => {
       // Only the reachable resources need to be read and inserted into the bundle.
@@ -322,3 +332,4 @@ import * as fs from "#sitegen/fs";
 import * as mime from "#sitegen/mime";
 import * as incr from "./incremental.ts";
 import * as sg from "#sitegen";
+import type { PageOrView } from "./generate.ts";

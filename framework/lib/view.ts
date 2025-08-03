@@ -1,3 +1,22 @@
+// The "view" system allows rendering dynamic pages within backends.
+// This is done by scanning all `views` dirs, bundling their client
+// resources, and then providing `renderView` which renders a page.
+//
+// This system also implements page regeneration.
+let codegen: Codegen;
+try {
+  codegen = require("$views");
+} catch {
+  throw new Error("Can only import '#sitegen/view' in backends.");
+}
+
+// Generated in `bundle.ts`
+export interface Codegen {
+  views: Record<ViewKey, View>;
+  scripts: Record<string, string>;
+  regenTtls: Ttl[];
+  regenTags: Record<string, ViewKey[]>;
+}
 export interface View {
   component: render.Component;
   meta:
@@ -7,23 +26,30 @@ export interface View {
   inlineCss: string;
   scripts: Record<string, string>;
 }
+export interface Ttl {
+  seconds: number;
+  key: ViewKey;
+}
+type ViewKey = keyof ViewMap;
 
-let views: Record<string, View> = null!;
-let scripts: Record<string, string> = null!;
-
-export async function renderView(
+export async function renderView<K extends ViewKey>(
   context: hono.Context,
-  id: string,
-  props: Record<string, unknown>,
+  id: K,
+  props: PropsFromModule<ViewMap[K]>,
 ) {
   return context.html(await renderViewToString(id, { context, ...props }));
 }
 
-export async function renderViewToString(
-  id: string,
-  props: Record<string, unknown>,
+type PropsFromModule<M extends any> = M extends {
+  default: (props: infer T) => render.Node;
+}
+  ? T
+  : never;
+
+export async function renderViewToString<K extends ViewKey>(
+  id: K,
+  props: PropsFromModule<ViewMap[K]>,
 ) {
-  views ?? ({ views, scripts } = require("$views"));
   // The view contains pre-bundled CSS and scripts, but keeps the scripts
   // separate for run-time dynamic scripts. For example, the file viewer
   // includes the canvas for the current page, but only the current page.
@@ -32,7 +58,7 @@ export async function renderViewToString(
     inlineCss,
     layout,
     meta: metadata,
-  }: View = UNWRAP(views[id], `Missing view ${id}`);
+  }: View = UNWRAP(codegen.views[id], `Missing view ${id}`);
 
   // -- metadata --
   const renderedMetaPromise = Promise.resolve(
@@ -48,20 +74,16 @@ export async function renderViewToString(
   } = await render.async(page, { [sg.userData.key]: sg.initRender() });
 
   // -- join document and send --
-  return wrapDocument({
+  return sg.wrapDocument({
     body,
     head: await renderedMetaPromise,
     inlineCss,
     scripts: joinScripts(
       Array.from(sitegen.scripts, (id) =>
-        UNWRAP(scripts[id], `Missing script ${id}`),
+        UNWRAP(codegen.scripts[id], `Missing script ${id}`),
       ),
     ),
   });
-}
-
-export function provideViewData(v: typeof views, s: typeof scripts) {
-  (views = v), (scripts = s);
 }
 
 export function joinScripts(scriptSources: string[]) {
@@ -70,26 +92,8 @@ export function joinScripts(scriptSources: string[]) {
   if (length === 1) return scriptSources[0];
   return scriptSources.map((source) => `{${source}}`).join(";");
 }
-
-export function wrapDocument({
-  body,
-  head,
-  inlineCss,
-  scripts,
-}: {
-  head: string;
-  body: string;
-  inlineCss: string;
-  scripts: string;
-}) {
-  return `<!doctype html><html lang=en><head>${head}${
-    inlineCss ? `<style>${inlineCss}</style>` : ""
-  }</head><body>${body}${
-    scripts ? `<script>${scripts}</script>` : ""
-  }</body></html>`;
-}
-
 import * as meta from "./meta.ts";
 import type * as hono from "#hono";
 import * as render from "#engine/render";
 import * as sg from "./sitegen.ts";
+import type { RegisteredViews as ViewMap } from "../../.clover/ts/view.d.ts";
