@@ -19,8 +19,6 @@ export const load = createRequire(
 };
 export const { cache } = load;
 
-load<any>("source-map-support").install({ hookRequire: true });
-
 // Register extensions by overwriting `require.extensions`
 const require = load;
 const exts = require.extensions;
