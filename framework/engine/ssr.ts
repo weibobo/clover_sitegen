@@ -13,6 +13,7 @@ export function ssrSync<A extends Addons>(node: Node, addon: A = {} as A) {
   const resolved = resolveNode(r, node);
   return { text: renderNode(resolved), addon };
 }
+export { ssrSync as sync };
 
 export function ssrAsync<A extends Addons>(node: Node, addon: A = {} as A) {
   const r = initRender(true, addon);
@@ -20,7 +21,7 @@ export function ssrAsync<A extends Addons>(node: Node, addon: A = {} as A) {
   if (r.async === 0) {
     return Promise.resolve({ text: renderNode(resolved), addon });
   }
-  const { resolve, reject, promise } = Promise.withResolvers<Result>();
+  const { resolve, reject, promise } = Promise.withResolvers<Result<A>>();
   r.asyncDone = () => {
     const rejections = r.rejections;
     if (!rejections) return resolve({ text: renderNode(resolved), addon });
@@ -29,6 +30,7 @@ export function ssrAsync<A extends Addons>(node: Node, addon: A = {} as A) {
   };
   return promise;
 }
+export { ssrAsync as async };
 
 /** Inline HTML into a render without escaping it */
 export function html(rawText: ResolvedNode): DirectHtml {

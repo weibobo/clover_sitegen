@@ -6,12 +6,7 @@ globalThis.UNWRAP = (t, ...args) => {
   }
   return t;
 };
-globalThis.ASSERT = (t, ...args) => {
-  if (!t) {
-    throw new Error(
-      args.length > 0 ? util.format(...args) : "Assertion Failed",
-    );
-  }
-};
+globalThis.ASSERT = assert.ok;
 
 import * as util from "node:util";
+import * as assert from 'node:assert'

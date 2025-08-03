@@ -1,5 +1,7 @@
+type Awaitable<T> = T | Promise<T>;
+
 export function virtualFiles(
-  map: Record<string, string | esbuild.OnLoadResult>,
+  map: Record<string, string | esbuild.OnLoadResult | (() => Awaitable<string | esbuild.OnLoadResult>)>,
 ) {
   return {
     name: "clover vfs",
@@ -18,8 +20,9 @@ export function virtualFiles(
       );
       b.onLoad(
         { filter: /./, namespace: "vfs" },
-        ({ path }) => {
-          const entry = map[path];
+        async ({ path }) => {
+          let entry = map[path];
+          if (typeof entry === 'function') entry = await entry();
           return ({
             resolveDir: ".",
             loader: "ts",
@@ -73,7 +76,42 @@ export function projectRelativeResolution(root = process.cwd() + "/src") {
   } satisfies esbuild.Plugin;
 }
 
+export function markoViaBuildCache(): esbuild.Plugin {
+  return {
+    name: "marko via build cache",
+    setup(b) {
+      b.onLoad(
+        { filter: /\.marko$/ },
+        async ({ path: file }) => {
+          const cacheEntry = markoCache.get(file);
+          if (!cacheEntry) {
+            if (!fs.existsSync(file)) {
+              console.warn(`File does not exist: ${file}`);
+            }
+            console.log(markoCache.keys());
+            throw new Error("Marko file not in cache: " + file);
+          }
+          return ({
+            loader: "ts",
+            contents: cacheEntry.src,
+            resolveDir: path.dirname(file),
+          });
+        },
+      );
+    },
+  };
+}
+
+export function isIgnoredSource(source: string) {
+  return source.includes("<define:") ||
+    source.startsWith("vfs:") ||
+    source.startsWith("dropped:") ||
+    source.includes("node_modules")
+}
+
 import * as esbuild from "esbuild";
 import * as string from "#sitegen/string";
 import * as path from "node:path";
-import * as hot from "./hot.ts";
+import * as fs from "#sitegen/fs";
+import * as incr from "./incremental.ts";
+import * as hot from "./hot.ts";import { markoCache } from "./marko.ts";

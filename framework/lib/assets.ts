@@ -69,7 +69,7 @@ export function etagMatches(etag: string, ifNoneMatch: string) {
   return ifNoneMatch === etag || ifNoneMatch.split(/,\s*/).indexOf(etag) > -1;
 }
 
-function subarrayAsset([start, end]: View) {
+function subarrayAsset([start, end]: BufferView) {
   return assets!.buf.subarray(start, end);
 }
 
@@ -115,6 +115,6 @@ process.on("message", (msg: any) => {
 import * as fs from "#sitegen/fs";
 import type { Context, Next } from "hono";
 import type { StatusCode } from "hono/utils/http-status";
-import type { BuiltAsset, BuiltAssetMap, View } from "../incremental.ts";
+import type { BuiltAsset, BuiltAssetMap, BufferView } from "../incremental.ts";
 import { Buffer } from "node:buffer";
 import * as path from "node:path";

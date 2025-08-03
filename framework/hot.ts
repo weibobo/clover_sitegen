@@ -19,6 +19,8 @@ export const load = createRequire(
 };
 export const { cache } = load;
 
+load<any>("source-map-support").install({hookRequire: true});
+
 // Register extensions by overwriting `require.extensions`
 const require = load;
 const exts = require.extensions;
@@ -42,8 +44,7 @@ export function getFileStat(filepath: string) {
 }
 
 function shouldTrackPath(filename: string) {
-  return !filename.includes("node_modules") &&
-    !filename.includes(import.meta.dirname);
+  return !filename.includes("node_modules");
 }
 
 const Module = load<typeof import("node:module")>("node:module");
@@ -59,11 +60,12 @@ Module.prototype._compile = function (
     filename,
     format,
   );
-  const stat = fs.statSync(filename);
   if (shouldTrackPath(filename)) {
+    const stat = fs.statSync(filename);
     const cssImportsMaybe: string[] = [];
     const imports: string[] = [];
-    for (const { filename: file, cloverClientRefs } of this.children) {
+    for (const childModule of this.children) {
+      const { filename: file, cloverClientRefs } = childModule;
       if (file.endsWith(".css")) cssImportsMaybe.push(file);
       else {
         const child = fileStats.get(file);
@@ -71,6 +73,7 @@ Module.prototype._compile = function (
         const { cssImportsRecursive } = child;
         if (cssImportsRecursive) cssImportsMaybe.push(...cssImportsRecursive);
         imports.push(file);
+        (childModule.cloverImporters ??= []).push(this);
         if (cloverClientRefs && cloverClientRefs.length > 0) {
           (this.cloverClientRefs ??= [])
             .push(...cloverClientRefs);
@@ -82,7 +85,7 @@ Module.prototype._compile = function (
         ? Array.from(new Set(cssImportsMaybe))
         : null,
       imports,
-      lastModified: stat.mtimeMs,
+      lastModified: Math.floor(stat.mtimeMs),
     });
   }
   return result;
@@ -113,7 +116,7 @@ function loadEsbuild(module: NodeJS.Module, filepath: string) {
 interface LoadOptions {
   scannedClientRefs?: string[];
 }
-function loadEsbuildCode(
+export function loadEsbuildCode(
   module: NodeJS.Module,
   filepath: string,
   src: string,
@@ -139,7 +142,7 @@ function loadEsbuildCode(
       import.meta.url = ${JSON.stringify(pathToFileURL(filepath).toString())};
       import.meta.dirname = ${JSON.stringify(path.dirname(filepath))};
       import.meta.filename = ${JSON.stringify(filepath)};
-    `.trim().replace(/\n/g, "") + src;
+    `.trim().replace(/[\n\s]/g, "") + src;
   }
   src = esbuild.transformSync(src, {
     loader,
@@ -149,11 +152,12 @@ function loadEsbuildCode(
     jsxImportSource: "#ssr",
     jsxDev: true,
     sourcefile: filepath,
+    sourcemap: 'inline',
   }).code;
   return module._compile(src, filepath, "commonjs");
 }
 
-function resolveClientRef(sourcePath: string, ref: string) {
+export function resolveClientRef(sourcePath: string, ref: string) {
   const filePath = resolveFrom(sourcePath, ref);
   if (
     !filePath.endsWith(".client.ts") &&
@@ -164,44 +168,10 @@ function resolveClientRef(sourcePath: string, ref: string) {
   return path.relative(projectSrc, filePath);
 }
 
-// TODO: extract the marko compilation tools out, lazy load them
-export interface MarkoCacheEntry {
-  src: string;
-  scannedClientRefs: string[];
-}
-export const markoCache = new Map<string, MarkoCacheEntry>();
+let lazyMarko: typeof import('./marko.ts') | null = null;
 function loadMarko(module: NodeJS.Module, filepath: string) {
-  let cache = markoCache.get(filepath);
-  if (!cache) {
-    let src = fs.readFileSync(filepath, "utf8");
-    // A non-standard thing here is Clover Sitegen implements
-    // its own client side scripting stuff, so it overrides
-    // bare client import statements to it's own usage.
-    const scannedClientRefs = new Set<string>();
-    if (src.match(/^\s*client\s+import\s+["']/m)) {
-      src = src.replace(
-        /^\s*client\s+import\s+("[^"]+"|'[^']+')[^\n]+/m,
-        (_, src) => {
-          const ref = JSON.parse(`"${src.slice(1, -1)}"`);
-          const resolved = resolveClientRef(filepath, ref);
-          scannedClientRefs.add(resolved);
-          return `<CloverScriptInclude=${
-            JSON.stringify(getScriptId(resolved))
-          } />`;
-        },
-      ) + '\nimport { addScript as CloverScriptInclude } from "#sitegen";\n';
-    }
-
-    src = marko.compileSync(src, filepath).code;
-    src = src.replace("marko/debug/html", "#ssr/marko");
-    cache = { src, scannedClientRefs: Array.from(scannedClientRefs) };
-    markoCache.set(filepath, cache);
-  }
-
-  const { src, scannedClientRefs } = cache;
-  return loadEsbuildCode(module, filepath, src, {
-    scannedClientRefs,
-  });
+  lazyMarko ??= require<typeof import('./marko.ts')>("./framework/marko.ts");
+  lazyMarko.loadMarko(module, filepath);
 }
 
 function loadMdx(module: NodeJS.Module, filepath: string) {
@@ -224,10 +194,14 @@ export function reloadRecursive(filepath: string) {
 }
 
 export function unload(filepath: string) {
+  lazyMarko?.markoCache.delete(filepath)
   filepath = path.resolve(filepath);
-  const existing = cache[filepath];
-  if (existing) delete cache[filepath];
-  fileStats.delete(filepath);
+  const module = cache[filepath];
+  if (!module) return;
+  delete cache[filepath];
+  for (const importer of module.cloverImporters ?? []) {
+    unload(importer.filename);
+  }
 }
 
 function deleteRecursiveInner(id: string, module: any) {
@@ -326,6 +300,7 @@ declare global {
     interface Module {
       cloverClientRefs?: string[];
       cloverSourceCode?: string;
+      cloverImporters?: Module[],
 
       _compile(
         this: NodeJS.Module,
@@ -343,11 +318,10 @@ declare module "node:module" {
   ): unknown;
 }
 
-import * as fs from "./lib/fs.ts";
+import * as fs from "#sitegen/fs";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
-import * as marko from "@marko/compiler";
 import { createRequire } from "node:module";
 import * as mdx from "@mdx-js/mdx";
 import * as self from "./hot.ts";
