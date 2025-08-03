@@ -28,10 +28,8 @@
     "#debug": "./framework/debug.safe.ts",
     "#sitegen": "./framework/lib/sitegen.ts",
     "#sitegen/*": "./framework/lib/*.ts",
-    "#ssr": "./framework/engine/ssr.ts",
-    "#ssr/jsx-dev-runtime": "./framework/engine/jsx-runtime.ts",
-    "#ssr/jsx-runtime": "./framework/engine/jsx-runtime.ts",
-    "#ssr/marko": "./framework/engine/marko-runtime.ts",
+    "#engine/jsx-dev-runtime": "./framework/engine/jsx-runtime.ts",
+    "#engine/*": "./framework/engine/*.ts",
     "#marko/html": {
       "types": "marko/html",
       "production": "marko/production",

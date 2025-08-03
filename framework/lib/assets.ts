@@ -11,30 +11,22 @@ export async function reload() {
     fs.readFile(path.join(import.meta.dirname, "static.json"), "utf8"),
     fs.readFile(path.join(import.meta.dirname, "static.blob")),
   ]);
-  assets = {
-    map: JSON.parse(map),
-    buf,
-  };
+  return (assets = { map: JSON.parse(map), buf });
 }
 
-export async function reloadSync() {
+export function reloadSync() {
   const map = fs.readFileSync(
     path.join(import.meta.dirname, "static.json"),
     "utf8",
   );
   const buf = fs.readFileSync(path.join(import.meta.dirname, "static.blob"));
-  assets = {
-    map: JSON.parse(map),
-    buf,
-  };
+  return (assets = { map: JSON.parse(map), buf });
 }
 
 export async function middleware(c: Context, next: Next) {
   if (!assets) await reload();
   const asset = assets!.map[c.req.path];
-  if (asset) {
-    return assetInner(c, asset, 200);
-  }
+  if (asset) return assetInner(c, asset, 200);
   return next();
 }
 
@@ -56,13 +48,11 @@ export async function serveAsset(
   id: StaticPageId,
   status: StatusCode,
 ) {
-  assets ?? await reload();
-  return assetInner(c, assets!.map[id], status);
+  return assetInner(c, (assets ?? (await reload())).map[id], status);
 }
 
 export function hasAsset(id: string) {
-  if (!assets) reloadSync();
-  return assets!.map[id] !== undefined;
+  return (assets ?? reloadSync()).map[id] !== undefined;
 }
 
 export function etagMatches(etag: string, ifNoneMatch: string) {
@@ -78,13 +68,13 @@ function assetInner(c: Context, asset: BuiltAsset, status: StatusCode) {
   if (ifnonematch) {
     const etag = asset.headers.ETag;
     if (etagMatches(etag, ifnonematch)) {
-      return c.res = new Response(null, {
+      return (c.res = new Response(null, {
         status: 304,
         statusText: "Not Modified",
         headers: {
           ETag: etag,
         },
-      });
+      }));
     }
   }
   const acceptEncoding = c.req.header("Accept-Encoding") ?? "";
@@ -105,7 +95,7 @@ function assetInner(c: Context, asset: BuiltAsset, status: StatusCode) {
   } else {
     body = subarrayAsset(asset.raw);
   }
-  return c.res = new Response(body, { headers, status });
+  return (c.res = new Response(body, { headers, status }));
 }
 
 process.on("message", (msg: any) => {

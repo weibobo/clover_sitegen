@@ -3,7 +3,7 @@
 this repository contains clover's "sitegen" framework, which is a set of tools
 that assist building websites. these tools power <https://paperclover.net>.
 
-- **HTML "Server Side Rendering") engine written from scratch.** (~500 lines)
+- **HTML ("Server Side Rendering") engine written from scratch.** (~500 lines)
   - A more practical JSX runtime (`class` instead of `className`, built-in
     `clsx`, `html()` helper over `dangerouslySetInnerHTML` prop, etc).
   - Integration with [Marko] for concisely written components.
@@ -57,18 +57,10 @@ my development machine, for example, is Dell Inspiron 7348 with Core i7
 
     # production generation
     node run generate
-    node .clover/out/server
+    node .clover/o/backend
 
     # "development" watch mode
     node run watch
-
-<!-- `repl.js` will open a read-eval-print-loop where plugin state is cached (on my -->
-<!-- 2014 dev laptop, startup time is 600-1000ms). every file in `framework` and -->
-<!-- `src` besides `hot.ts` can be edited and quickly re-run. for example, to run -->
-<!-- `framework/generate.ts`, you can type "generate" into the shell. since -->
-<!-- top-level await is not supported (plugins are built on `require` as Node has -->
-<!-- poor module support), CLIs can include a `main` function, which is executed -->
-<!-- when the REPL runs it. -->
 
 for unix systems, the provided `flake.nix` can be used with `nix develop` to
 open a shell with all needed system dependencies.

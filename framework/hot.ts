@@ -19,7 +19,7 @@ export const load = createRequire(
 };
 export const { cache } = load;
 
-load<any>("source-map-support").install({hookRequire: true});
+load<any>("source-map-support").install({ hookRequire: true });
 
 // Register extensions by overwriting `require.extensions`
 const require = load;
@@ -75,15 +75,15 @@ Module.prototype._compile = function (
         imports.push(file);
         (childModule.cloverImporters ??= []).push(this);
         if (cloverClientRefs && cloverClientRefs.length > 0) {
-          (this.cloverClientRefs ??= [])
-            .push(...cloverClientRefs);
+          (this.cloverClientRefs ??= []).push(...cloverClientRefs);
         }
       }
     }
     fileStats.set(filename, {
-      cssImportsRecursive: cssImportsMaybe.length > 0
-        ? Array.from(new Set(cssImportsMaybe))
-        : null,
+      cssImportsRecursive:
+        cssImportsMaybe.length > 0
+          ? Array.from(new Set(cssImportsMaybe))
+          : null,
       imports,
       lastModified: Math.floor(stat.mtimeMs),
     });
@@ -100,7 +100,8 @@ Module._resolveFilename = (...args) => {
       return require.resolve(replacedPath, { paths: [projectSrc] });
     } catch (err: any) {
       if (
-        err.code === "MODULE_NOT_FOUND" && (err?.requireStack?.length ?? 0) <= 1
+        err.code === "MODULE_NOT_FOUND" &&
+        (err?.requireStack?.length ?? 0) <= 1
       ) {
         err.message.replace(replacedPath, args[0]);
       }
@@ -138,45 +139,45 @@ export function loadEsbuildCode(
     src = code;
   }
   if (src.includes("import.meta")) {
-    src = `
-      import.meta.url = ${JSON.stringify(pathToFileURL(filepath).toString())};
-      import.meta.dirname = ${JSON.stringify(path.dirname(filepath))};
-      import.meta.filename = ${JSON.stringify(filepath)};
-    `.trim().replace(/[\n\s]/g, "") + src;
+    src =
+      `
+        import.meta.url = ${JSON.stringify(pathToFileURL(filepath).toString())};
+        import.meta.dirname = ${JSON.stringify(path.dirname(filepath))};
+        import.meta.filename = ${JSON.stringify(filepath)};
+      `
+        .trim()
+        .replace(/[\n\s]/g, "") + src;
   }
   src = esbuild.transformSync(src, {
     loader,
     format: "cjs",
     target: "esnext",
     jsx: "automatic",
-    jsxImportSource: "#ssr",
+    jsxImportSource: "#engine",
     jsxDev: true,
     sourcefile: filepath,
-    sourcemap: 'inline',
+    sourcemap: "inline",
   }).code;
   return module._compile(src, filepath, "commonjs");
 }
 
 export function resolveClientRef(sourcePath: string, ref: string) {
   const filePath = resolveFrom(sourcePath, ref);
-  if (
-    !filePath.endsWith(".client.ts") &&
-    !filePath.endsWith(".client.tsx")
-  ) {
+  if (!filePath.endsWith(".client.ts") && !filePath.endsWith(".client.tsx")) {
     throw new Error("addScript must be a .client.ts or .client.tsx");
   }
   return path.relative(projectSrc, filePath);
 }
 
-let lazyMarko: typeof import('./marko.ts') | null = null;
+let lazyMarko: typeof import("./marko.ts") | null = null;
 function loadMarko(module: NodeJS.Module, filepath: string) {
-  lazyMarko ??= require<typeof import('./marko.ts')>("./framework/marko.ts");
+  lazyMarko ??= require<typeof import("./marko.ts")>("./framework/marko.ts");
   lazyMarko.loadMarko(module, filepath);
 }
 
 function loadMdx(module: NodeJS.Module, filepath: string) {
   const input = fs.readFileSync(filepath);
-  const out = mdx.compileSync(input, { jsxImportSource: "#ssr" }).value;
+  const out = mdx.compileSync(input, { jsxImportSource: "#engine" }).value;
   const src = typeof out === "string" ? out : Buffer.from(out).toString("utf8");
   return loadEsbuildCode(module, filepath, src);
 }
@@ -194,7 +195,7 @@ export function reloadRecursive(filepath: string) {
 }
 
 export function unload(filepath: string) {
-  lazyMarko?.markoCache.delete(filepath)
+  lazyMarko?.markoCache.delete(filepath);
   filepath = path.resolve(filepath);
   const module = cache[filepath];
   if (!module) return;
@@ -291,8 +292,9 @@ export function resolveClientRefs(
 }
 
 export function getScriptId(file: string) {
-  return (path.isAbsolute(file) ? path.relative(projectSrc, file) : file)
-    .replaceAll("\\", "/");
+  return (
+    path.isAbsolute(file) ? path.relative(projectSrc, file) : file
+  ).replaceAll("\\", "/");
 }
 
 declare global {
@@ -300,7 +302,7 @@ declare global {
     interface Module {
       cloverClientRefs?: string[];
       cloverSourceCode?: string;
-      cloverImporters?: Module[],
+      cloverImporters?: Module[];
 
       _compile(
         this: NodeJS.Module,
@@ -312,10 +314,7 @@ declare global {
   }
 }
 declare module "node:module" {
-  export function _resolveFilename(
-    id: string,
-    parent: NodeJS.Module,
-  ): unknown;
+  export function _resolveFilename(id: string, parent: NodeJS.Module): unknown;
 }
 
 import * as fs from "#sitegen/fs";

@@ -1,37 +1,37 @@
-export const Fragment = ({ children }: { children: engine.Node[] }) => children;
+export const Fragment = ({ children }: { children: render.Node[] }) => children;
 
 export function jsx(
-  type: string | engine.Component,
+  type: string | render.Component,
   props: Record<string, unknown>,
-): engine.Element {
+): render.Element {
   if (typeof type !== "function" && typeof type !== "string") {
-    throw new Error("Invalid component type: " + engine.inspect(type));
+    throw new Error("Invalid component type: " + render.inspect(type));
   }
-  return [engine.kElement, type, props];
+  return [render.kElement, type, props];
 }
 
 export function jsxDEV(
-  type: string | engine.Component,
+  type: string | render.Component,
   props: Record<string, unknown>,
   // Unused with the clover engine
   _key: string,
   // Unused with the clover engine
   _isStaticChildren: boolean,
-  source: engine.SrcLoc,
-): engine.Element {
+  source: render.SrcLoc,
+): render.Element {
   const { fileName, lineNumber, columnNumber } = source;
 
   // Assert the component type is valid to render.
   if (typeof type !== "function" && typeof type !== "string") {
     throw new Error(
       `Invalid component type at ${fileName}:${lineNumber}:${columnNumber}: ` +
-        engine.inspect(type) +
+        render.inspect(type) +
         ". Clover SSR element must be a function or string",
     );
   }
 
   // Construct an `ssr.Element`
-  return [engine.kElement, type, props, "", source];
+  return [render.kElement, type, props, "", source];
 }
 
 // jsxs
@@ -45,10 +45,10 @@ declare global {
     interface ElementChildrenAttribute {
       children: Node;
     }
-    type Element = engine.Element;
-    type ElementType = keyof IntrinsicElements | engine.Component;
-    type ElementClass = ReturnType<engine.Component>;
+    type Element = render.Element;
+    type ElementType = keyof IntrinsicElements | render.Component;
+    type ElementClass = ReturnType<render.Component>;
   }
 }
 
-import * as engine from "./ssr.ts";
+import * as render from "./render.ts";

@@ -113,7 +113,7 @@ function highlightLines({
       const str = lines[i].slice(token.startIndex, token.endIndex);
       if (str.trim().length === 0) {
         // Emit but do not consider scope changes
-        html += ssr.escapeHtml(str);
+        html += render.escapeHtml(str);
         continue;
       }
 
@@ -122,7 +122,7 @@ function highlightLines({
         if (lastHtmlStyle) html += "</span>";
         if (style) html += `<span class='${style}'>`;
       }
-      html += ssr.escapeHtml(str);
+      html += render.escapeHtml(str);
       lastHtmlStyle = style;
     }
     html += "\n";
@@ -197,4 +197,4 @@ import * as fs from "#sitegen/fs";
 import * as path from "node:path";
 import * as oniguruma from "vscode-oniguruma";
 import * as textmate from "vscode-textmate";
-import * as ssr from "#ssr";
+import * as render from "#engine/render";
