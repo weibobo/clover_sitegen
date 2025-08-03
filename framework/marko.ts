@@ -1,3 +1,4 @@
+console.log("MARKO");
 export interface MarkoCacheEntry {
   src: string;
   scannedClientRefs: string[];
@@ -7,6 +8,7 @@ export const markoCache = new Map<string, MarkoCacheEntry>();
 
 export function loadMarko(module: NodeJS.Module, filepath: string) {
   let cache = markoCache.get(filepath);
+  console.log({ filepath, has: !!cache })
   if (!cache) {
     let src = fs.readFileSync(filepath, "utf8");
     // A non-standard thing here is Clover Sitegen implements

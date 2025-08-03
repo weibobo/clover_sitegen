@@ -194,11 +194,11 @@ export function reloadRecursive(filepath: string) {
 }
 
 export function unload(filepath: string) {
+  lazyMarko?.markoCache.delete(filepath)
   filepath = path.resolve(filepath);
   const module = cache[filepath];
   if (!module) return;
   delete cache[filepath];
-  lazyMarko?.markoCache.delete(filepath)
   for (const importer of module.cloverImporters ?? []) {
     unload(importer.filename);
   }

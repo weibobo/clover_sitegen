@@ -35,10 +35,10 @@ function onSubprocessClose(code: number | null, signal: string | null) {
   console.error(`Backend process exited with ${status}`);
 }
 
-function rebuild(files: string[]) {
-  for (const file of files) {
-    incr.invalidate(file);
-  }
+async function rebuild(files: string[]) {
+  const hasInvalidated = files.length === 0
+    || (await Promise.all(files.map(incr.invalidate))).some(Boolean);
+  if (!hasInvalidated) return;
   incr.compile(generate.generate).then(({
     watchFiles,
     newOutputs,
