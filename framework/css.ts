@@ -40,11 +40,6 @@ export function preprocess(css: string, theme: Theme): string {
   );
 }
 
-export interface Output {
-  text: string;
-  sources: string[];
-}
-
 export function styleKey(
   cssImports: string[],
   theme: Theme,
@@ -60,11 +55,14 @@ export function styleKey(
 }
 
 export async function bundleCssFiles(
-  cssImports: string[],
-  theme: Theme,
-  dev: boolean = false,
-): Promise<Output> {
-  cssImports = cssImports.map((file) => path.resolve(hot.projectSrc, file));
+  io: Io,
+  { cssImports, theme, dev }: {
+    cssImports: string[],
+    theme: Theme,
+    dev: boolean,
+  }
+) {
+  cssImports = await Promise.all(cssImports.map((file) => io.trackFile('src/' + file)));
   const plugin = {
     name: "clover css",
     setup(b) {
@@ -106,15 +104,11 @@ export async function bundleCssFiles(
     throw new AggregateError(warnings, "CSS Build Failed");
   }
   if (outputFiles.length > 1) throw new Error("Too many output files");
-  return {
-    text: outputFiles[0].text,
-    sources: Object.keys(metafile.outputs["$input$.css"].inputs)
-      .filter((x) => !x.startsWith("vfs:")),
-  };
+  return outputFiles[0].text;
 }
 
 import * as esbuild from "esbuild";
 import * as fs from "#sitegen/fs";
 import * as hot from "./hot.ts";
 import * as path from "node:path";
-import { virtualFiles } from "./esbuild-support.ts";
+import { virtualFiles } from "./esbuild-support.ts";import type { Io } from "./incremental.ts";

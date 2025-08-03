@@ -1,592 +1,575 @@
-// Incremental contains multiple maps for the different kinds
-// of Artifact, which contain a list of source files which
-// were used to produce it. When files change, Incremental sees
-// that the `mtime` is newer, and purges the referenced artifacts.
+// Incremental build system using singleton state.
+// See `work()`, `compile()`, and `invalidate()` for details.
+//
+// All state is serializable to allow recovering state across sessions.
+// This framework special-cases the asset map, but is otherwise
+// agnostic of what it is a compiler for.
+let running = false;
+let jobs = 0;
+let newKeys = 0;
+let seenWorks = new Set<string>(); // for detecting conflict vs overwrite
+let seenWrites = new Set<string>(); // for detecting conflict vs overwrite
+let works = new Map<string, Work>();
+let files = new Map<string, TrackedFile>(); // keyed by `toRel` path
+let writes = new Map<string, FileWrite>();
+let assets = new Map<string, Asset>(); // keyed by hash
 
-type SourceId = string; // relative to project root, e.g. 'src/global.css'
-type ArtifactId = string; // `${ArtifactType}\0${string}`
-type Sha1Id = string; // Sha1 hex string
-
-// -- artifact types --
-interface ArtifactMap {
-  /* An asset (serve with "#sitegen/asset" */
-  asset: Asset;
-  /* The bundled text of a '.client.ts' script */
-  // TODO: track imports this has into `asset`
-  script: string;
-  /* The bundled style tag contents. Keyed by 'css.styleKey' */
-  style: string;
-  /* Metadata about a static page */
-  pageMetadata: PageMetadata;
-  /* Metadata about a dynamic view */
-  viewMetadata: ViewMetadata;
-  /* Cached '.marko' server compilation */
-  serverMarko: hot.MarkoCacheEntry;
-  /* Backend source code, pre-replacement. Keyed by platform type. */
-  backendBundle: BackendBundle;
-  /* One file in the backend receives post-processing. */
-  backendReplace: Buffer;
-}
-type ArtifactKind = keyof ArtifactMap;
-/* Automatic path tracing is performed to make it so that
- * specifying 'sources: [file]' refers to it and everything it imports.
- * These kinds do not have that behavior
- */
-const exactDependencyKinds = ["serverMarko"];
-export interface Asset {
-  buffer: Buffer;
-  headers: Record<string, string | undefined>;
-  hash: string;
-}
-/**
- * This interface intentionally omits the *contents*
- * of its scripts and styles for fine-grained rebuilds.
- */
-export interface PageMetadata {
-  html: string;
-  meta: string;
-  cssImports: string[];
-  theme: css.Theme;
-  clientRefs: string[];
-}
-/**
- * Like a page, this intentionally omits resources,
- * but additionally omits the bundled server code.
- */
-export interface ViewMetadata {
-  file: string;
-  // staticMeta: string | null; TODO
-  cssImports: string[];
-  theme: css.Theme;
-  clientRefs: string[];
-  hasLayout: boolean;
-}
-export interface BackendBundle {
-  magicWord: string;
-  fileWithMagicWord: string | null;
-  files: Record<string, Buffer>;
-}
-
-// -- incremental support types --
-export interface PutBase {
-  sources: SourceId[];
+export interface Ref<T> {
+  /** This method is compatible with `await` syntax */
+  then(
+    onFulfilled: (value: T) => void,
+    onRejected: (error: unknown) => void,
+  ): void;
   key: string;
 }
-export interface Put<T extends ArtifactKind> extends PutBase {
-  kind: T;
-  value: ArtifactMap[T];
-}
-export interface Invalidations {
-  lastModified: number;
-  outputs: Set<ArtifactId>;
-  files: Set<SourceId>;
-}
+type Job<I = any, O = any> = (io: Io, input: I) => Promise<O>;
 
-export class Incremental {
-  /** The generated artifacts */
-  out: {
-    [K in keyof ArtifactMap]: Map<string, ArtifactMap[K]>;
-  } = {
-    asset: new Map(),
-    script: new Map(),
-    style: new Map(),
-    pageMetadata: new Map(),
-    viewMetadata: new Map(),
-    serverMarko: new Map(),
-    backendBundle: new Map(),
-    backendReplace: new Map(),
-  };
-  /** Tracking filesystem entries to `srcId` */
-  invals = new Map<SourceId, Invalidations>();
-  /** Tracking output keys to files */
-  sources = new Map<ArtifactId, SourceId[]>();
+/**
+ * Declare and a unit of work. Return value is memoized and
+ * only rebuilt when inputs (declared via `Io`) change. Outputs
+ * are written at the end of a compilation (see `compile`).
+ *
+ * If the returned `Ref` is not awaited or read
+ * via io.readWork, the job is never started.
+ */
+export function work<O>(job: Job<void, O>): Ref<O>;
+export function work<I, O>(job: Job<I, O>, input: I): Ref<O>;
+export function work<I, O>(job: Job<I, O>, input: I = null as I): Ref<O> {
+  const source = JSON.stringify(util.getCallSites(2)[1]);
+  const keySource = [source, util.inspect(input)].join(":");
+  const key = crypto.createHash("sha1").update(keySource).digest("base64url");
+  ASSERT(running);
+  ASSERT(
+    !seenWorks.has(key),
+    `Key '${key}' must be unique during the build. ` +
+      `To fix this, provide a manual 'key' argument.`,
+  );
+  seenWorks.add(key);
 
-  /** Compressed resources */
-  compress = new Map<Sha1Id, Compressed>();
-  compressQueue = new Queue<CompressJob, void>({
-    name: "Compress",
-    maxJobs: 5,
-    fn: this.compressImpl.bind(this),
-    passive: true,
-    getItemText: (job) => `${job.algo.toUpperCase()} ${job.label}`,
-  });
-
-  /** Reset at the end of each update */
-  round = {
-    inserted: new Set<ArtifactId>(),
-    referenced: new Set<ArtifactId>(),
-  };
-
-  getArtifact<T extends ArtifactKind>(kind: T, key: string) {
-    this.round.referenced.add(`${kind}\0${key}`);
-    return this.out[kind].get(key);
+  const prev = works.get(key) as Work<O> | null;
+  if (prev) {
+    return { key, then: (done) => done(prev.value) };
   }
 
-  hasArtifact(kind: ArtifactKind, key: string) {
-    return this.getArtifact(kind, key) != null;
-  }
-
-  sourcesFor(kind: ArtifactKind, key: string) {
-    return UNWRAP(
-      this.sources.get(kind + "\0" + key),
-      `No artifact '${kind}' '${key}'`,
-    );
-  }
-
-  shake() {
-    const toPublic = (str: string) => {
-      const [kind, key] = str.split("\0");
-      return { kind: kind as ArtifactKind, key };
-    };
-    const inserted = Array.from(this.round.inserted, toPublic);
-    const referenced = Array.from(this.round.referenced, toPublic);
-    const unreferenced: { kind: ArtifactKind; key: string }[] = [];
-
-    for (const kind in this.out) {
-      const map = this.out[kind as keyof typeof this.out];
-      if (!map) continue;
-      for (const key of map.keys()) {
-        if (!this.round.referenced.has(`${kind}\0${key}`)) {
-          unreferenced.push({ kind: kind as ArtifactKind, key });
-          // this.out[kind as ArtifactKind].delete(key);
-        }
-      }
-    }
-
-    this.round.inserted.clear();
-    this.round.referenced.clear();
-
-    return { inserted, referenced, unreferenced };
-  }
-
-  /*
-   * Put built artifacts into the incremental cache. The entry points
-   * used to build this must be provided. 'Incremental' will trace JS
-   * imports and file modification times tracked by 'hot.ts'.
-   */
-  put<T extends ArtifactKind>({
-    sources,
-    kind,
-    key,
-    value,
-  }: Put<T>) {
-    // These three invariants affect incremental accuracy.
-    if (this.round.inserted.has(`${kind}\0${key}`)) {
-      console.error(
-        `Artifact ${kind}:${key} was inserted multiple times in the same round!`,
-      );
-    } else if (!this.round.referenced.has(`${kind}\0${key}`)) {
-      console.error(
-        `Artifact ${kind}:${key} was inserted without checking if (!hasArtifact())`,
-      );
-    } else if (this.out[kind].has(key)) {
-      console.error(
-        `Artifact ${kind}:${key} is not stale, but overwritten.`,
-      );
-    }
-
-    this.out[kind].set(key, value);
-
-    this.round.inserted.add(`${kind}\0${key}`);
-
-    // Update sources information
-    ASSERT(sources.length > 0, "Missing sources for " + kind + " " + key);
-    sources = sources.map((src) => path.normalize(src));
-    const fullKey = `${kind}\0${key}`;
-    const prevSources = this.sources.get(fullKey);
-    const newSources = new Set(
-      sources.map((file) =>
-        path.isAbsolute(file) ? path.relative(hot.projectRoot, file) : file
-      ),
-    );
-    this.sources.set(fullKey, [...newSources]);
-    for (const source of prevSources ?? []) {
-      if (sources.includes(source)) {
-        newSources.delete(source);
-        continue;
-      }
-      const invals = UNWRAP(this.invals.get(source));
-      ASSERT(invals.outputs.has(fullKey));
-      invals.outputs.delete(fullKey);
-    }
-    // Use reflection from the plugin system to get imports.
-    for (const source of newSources) {
-      const invals = this.#getOrInitInvals(source);
-      invals.outputs.add(fullKey);
-      this.#followImports(source);
-    }
-  }
-
-  // TODO: this doesnt remove stuff when it disappeary
-  #getOrInitInvals(source: string) {
-    let invals = this.invals.get(source);
-    if (!invals) {
-      const lastModified = hot.getFileStat(source)?.lastModified ??
-        fs.statSync(path.resolve(hot.projectRoot, source)).mtimeMs;
-      this.invals.set(
-        source,
-        invals = {
-          lastModified,
-          files: new Set(),
-          outputs: new Set(),
-        },
-      );
-    }
-    return invals;
-  }
-
-  #followImports(file: string) {
-    const stat = hot.getFileStat(file);
-    if (!stat) return;
-    for (const i of stat.imports) {
-      const invals = this.#getOrInitInvals(i);
-      invals.files.add(file);
-      this.#followImports(i);
-    }
-  }
-
-  async statAllFiles() {
-    for (const file of this.invals.keys()) {
-      try {
-        const mtime = fs.statSync(file).mtimeMs;
-        this.updateStat(file, mtime);
-      } catch (err) {
-      }
-    }
-  }
-
-  updateStat(file: string, newLastModified: number | null) {
-    file = path.relative(hot.projectRoot, file);
-    const stat = this.invals.get(file);
-    ASSERT(stat, "Updated stat on untracked file " + file);
-    const hasUpdate = !newLastModified || stat.lastModified < newLastModified;
-    if (hasUpdate) {
-      // Invalidate
-      console.info(file + " " + (newLastModified ? "updated" : "deleted"));
-      hot.unload(file);
-      const invalidQueue = [file];
-      let currentInvalid;
-      while (currentInvalid = invalidQueue.pop()) {
-        const invalidations = this.invals.get(currentInvalid);
-        ASSERT(
-          invalidations,
-          "No reason to track file '" + currentInvalid +
-            "' if it has no invalidations",
-        );
-        const { files, outputs } = invalidations;
-        for (const out of outputs) {
-          const [kind, artifactKey] = out.split("\0");
-          this.out[kind as ArtifactKind].delete(artifactKey);
-        }
-        invalidQueue.push(...files);
-      }
-    }
-    if (newLastModified) {
-      stat.lastModified = newLastModified;
-    } else {
-      this.invals.delete(file);
-    }
-    return hasUpdate;
-  }
-
-  async putAsset(info: PutAsset) {
-    const { body, headers, key } = info;
-    const buffer = Buffer.isBuffer(body) ? body : Buffer.from(body);
-    const hash = Buffer.from(await crypto.subtle.digest("sha-1", buffer))
-      .toString("hex");
-    const value: Asset = {
-      buffer,
-      headers: {
-        "Content-Type": headers?.["Content-Type"] ?? mime.contentTypeFor(key),
-        "ETag": JSON.stringify(hash),
-        ...headers,
-      },
-      hash,
-    };
-    const a = this.put({ ...info, kind: "asset", value });
-    if (!this.compress.has(hash)) {
-      const label = info.key;
-      this.compress.set(hash, {
-        zstd: undefined,
-        gzip: undefined,
-      });
-      this.compressQueue.add({ label, buffer, algo: "zstd", hash });
-      this.compressQueue.add({ label, buffer, algo: "gzip", hash });
-    }
-    return a;
-  }
-
-  async compressImpl({ algo, buffer, hash }: CompressJob) {
-    let out;
-    if (algo === "zstd") out = await zstd(buffer);
-    else if (algo === "gzip") out = await gzip(buffer, { level: 9 });
-    else algo satisfies never;
-
-    let entry = this.compress.get(hash);
-    if (!entry) {
-      this.compress.set(
-        hash,
-        entry = {
-          zstd: undefined,
-          gzip: undefined,
-        },
-      );
-    }
-    entry![algo] = out;
-  }
-
-  serialize() {
-    const writer = new BufferWriter();
-
-    // -- artifact --
-    const asset = Array.from(
-      this.out.asset,
-      ([key, { buffer, hash, headers }]) => {
-        const raw = writer.write(buffer, hash);
-        const { gzip: gzipBuf, zstd: zstdBuf } = this.compress.get(hash) ?? {};
-        const gzip = gzipBuf ? writer.write(gzipBuf, hash + ".gz") : null;
-        const zstd = zstdBuf ? writer.write(zstdBuf, hash + ".zstd") : null;
-        return [key, {
-          raw,
-          gzip,
-          zstd,
-          hash,
-          headers: headers as Record<string, string>,
-        }] satisfies SerializedMeta["asset"][0];
-      },
-    );
-    const script = Array.from(this.out.script);
-    const style = Array.from(this.out.style);
-    const pageMetadata = Array.from(this.out.pageMetadata);
-    const viewMetadata = Array.from(this.out.viewMetadata);
-    const serverMarko = Array.from(this.out.serverMarko);
-    const backendBundle = Array.from(this.out.backendBundle, ([k, v]) => {
-      return [k, {
-        magicWord: v.magicWord,
-        fileWithMagicWord: v.fileWithMagicWord,
-        files: Object.entries(v.files).map(
-          ([file, contents]) => [
-            file,
-            writer.write(contents, "backendBundle" + k + ":" + file),
-          ],
-        ),
-      }] satisfies SerializedMeta["backendBundle"][0];
-    });
-    const backendReplace = Array.from(
-      this.out.backendReplace,
-      ([k, v]) =>
-        [
-          k,
-          writer.write(v, "backendReplace" + k),
-        ] satisfies SerializedMeta["backendReplace"][0],
-    );
-    // -- incremental metadata --
-    const invals = Array.from(this.invals, ([key, value]) => {
-      const { lastModified, files, outputs } = value;
-      return [key, {
-        m: lastModified,
-        f: [...files],
-        o: [...outputs],
-      }] satisfies SerializedMeta["invals"][0];
-    });
-    const sources = Array.from(this.sources, ([key, value]) => {
-      return [key, ...value] as [string, ...string[]];
-    });
-    const json = {
-      asset,
-      script,
-      invals,
-      sources,
-      style,
-      pageMetadata,
-      viewMetadata,
-      serverMarko,
-      backendBundle,
-      backendReplace,
-    } satisfies SerializedMeta;
-    const meta = Buffer.from(JSON.stringify(json), "utf-8");
-
-    const lengthBuffer = Buffer.alloc(4);
-    lengthBuffer.writeUInt32LE(meta.byteLength, 0);
-
-    return Buffer.concat([lengthBuffer, meta, ...writer.buffers]);
-  }
-
-  static fromSerialized(buffer: Buffer): Incremental {
-    const metaLength = buffer.readUint32LE(0);
-    const meta: SerializedMeta = JSON.parse(
-      buffer.subarray(4, 4 + metaLength).toString("utf8"),
-    );
-    const view = ([start, end]: View) =>
-      buffer.subarray(4 + metaLength + start, 4 + metaLength + end);
-
-    const incr = new Incremental();
-    incr.out = {
-      asset: new Map(meta.asset.map(([key, value]) => {
-        const { hash, raw, gzip, zstd, headers } = value;
-        if ((gzip || zstd) && !incr.compress.has(hash)) {
-          incr.compress.set(hash, {
-            gzip: gzip ? view(gzip) : undefined,
-            zstd: zstd ? view(zstd) : undefined,
-          });
-        }
-        return [key, {
-          buffer: view(raw),
-          headers: headers,
-          hash: hash,
-        }];
-      })),
-      script: new Map(meta.script),
-      style: new Map(meta.style),
-      pageMetadata: new Map(meta.pageMetadata),
-      viewMetadata: new Map(meta.viewMetadata),
-      serverMarko: new Map(meta.serverMarko),
-      backendBundle: new Map(meta.backendBundle.map(([key, value]) => {
-        return [key, {
-          magicWord: value.magicWord,
-          fileWithMagicWord: value.fileWithMagicWord,
-          files: Object.fromEntries(
-            value.files.map(([file, contents]) => [file, view(contents)]),
-          ),
-        }];
-      })),
-      backendReplace: new Map(
-        meta.backendReplace.map(([key, contents]) => [key, view(contents)]),
-      ),
-    };
-    incr.invals = new Map(meta.invals.map(([key, { m, f, o }]) => {
-      return [key, {
-        lastModified: m,
-        files: new Set(f),
-        outputs: new Set(o),
-      }];
-    }));
-    incr.sources = new Map(meta.sources.map(([key, ...value]) => [key, value]));
-    return incr;
-  }
-
-  /*
-   * Move the cached (server) marko transpilations from this incremental
-   * into the running process.
-   */
-  loadMarkoCache() {
-    hot.markoCache.clear();
-    for (const [key, value] of this.out.serverMarko) {
-      hot.markoCache.set(path.resolve(hot.projectRoot, key), value);
-    }
-  }
-
-  /*
-   * Move the cached (server) marko transpilations from this incremental
-   * into the running process.
-   */
-  snapshotMarkoCache() {
-    for (const [file, value] of hot.markoCache) {
-      const key = path.relative(hot.projectRoot, file).replaceAll("\\", "/");
-      // Only insert if it doesn't exist. Calling 'put' when it
-      // already exists would inform the user of extra calls to put.
-      if (!this.hasArtifact("serverMarko", key)) {
-        this.put({
-          kind: "serverMarko",
-          sources: [file],
-          key,
-          value,
-        });
-      }
-    }
-  }
-
-  toDisk(file = ".clover/incr.state") {
-    const buffer = this.serialize();
-    fs.writeFileSync(file, buffer);
-  }
-
-  static fromDisk(file = ".clover/incr.state"): Incremental {
+  async function perform() {
+    const io = new Io(key);
+    jobs += 1;
+    newKeys += 1;
     try {
-      const buffer = fs.readFileSync(file);
-      return Incremental.fromSerialized(buffer);
-    } catch (err: any) {
-      if (err.code === "ENOENT") return new Incremental();
+      const value = await job(io, input);
+      validateSerializable(value, "");
+      const { reads, writes } = io;
+      works.set(key, {
+        value,
+        affects: [],
+        reads,
+        writes,
+        debug: source,
+      });
+      for (const add of reads.files) {
+        const { affects } = UNWRAP(files.get(add));
+        ASSERT(!affects.includes(key));
+        affects.push(key);
+      }
+      for (const add of reads.works) {
+        const { affects } = UNWRAP(works.get(add));
+        ASSERT(!affects.includes(key));
+        affects.push(key);
+      }
+      return value;
+    } finally {
+      jobs -= 1;
+    }
+  }
+
+  let cached: Promise<O>;
+  return {
+    key,
+    then: (fufill, reject) => void (cached ??= perform()).then(fufill, reject),
+  };
+}
+
+export async function compile<T>(compiler: () => Promise<T>) {
+  ASSERT(!running, `Cannot run twice at the same time.`);
+  try {
+    running = true;
+    ASSERT(jobs === 0);
+    const start = performance.now();
+    const timerSpinner = new Spinner({
+      text: () =>
+        `sitegen! [${
+          ((performance.now() - start) / 1000).toFixed(
+            1,
+          )
+        }s]`,
+      fps: 10,
+    });
+    using _endTimerSpinner = { [Symbol.dispose]: () => timerSpinner.stop() };
+
+    const value = await compiler();
+    ASSERT(jobs === 0);
+    timerSpinner.text = "incremental flush";
+    await flush(start);
+    timerSpinner.stop();
+    return {
+      value,
+      watchFiles: new Set(files.keys()),
+      newOutputs: Array.from(seenWrites).filter(x => x.startsWith('f:')).map(x => x.slice(2)),
+      newAssets: !Array.from(seenWrites).some(x => x.startsWith('a:')),
+    };
+  } finally {
+    running = false;
+    newKeys = 0;
+    seenWrites.clear();
+    seenWorks.clear();
+  }
+}
+
+export async function flush(start: number) {
+  // Trim
+  const detachedFiles = new Set<string>;
+  const referencedAssets = new Set<string>;
+  for (const [k, { writes: { assets } }] of works) {
+    if (seenWorks.has(k)) {
+      for (const asset of assets.values()) referencedAssets.add(asset.hash);
+      continue;
+    }
+    deleteWork(k);
+  }
+  for (const [k, file] of files) {
+    if (file.affects.length > 0) continue;
+    files.delete(k);
+    detachedFiles.add(k);
+  }
+  for (const k of assets.keys()) {
+    if (!referencedAssets.has(k))
+      assets.delete(k);
+  }
+
+  const p = [];
+  // File writes
+  let dist = 0;
+  for (const [key, { buffer, size }] of writes) {
+    if (buffer) p.push(fs.writeMkdir(path.join(`.clover/o/${key}`), buffer));
+    dist += size;
+  }
+  // Asset map
+  {
+    const { json, blob } = getAssetManifest();
+    const jsonString = Buffer.from(JSON.stringify(json));
+    p.push(fs.writeMkdir(".clover/o/static.json", jsonString));
+    p.push(fs.writeMkdir(".clover/o/static.blob", blob));
+    dist += blob.byteLength + jsonString.byteLength;
+  }
+  await Promise.all(p);
+
+  // Incremental state
+  const serialized = msgpackr.pack(serialize());
+  await fs.writeMkdir(".clover/incr.state", serialized);
+  const time = (performance.now() - start).toFixed(0);
+  console.success(`sitegen! in ${time} ms`);
+  console.writeLine(`  - ${works.size} keys (${works.size - newKeys} cached)`);
+  console.writeLine(`  - ${assets.size} static assets`);
+  console.writeLine(
+    `  - dist: ${formatSize(dist)}, incremental: ${
+      formatSize(serialized.byteLength)
+    }`,
+  );
+}
+
+export async function restore() {
+  let buffer;
+  try {
+    buffer = await fs.readFile(".clover/incr.state");
+  } catch (err: any) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  if (!buffer) return;
+  await deserialize(buffer);
+}
+
+function forceInvalidate(entry: { affects: string[] }) {
+  const queue = [...entry.affects];
+  let key;
+  while ((key = queue.shift())) {
+    const affects = deleteWork(key);
+    queue.push(...affects);
+  }
+}
+
+function deleteWork(key: string) {
+  const work = works.get(key);
+  if (!work) return [];
+  const { reads, affects, writes: w } = work;
+  for (const remove of reads.files) {
+    const { affects } = UNWRAP(files.get(remove));
+    ASSERT(affects.includes(key));
+    affects.splice(affects.indexOf(key), 1);
+  }
+  for (const remove of reads.works) {
+    const { affects } = UNWRAP(works.get(remove), remove);
+    ASSERT(affects.includes(key));
+    affects.splice(affects.indexOf(key), 1);
+  }
+  for (const remove of affects) {
+    const { reads: { works: list } } = UNWRAP(works.get(remove), remove);
+    ASSERT(list.has(key));
+    list.delete(key);
+  }
+  for (const file of w.files) {
+    if (UNWRAP(writes.get(file)).work === key)
+      writes.delete(file);
+  }
+  // Assets are temporarily kept, trimmed via manual GC after compilation.
+
+  works.delete(key);
+  return affects;
+}
+
+export function reset() {
+  ASSERT(!running);
+  works.clear();
+  files.clear();
+  assets.clear();
+}
+
+export function serialize() {
+  const fileEntries = Array.from(files, ([k, v]) =>
+    [
+      k,
+      v.type,
+      v.type === 'f' ? v.lastModified : v.type === 'd' ? v.contentHash : null,
+      ...v.affects,
+    ] as const);
+  const workEntries = Array.from(works, ([k, v]) =>
+    [
+      k,
+      v.value,
+      Array.from(v.reads.files),
+      Array.from(v.reads.works),
+      Array.from(v.writes.files),
+      Array.from(v.writes.assets, ([k, { headers }]) => [k, headers] as const),
+      v.affects,
+    ] as const);
+  const expectedFilesOnDisk = Array.from(
+    writes,
+    ([k, { size, work }]) => [k, size, work] as const,
+  );
+  const assetEntries = Array.from(
+    assets,
+    ([k, asset]) => [k, asset.raw, asset.gzip, asset.zstd] as const,
+  );
+  return [
+    1,
+    fileEntries,
+    workEntries,
+    expectedFilesOnDisk,
+    assetEntries,
+  ] as const;
+}
+type SerializedState = ReturnType<typeof serialize>;
+
+/* No-op on failure */
+async function deserialize(buffer: Buffer) {
+  const decoded = msgpackr.decode(buffer) as SerializedState;
+  if (!Array.isArray(decoded)) return false;
+  if (decoded[0] !== 1) return false;
+  const [, fileEntries, workEntries, expectedFilesOnDisk, assetEntries] =
+    decoded;
+  for (const [k, type, content, ...affects] of fileEntries) {
+    if (type === "f") {
+      ASSERT(typeof content === "number");
+      files.set(k, { type, affects, lastModified: content });
+    } else if (type === 'd') {
+      ASSERT(typeof content === "string");
+      files.set(k, { type, affects, contentHash: content, contents: [] });
+    } else {
+      files.set(k, { type, affects });
+    }
+  }
+  for (const entry of workEntries) {
+    const [
+      k,
+      value,
+      readFiles,
+      readWorks,
+      writeFiles,
+      writeAssets,
+      affects,
+    ] = entry;
+    works.set(k, {
+      value,
+      reads: {
+        files: new Set(readFiles),
+        works: new Set(readWorks),
+      },
+      writes: {
+        files: new Set(writeFiles),
+        assets: new Map(Array.from(writeAssets, ([k, headers]) => [k, {
+          hash: JSON.parse(UNWRAP(headers.etag)),
+          headers,
+        }])),
+      },
+      affects,
+    });
+  }
+  const statFiles = await Promise.all(expectedFilesOnDisk
+    .map(([k, size, work]) =>
+      fs.stat(path.join(".clover/o", k))
+        .catch((err) => {
+          if (err.code === "ENOENT") return null;
+          throw err;
+        })
+        .then((stat) => ({ k, size, work, stat }))
+    ));
+  for (const { k, stat, work, size } of statFiles) {
+    if (stat?.size === size) {
+      writes.set(k, {
+        size: size,
+        buffer: null,
+        work,
+      });
+    } else {
+      forceInvalidate({ affects: [work] });
+    }
+  }
+  for (const [hash, raw, gzip, zstd] of assetEntries) {
+    assets.set(hash, { raw, gzip, zstd });
+  }
+
+  await Promise.all(Array.from(files, ([key, file]) => invalidateEntry(key, file)));
+}
+
+export async function invalidate(filePath: string): Promise<boolean> {
+  const key = toRel(toAbs(filePath));
+  const file = UNWRAP(files.get(key), `Untracked file '${key}'`)
+  return invalidateEntry(key, file)
+}
+
+export async function invalidateEntry(key: string, file: TrackedFile): Promise<boolean> {
+  try {
+    if (file.type === "d") {
+      const contents = file.contents = await fs.readdir(key);
+      contents.sort();
+      const contentHash = crypto
+        .createHash("sha1")
+        .update(contents.join("\0"))
+        .digest("base64url");
+      if (file.contentHash !== contentHash) {
+        file.contentHash = contentHash;
+        throw new Error();
+      }
+    } else if (file.type === 'f') {
+      const lastModified = await fs.stat(key)
+        .then(x => Math.floor(x.mtimeMs), () => 0);
+      if (file.lastModified !== lastModified) {
+        file.lastModified = lastModified;
+        throw new Error();
+      }
+    } else {
+      file.type satisfies 'null';
+      const stat = await fs.stat(key).catch(() => null);
+      if (stat)  throw new Error();
+    }
+    return false;
+  } catch (e) {
+    forceInvalidate(file);
+    hot.unload(toAbs(key));
+    if (file.type === 'null') files.delete(key);
+    return true;
+  }
+}
+
+export function getAssetManifest() {
+  const writer = new BufferWriter();
+  const asset = Object.fromEntries(
+    Array.from(works, (work) => work[1].writes.assets)
+      .filter((map) => map.size > 0)
+      .flatMap((map) =>
+        Array.from(map, ([key, { hash, headers }]) => {
+          const { raw, gzip, zstd } = UNWRAP(
+            assets.get(hash),
+            `Asset ${key} (${hash})`,
+          );
+          return [key, {
+            raw: writer.write(raw, "raw:" + hash),
+            gzip: writer.write(gzip, "gzip:" + hash),
+            zstd: writer.write(zstd, "zstd:" + hash),
+            headers,
+          }] as const;
+        })
+      ),
+  ) satisfies BuiltAssetMap;
+  return { json: asset, blob: writer.get() };
+}
+
+/* Input/Output with automatic tracking.
+ * - Inputs read with Io are tracked to know when to rebuild
+ * - Outputs written with Io are deleted when abandoned.
+ */
+export class Io {
+  constructor(public key: string) {}
+  reads: Reads = { files: new Set(), works: new Set() };
+  writes: Writes = { files: new Set(), assets: new Map() };
+
+  #trackFs(file: string) {
+    const resolved = toAbs(file);
+    const key = toRel(resolved);
+    this.reads.files.add(key);
+    return { resolved, key };
+  }
+  async readWork<T>(ref: Ref<T>): Promise<T> {
+    this.reads.works.add(ref.key);
+    return await ref;
+  }
+  /** Track a file in the compilation without reading it. */
+  async trackFile(file: string) {
+    const { key, resolved } = this.#trackFs(file);
+    if (!files.get(key)) {
+      let lastModified: number = 0;
+      try {
+        lastModified = Math.floor((await fs.stat(file)).mtimeMs);
+        files.set(key, { type: "f", lastModified, affects: [] });
+      } catch {
+        files.set(key, { type: "null", affects: [] });
+      }
+    }
+    return resolved;
+  }
+  async readFile(file: string) {
+    return fs.readFile(await this.trackFile(file), "utf-8");
+  }
+  async readJson<T>(file: string) {
+    return JSON.parse(await this.readFile(file)) as T;
+  }
+  async readDir(dir: string) {
+    const { key, resolved } = this.#trackFs(dir);
+      const existing = files.get(key);
+    try {
+      if (existing?.type === 'd') return existing.contents;
+      const contents = await fs.readdir(resolved);
+      contents.sort();
+      const contentHash = crypto
+        .createHash("sha1")
+        .update(contents.join("\0"))
+        .digest("base64url");
+      files.set(key, {
+        type: "d",
+        affects: [],
+        contentHash,
+        contents,
+      });
+      return contents;
+    } catch (err) {
+      if (!existing) files.set(key, { type: "null", affects: [] });
       throw err;
     }
   }
-
-  async wait() {
-    await this.compressQueue.done({ method: "success" });
+  async readDirRecursive(dir: string): Promise<string[]> {
+    const dirs = await this.readDir(dir);
+    return (
+      await Promise.all(
+        dirs.map(async (child) => {
+          const abs = path.join(dir, child);
+          const stat = await fs.stat(abs);
+          if (stat.isDirectory()) {
+            return (await this.readDirRecursive(abs)).map((grand) =>
+              path.join(child, grand)
+            );
+          } else {
+            return child;
+          }
+        }),
+      )
+    ).flat();
   }
-
-  async flush(
-    platform: bundle.ServerPlatform,
-    dir = path.resolve(".clover/out"),
+  /* Track all dependencies of a module. */
+  async import<T>(file: string): Promise<T> {
+    const { resolved } = this.#trackFs(file);
+    try {
+      return require(resolved) as T;
+    } finally {
+      const queue = [resolved];
+      const seen = new Set<string>();
+      let current;
+      while ((current = queue.shift())) {
+        const stat = hot.getFileStat(current);
+        if (!stat) continue;
+        const { key } = this.#trackFs(current);
+        if (!files.get(key)) {
+          files.set(key, {
+            type: "f",
+            affects: [],
+            lastModified: stat?.lastModified ?? 0,
+          });
+        }
+        for (const imp of stat.imports) {
+          if (!seen.has(imp)) {
+            seen.add(imp);
+            queue.push(imp);
+          }
+        }
+      }
+    }
+  }
+  async writeAsset(
+    pathname: string,
+    blob: string | Buffer,
+    headersOption?: HeadersInit,
   ) {
-    ASSERT(!this.compressQueue.active);
-    const join = (...args: string[]) => path.join(dir, ...args);
-    const writer = new BufferWriter();
+    ASSERT(pathname.startsWith("/"));
+    ASSERT(!seenWrites.has("a:" + pathname));
 
-    // TODO: ensure all compressed got compressed
+    const buffer = typeof blob === "string" ? Buffer.from(blob) : blob;
 
-    const asset = Object.fromEntries(
-      Array.from(this.out.asset, ([key, { buffer, hash, headers }]) => {
-        const raw = writer.write(buffer, hash);
-        const { gzip: gzipBuf, zstd: zstdBuf } = this.compress.get(hash) ?? {};
-        const gzip = writer.write(UNWRAP(gzipBuf), hash + ".gz");
-        const zstd = writer.write(UNWRAP(zstdBuf), hash + ".zstd");
-        return [key, { raw, gzip, zstd, headers }];
-      }),
-    );
-    const backendBundle = UNWRAP(this.out.backendBundle.get(platform));
-
-    // Arrange output files
-    const outFiles: Array<[file: string, contents: string | Buffer]> = [
-      // Asset manifest
-      ["static.json", JSON.stringify(asset)],
-      ["static.blob", writer.get()],
-
-      // Backend
-      ...Object.entries(backendBundle.files).map(([subPath, contents]) =>
-        [
-          subPath,
-          subPath === backendBundle.fileWithMagicWord
-            ? UNWRAP(this.out.backendReplace.get(platform))
-            : contents,
-        ] as [string, Buffer]
-      ),
-    ];
-
-    // TODO: check duplicates
-
-    // Perform all i/o
-    await Promise.all(
-      outFiles.map(([subPath, contents]) =>
-        fs.writeMkdir(join(subPath), contents, { flush: true })
-      ),
-    );
+    const headers = new Headers(headersOption ?? {});
+    const hash = crypto.createHash("sha1").update(buffer).digest("hex");
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", mime.contentTypeFor(pathname));
+    }
+    headers.set("ETag", JSON.stringify(hash));
+    this.writes.assets.set(pathname, {
+      hash,
+      // @ts-expect-error TODO
+      headers: Object.fromEntries(headers),
+    });
+    if (!assets.has(hash)) {
+      jobs += 1;
+      assets.set(hash, undefined!);
+      const [gzipBuffer, zstdBuffer] = await Promise.all([
+        gzip(buffer),
+        zstdCompress(buffer),
+      ]);
+      assets.set(hash, {
+        raw: buffer,
+        gzip: gzipBuffer,
+        zstd: zstdBuffer,
+      });
+      jobs -= 1;
+    }
   }
-}
-
-export interface PutAsset extends PutBase {
-  body: string | Buffer;
-  headers?: Record<string, string | undefined>;
-}
-
-export interface Compressed {
-  gzip?: Buffer;
-  zstd?: Buffer;
-}
-
-export interface CompressJob {
-  algo: "zstd" | "gzip";
-  buffer: Buffer;
-  label: string;
-  hash: string;
+  writeFile(subPath: string, blob: string | Buffer) {
+    ASSERT(!subPath.startsWith("/"));
+    ASSERT(
+      !seenWrites.has("f:" + subPath),
+      `File overwritten: ${JSON.stringify(subPath)}`,
+    );
+    seenWrites.add("f:" + subPath);
+    const buffer = Buffer.isBuffer(blob) ? blob : Buffer.from(blob);
+    writes.set(subPath, {
+      buffer,
+      size: buffer.byteLength,
+      work: this.key,
+    });
+  }
 }
 
 class BufferWriter {
   size = 0;
-  seen = new Map<string, View>();
+  seen = new Map<string, BufferView>();
   buffers: Buffer[] = [];
 
-  write(buffer: Buffer, hash: string): View {
+  write(buffer: Buffer, hash: string): BufferView {
     let view = this.seen.get(hash);
     if (view) return view;
     view = [this.size, this.size += buffer.byteLength];
@@ -600,58 +583,101 @@ class BufferWriter {
   }
 }
 
-export type View = [start: number, end: number];
+export function validateSerializable(value: unknown, key: string) {
+  if (typeof value === "string") {
+    if (value.includes(hot.projectRoot)) {
+      throw new Error(
+        `Return value must not contain the CWD for portability, found at ${key}`,
+      );
+    }
+  } else if (value && typeof value === "object") {
+    if (Array.isArray(value)) {
+      value.forEach((item, i) => validateSerializable(item, `${key}[${i}]`));
+    } else if (Object.getPrototypeOf(value) === Object.prototype || Buffer.isBuffer(value)) {
+      Object.entries(value).forEach(([k, v]) =>
+        validateSerializable(v, `${key}.${k}`)
+      );
+    } else {
+      throw new Error(
+        `Return value must be a plain JS object, found ${
+          Object.getPrototypeOf(value).constructor.name
+        } at ${key}`,
+      );
+    }
+  } else if (["bigint", "function", "symbol"].includes(typeof value)) {
+    throw new Error(
+      `Return value must be a plain JS object, found ${typeof value} at ${key}`,
+    );
+  }
+}
 
+export function toAbs(absPath: string) {
+  return path.resolve(hot.projectRoot, absPath);
+}
+
+export function toRel(absPath: string) {
+  return path.relative(hot.projectRoot, absPath).replaceAll("\\", "/");
+}
+
+export type BufferView = [start: number, end: number];
+interface Reads {
+  files: Set<string>;
+  works: Set<string>;
+}
+interface FileWrite {
+  buffer: Buffer | null;
+  size: number;
+  work: string;
+}
+interface Writes {
+  files: Set<string>;
+  assets: Map<string, {
+    hash: string;
+    headers: Record<string, string>;
+  }>;
+}
+interface Asset {
+  raw: Buffer;
+  gzip: Buffer;
+  zstd: Buffer;
+}
+interface Work<T = unknown> {
+  debug?: string;
+  value: T;
+  reads: Reads;
+  writes: Writes;
+  affects: string[];
+}
+type TrackedFile =
+  & {
+    affects: string[];
+  }
+  & (
+    | { type: "f"; lastModified: number }
+    | { type: "d"; contentHash: string; contents: string[] }
+    | { type: "null"; }
+  );
 export interface BuiltAssetMap {
   [route: string]: BuiltAsset;
 }
-
 export interface BuiltAsset {
-  raw: View;
-  gzip: View;
-  zstd: View;
+  raw: BufferView;
+  gzip: BufferView;
+  zstd: BufferView;
   headers: Record<string, string>;
 }
 
-export interface SerializedMeta {
-  asset: Array<[route: string, data: {
-    raw: View;
-    gzip: View | null;
-    zstd: View | null;
-    hash: string;
-    headers: Record<string, string>;
-  }]>;
-  script: Array<[key: string, value: string]>;
-  style: Array<[key: string, value: string]>;
-  pageMetadata: Array<[key: string, PageMetadata]>;
-  viewMetadata: Array<[key: string, ViewMetadata]>;
-  serverMarko: Array<[key: string, hot.MarkoCacheEntry]>;
-  backendBundle: Array<[platform: string, {
-    magicWord: string;
-    fileWithMagicWord: string | null;
-    files: Array<[string, View]>;
-  }]>;
-  backendReplace: Array<[key: string, View]>;
-
-  invals: Array<[key: string, {
-    /** Modified */
-    m: number;
-    f: SourceId[];
-    o: ArtifactId[];
-  }]>;
-  sources: Array<[string, ...string[]]>;
-}
-
 const gzip = util.promisify(zlib.gzip);
-const zstd = util.promisify(zlib.zstdCompress);
+const zstdCompress = util.promisify(zlib.zstdCompress);
 
 import * as fs from "#sitegen/fs";
-import * as zlib from "node:zlib";
-import * as util from "node:util";
-import { Queue } from "#sitegen/async";
-import * as hot from "./hot.ts";
-import * as mime from "#sitegen/mime";
 import * as path from "node:path";
-import { Buffer } from "node:buffer";
-import * as css from "./css.ts";
-import type * as bundle from "./bundle.ts";
+import * as hot from "./hot.ts";
+import * as util from "node:util";
+import * as crypto from "node:crypto";
+import * as mime from "#sitegen/mime";
+import * as zlib from "node:zlib";
+import * as console from "@paperclover/console";
+import { Spinner } from "@paperclover/console/Spinner";
+import { formatSize } from "@/file-viewer/format.ts";
+import * as msgpackr from "msgpackr";
