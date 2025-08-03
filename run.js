@@ -3,24 +3,8 @@
 import * as util from "node:util";
 import * as zlib from "node:zlib";
 import * as url from "node:url";
+import * as module from "node:module";
 import process from "node:process";
-
-if (!zlib.zstdCompress) {
-  const brand = process.versions.bun
-    ? `bun ${process.versions.bun}`
-    : process.versions.deno
-    ? `deno ${process.versions.deno}`
-    : null;
-
-  globalThis.console.error(
-    `sitegen depends on a node.js v24. your runtime is missing feature\n` +
-      `this is node.js version ${process.version}${
-        brand ? ` (${brand})` : ""
-      }\n\n` +
-      `get node.js --> https://nodejs.org/en/download/current`,
-  );
-  process.exit(1);
-}
 
 // Disable experimental warnings (Type Stripping, etc)
 const { emit: originalEmit } = process;
@@ -31,9 +15,32 @@ process.emit = function (event, error) {
     : originalEmit.apply(process, arguments);
 };
 
+try {
+  // fails in a runtime without ts support
+  await import("#debug");
+
+  // required APIs
+  ASSERT(zlib.zstdCompress);
+
+  // seems to fail in bun
+  (await import("source-map-support")).install({ hookRequire: true });
+} catch {
+  const brand = process.versions.bun
+    ? `bun ${process.versions.bun}`
+    : process.versions.deno
+    ? `deno ${process.versions.deno}`
+    : null;
+  const brandText = brand ? ` (${brand})` : "";
+  globalThis.console.error(
+    `sitegen depends on a node.js v24. your runtime is missing features.\n` +
+      `this is node.js version ${process.version}${brandText}\n\n` +
+      `get node.js --> https://nodejs.org/en/download/current`,
+  );
+  process.exit(1);
+}
+
 // Init hooks
 const hot = await import("./framework/hot.ts");
-await import("#debug");
 
 const console = hot.load("@paperclover/console");
 globalThis.console["log"] = console.info;
