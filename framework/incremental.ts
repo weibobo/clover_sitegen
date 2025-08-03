@@ -1,4 +1,9 @@
-// Incremental compilation framework
+// Incremental build system using singleton state.
+// See `work()`, `compile()`, and `invalidate()` for details.
+//
+// All state is serializable to allow recovering state across sessions.
+// This framework special-cases the asset map, but is otherwise
+// agnostic of what it is a compiler for.
 let running = false;
 let jobs = 0;
 let newKeys = 0;
@@ -85,7 +90,7 @@ export function work<I, O>(job: Job<I, O>, input: I = null as I): Ref<O> {
 }
 
 export async function compile<T>(compiler: () => Promise<T>) {
-  ASSERT(!running, `Cannot run twice`);
+  ASSERT(!running, `Cannot run twice at the same time.`);
   try {
     running = true;
     ASSERT(jobs === 0);

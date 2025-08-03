@@ -1,3 +1,8 @@
+// This file contains the main site generator build process.
+// By using `incr.work`'s ability to cache work between runs,
+// the site generator is very fast to re-run.
+//
+// See `watch.ts` for a live development environment.
 const { toRel, toAbs } = incr;
 const globalCssPath = toAbs("src/global.css");
 
