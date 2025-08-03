@@ -125,10 +125,11 @@ app.get("/file/*", async (c, next) => {
 
   let encoding = decideEncoding(c.req.header("Accept-Encoding"));
 
-  let sizeHeader = encoding === "raw"
-    ? expectedSize
-    // Size cannot be known because of compression modes
-    : undefined;
+  let sizeHeader =
+    encoding === "raw"
+      ? expectedSize
+      : // Size cannot be known because of compression modes
+        undefined;
 
   // Etag
   {
@@ -294,9 +295,10 @@ function handleRanges(
 ): Response {
   // TODO: multiple ranges
   const rangeSize = ranges.reduce((a, b) => a + (b[1] - b[0] + 1), 0);
-  const rangeBody = streamOrBuffer instanceof ReadableStream
-    ? applySingleRangeToStream(streamOrBuffer, ranges)
-    : applyRangesToBuffer(streamOrBuffer, ranges, rangeSize);
+  const rangeBody =
+    streamOrBuffer instanceof ReadableStream
+      ? applySingleRangeToStream(streamOrBuffer, ranges)
+      : applyRangesToBuffer(streamOrBuffer, ranges, rangeSize);
   return new Response(rangeBody, {
     status: 206,
     headers: {
@@ -380,9 +382,9 @@ function getPartialPage(c: Context, rawFilePath: string) {
     if (!checkCotyledonCookie(c)) {
       let root = Speedbump();
       // Remove the root element, it's created client side!
-      root = root[2].children as ssr.Element;
+      root = root[2].children as render.Element;
 
-      const html = ssr.ssrSync(root).text;
+      const html = render.sync(root).text;
       c.header("X-Cotyledon", "true");
       return c.html(html);
     }
@@ -408,15 +410,15 @@ function getPartialPage(c: Context, rawFilePath: string) {
     hasCotyledonCookie: rawFilePath === "" && checkCotyledonCookie(c),
   });
   // Remove the root element, it's created client side!
-  root = root[2].children as ssr.Element;
+  root = root[2].children as render.Element;
 
-  const html = ssr.ssrSync(root).text;
+  const html = render.sync(root).text;
   return c.html(html);
 }
 
 import { type Context, Hono } from "hono";
 
-import * as ssr from "#ssr";
+import * as render from "#engine/render";
 import { etagMatches, hasAsset, serveAsset } from "#sitegen/assets";
 import { renderView } from "#sitegen/view";
 import { contentTypeFor } from "#sitegen/mime";

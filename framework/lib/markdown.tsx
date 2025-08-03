@@ -5,21 +5,21 @@
  * via clover's SSR engine. This way, generation optimizations, async
  * components, and other features are gained for free here.
  */
-function parse(src: string, options: Partial<ParseOpts> = {}) {
-}
+function parse(src: string, options: Partial<ParseOpts> = {}) {}
 
 /* Render markdown content. Same function as 'parse', but JSX components
  * only take one argument and must start with a capital letter. */
-export function Markdown(
-  { src, ...options }: { src: string } & Partial<ParseOpts>,
-) {
+export function Markdown({
+  src,
+  ...options
+}: { src: string } & Partial<ParseOpts>) {
   return parse(src, options);
 }
 
 function parseInline(src: string, options: Partial<InlineOpts> = {}) {
   const { rules = inlineRules, links = new Map() } = options;
   const opts: InlineOpts = { rules, links };
-  const parts: engine.Node[] = [];
+  const parts: render.Node[] = [];
   const ruleList = Object.values(rules);
   parse: while (true) {
     for (const rule of ruleList) {
@@ -96,7 +96,9 @@ export const inlineRules: Record<string, InlineRule> = {
       if (!splitText) return null;
       if (splitText.delim !== "]") return null;
       const { first: textSrc, rest: afterText } = splitText;
-      let href: string, title: string | null = null, rest: string;
+      let href: string,
+        title: string | null = null,
+        rest: string;
       if (afterText[0] === "(") {
         // Inline link
         const splitTarget = splitFirst(afterText.slice(1), /\)/);
@@ -108,11 +110,12 @@ export const inlineRules: Record<string, InlineRule> = {
       } else if (afterText[0] === "[") {
         const splitTarget = splitFirst(afterText.slice(1), /]/);
         if (!splitTarget) return null;
-        const name = splitTarget.first.trim().length === 0
-          // Collapsed reference link
-          ? textSrc.trim()
-          // Full Reference Link
-          : splitTarget.first.trim();
+        const name =
+          splitTarget.first.trim().length === 0
+            ? // Collapsed reference link
+              textSrc.trim()
+            : // Full Reference Link
+              splitTarget.first.trim();
         const target = opts.links.get(name);
         if (!target) return null;
         ({ href, title } = target);
@@ -149,7 +152,6 @@ export const inlineRules: Record<string, InlineRule> = {
     // 6.2 - emphasis and strong emphasis
     parse({ before, match, after, opts }) {
       // find out how long the delim sequence is
-
       // look for 'ends'
     },
   },
@@ -164,14 +166,17 @@ export const inlineRules: Record<string, InlineRule> = {
 };
 
 function parseLinkTarget(src: string) {
-  let href: string, title: string | null = null;
+  let href: string,
+    title: string | null = null;
   href = src;
   return { href, title };
 }
 
 /* Find a delimiter while considering backslash escapes. */
 function splitFirst(text: string, match: RegExp) {
-  let first = "", delim: string, escaped: boolean;
+  let first = "",
+    delim: string,
+    escaped: boolean;
   do {
     const find = text.match(match);
     if (!find) return null;
@@ -179,14 +184,13 @@ function splitFirst(text: string, match: RegExp) {
     const index = UNWRAP(find.index);
     let i = index - 1;
     escaped = false;
-    while (i >= 0 && text[i] === "\\") escaped = !escaped, i -= 1;
+    while (i >= 0 && text[i] === "\\") (escaped = !escaped), (i -= 1);
     first += text.slice(0, index - +escaped);
     text = text.slice(index + find[0].length);
   } while (escaped);
   return { first, delim, rest: text };
 }
 
-console.log(engine.ssrSync(parseInline("meow `bwaa` `` ` `` `` `z``")));
+console.log(render.sync(parseInline("meow `bwaa` `` ` `` `` `z``")));
 
-import * as engine from "#ssr";
-import type { ParseOptions } from "node:querystring";
+import * as render from "#engine/render";

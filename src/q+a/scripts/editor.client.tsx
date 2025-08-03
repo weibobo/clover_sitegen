@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
-import { ssrSync } from "#ssr";
+import * as render from "#engine/render";
 import type { ScriptPayload } from "@/q+a/views/editor.marko";
 import QuestionRender from "@/q+a/tags/question.marko";
 
@@ -11,7 +11,7 @@ const main = document.getElementById("edit-grid")! as HTMLDivElement;
 const preview = document.getElementById("preview")! as HTMLDivElement;
 
 function updatePreview(text: string) {
-  preview.innerHTML = ssrSync(
+  preview.innerHTML = render.sync(
     <QuestionRender
       question={{
         id: payload.id,
@@ -96,9 +96,9 @@ function wrapAction(cb: () => Promise<void>) {
   return async () => {
     main.style.opacity = "0.5";
     main.style.pointerEvents = "none";
-    const inputs = main.querySelectorAll("button,select,input") as NodeListOf<
-      HTMLButtonElement
-    >;
+    const inputs = main.querySelectorAll(
+      "button,select,input",
+    ) as NodeListOf<HTMLButtonElement>;
     inputs.forEach((b) => {
       b.disabled = true;
     });

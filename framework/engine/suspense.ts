@@ -7,46 +7,44 @@
 //
 // I would link to an article from Next.js or React, but their examples
 // are too verbose and not informative to what they actually do.
-const kState = Symbol("SuspenseState");
+const userData = render.userData<null | State>(() => null);
 
 interface SuspenseProps {
-  children: ssr.Node;
-  fallback?: ssr.Node;
+  children: render.Node;
+  fallback?: render.Node;
 }
 
 interface State {
   nested: boolean;
   nextId: number;
   completed: number;
-  pushChunk(name: string, node: ssr.ResolvedNode): void;
+  pushChunk(name: string, node: render.ResolvedNode): void;
 }
 
-export function Suspense({ children, fallback }: SuspenseProps): ssr.Node {
-  const state = ssr.getUserData<State>(kState, () => {
-    throw new Error("Can only use <Suspense> with 'renderStreaming'");
-  });
+export function Suspense({ children, fallback }: SuspenseProps): render.Node {
+  const state = userData.get();
+  if (!state) return children;
   if (state.nested) throw new Error("<Suspense> cannot be nested");
-  const parent = ssr.getCurrentRender()!;
-  const r = ssr.initRender(true, { [kState]: { nested: true } });
-  const resolved = ssr.resolveNode(r, children);
-  if (r.async == 0) return ssr.html(resolved);
-  const name = "suspended_" + (++state.nextId);
+  const parent = UNWRAP(render.current);
+  const r = render.initRender(true, { [userData.key]: { nested: true } });
+  const resolved = render.resolveNode(r, children);
+  if (r.async == 0) return render.raw(resolved);
+  const name = "suspended_" + ++state.nextId;
   state.nested = true;
-  const ip: [ssr.ResolvedNode] = [
-    [
-      ssr.kElement,
+  const ip: [render.ResolvedNode] = [
+    render.resolvedElement(
       "slot",
       { name },
-      fallback ? ssr.resolveNode(parent, fallback) : "",
-    ],
+      fallback ? render.resolveNode(parent, fallback) : "",
+    ),
   ];
   state.nested = false;
   r.asyncDone = () => {
     const rejections = r.rejections;
     if (rejections && rejections.length > 0) throw new Error("TODO");
-    state.pushChunk?.(name, ip[0] = resolved);
+    state.pushChunk?.(name, (ip[0] = resolved));
   };
-  return ssr.html(ip);
+  return render.raw(ip);
 }
 
 // TODO: add a User-Agent parameter, which is used to determine if a
@@ -54,17 +52,14 @@ export function Suspense({ children, fallback }: SuspenseProps): ssr.Node {
 // - Before ~2024 needs to use a JS implementation.
 // - IE should probably bail out entirely.
 export async function* renderStreaming<
-  T extends ssr.Addons = Record<never, unknown>,
->(
-  node: ssr.Node,
-  addon: T = {} as T,
-) {
+  T extends render.Addons = Record<never, unknown>,
+>(node: render.Node, addon: T = {} as T) {
   const {
     text: begin,
-    addon: { [kState]: state, ...addonOutput },
-  } = await ssr.ssrAsync(node, {
+    addon: { [userData.key]: state, ...addonOutput },
+  } = await render.async(node, {
     ...addon,
-    [kState]: {
+    [userData.key]: {
       nested: false,
       nextId: 0,
       completed: 0,
@@ -79,24 +74,29 @@ export async function* renderStreaming<
   let chunks: string[] = [];
   state.pushChunk = (slot, node) => {
     while (node.length === 1 && Array.isArray(node)) node = node[0];
-    if (node[0] === ssr.kElement) {
-      (node as ssr.ResolvedElement)[2].slot = slot;
+    if (node[0] === render.kElement) {
+      (node as render.ResolvedElement)[2].slot = slot;
     } else {
-      node = [ssr.kElement, "clover-suspense", {
-        style: "display:contents",
-        slot,
-      }, node];
+      node = [
+        render.kElement,
+        "clover-suspense",
+        {
+          style: "display:contents",
+          slot,
+        },
+        node,
+      ];
     }
-    chunks.push(ssr.renderNode(node));
+    chunks.push(render.stringifyNode(node));
     resolve?.();
   };
   yield `<template shadowrootmode=open>${begin}</template>`;
   do {
-    await new Promise<void>((done) => resolve = done);
+    await new Promise<void>((done) => (resolve = done));
     yield* chunks;
     chunks = [];
   } while (state.nextId < state.completed);
   return addonOutput as unknown as T;
 }
 
-import * as ssr from "./ssr.ts";
+import * as render from "./render.ts";
