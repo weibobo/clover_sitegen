@@ -17,9 +17,9 @@ export async function main() {
   const start = performance.now();
   const timerSpinner = new Spinner({
     text: () =>
-      `paper clover's scan3 [${
-        ((performance.now() - start) / 1000).toFixed(1)
-      }s]`,
+      `paper clover's scan3 [${((performance.now() - start) / 1000).toFixed(
+        1,
+      )}s]`,
     fps: 10,
   });
   using _endTimerSpinner = { [Symbol.dispose]: () => timerSpinner.stop() };
@@ -38,20 +38,23 @@ export async function main() {
         qList.addMany(items.map((subPath) => path.join(absPath, subPath)));
 
         if (mediaFile) {
-          const deleted = mediaFile.getChildren()
+          const deleted = mediaFile
+            .getChildren()
             .filter((child) => !items.includes(child.basename))
             .flatMap((child) =>
               child.kind === MediaFileKind.directory
                 ? child.getRecursiveFileChildren()
-                : child
+                : child,
             );
 
-          qMeta.addMany(deleted.map((mediaFile) => ({
-            absPath: path.join(root, mediaFile.path),
-            publicPath: mediaFile.path,
-            stat: null,
-            mediaFile,
-          })));
+          qMeta.addMany(
+            deleted.map((mediaFile) => ({
+              absPath: path.join(root, mediaFile.path),
+              publicPath: mediaFile.path,
+              stat: null,
+              mediaFile,
+            })),
+          );
         }
 
         return;
@@ -96,13 +99,13 @@ export async function main() {
       if (
         mediaFile &&
         mediaFile.date.getTime() < stat.mtime.getTime() &&
-        (Date.now() - stat.mtime.getTime()) < monthMilliseconds
+        Date.now() - stat.mtime.getTime() < monthMilliseconds
       ) {
         date = mediaFile.date;
         console.warn(
-          `M-time on ${publicPath} was likely corrupted. ${
-            formatDate(mediaFile.date)
-          } -> ${formatDate(stat.mtime)}`,
+          `M-time on ${publicPath} was likely corrupted. ${formatDate(
+            mediaFile.date,
+          )} -> ${formatDate(stat.mtime)}`,
         );
       }
       mediaFile = MediaFile.createFile({
@@ -129,7 +132,10 @@ export async function main() {
       await processor.run({ absPath, stat, mediaFile, spin });
       mediaFile.setProcessed(mediaFile.processed | (1 << (16 + index)));
       for (const dependantJob of after) {
-        ASSERT(dependantJob.needs > 0, `dependantJob.needs > 0, ${dependantJob.needs}`);
+        ASSERT(
+          dependantJob.needs > 0,
+          `dependantJob.needs > 0, ${dependantJob.needs}`,
+        );
         dependantJob.needs -= 1;
         if (dependantJob.needs == 0) qProcess.add(dependantJob);
       }
@@ -149,25 +155,27 @@ export async function main() {
       }));
   }
 
-  async function queueProcessors(
-    { absPath, stat, mediaFile }: Omit<ProcessFileArgs, "spin">,
-  ) {
+  async function queueProcessors({
+    absPath,
+    stat,
+    mediaFile,
+  }: Omit<ProcessFileArgs, "spin">) {
     const ext = mediaFile.extensionNonEmpty.toLowerCase();
     let possible = processors.filter((p) =>
-      p.include ? p.include.has(ext) : !p.exclude?.has(ext)
+      p.include ? p.include.has(ext) : !p.exclude?.has(ext),
     );
     if (possible.length === 0) return;
 
     const hash = possible.reduce((a, b) => a ^ b.hash, 0) | 1;
-    ASSERT(hash <= 0xFFFF, `${hash.toString(16)} has no bits above 16 set`);
+    ASSERT(hash <= 0xffff, `${hash.toString(16)} has no bits above 16 set`);
     let processed = mediaFile.processed;
 
     // If the hash has changed, migrate the bitfield over.
     // This also runs when the processor hash is in it's initial 0 state.
     const order = decodeProcessors(mediaFile.processors);
-    if ((processed & 0xFFFF) !== hash) {
-      const previous = order.filter((_, i) =>
-        (processed & (1 << (16 + i))) !== 0
+    if ((processed & 0xffff) !== hash) {
+      const previous = order.filter(
+        (_, i) => (processed & (1 << (16 + i))) !== 0,
       );
       processed = hash;
       for (const { id, hash } of previous) {
@@ -182,13 +190,13 @@ export async function main() {
       }
       mediaFile.setProcessors(
         processed,
-        possible.map((p) =>
-          p.id + String.fromCharCode(p.hash >> 8, p.hash & 0xFF)
-        ).join(";"),
+        possible
+          .map((p) => p.id + String.fromCharCode(p.hash >> 8, p.hash & 0xff))
+          .join(";"),
       );
     } else {
       possible = order.map(({ id }) =>
-        UNWRAP(possible.find((p) => p.id === id))
+        UNWRAP(possible.find((p) => p.id === id)),
       );
     }
 
@@ -225,8 +233,9 @@ export async function main() {
 
   async function runUndoProcessors(mediaFile: MediaFile) {
     const { processed } = mediaFile;
-    const previous = decodeProcessors(mediaFile.processors)
-      .filter((_, i) => (processed & (1 << (16 + i))) !== 0);
+    const previous = decodeProcessors(mediaFile.processors).filter(
+      (_, i) => (processed & (1 << (16 + i))) !== 0,
+    );
     for (const { id } of previous) {
       const p = processors.find((p) => p.id === id);
       if (!p) continue;
@@ -244,22 +253,23 @@ export async function main() {
   await qProcess.done();
 
   // Update directory metadata
-  const dirs = MediaFile.getDirectoriesToReindex()
-    .sort((a, b) => b.path.length - a.path.length);
+  const dirs = MediaFile.getDirectoriesToReindex().sort(
+    (a, b) => b.path.length - a.path.length,
+  );
   for (const dir of dirs) {
     const children = dir.getChildren();
 
     // readme.txt
-    const readmeContent = children.find((x) =>
-      x.basename === "readme.txt"
-    )?.contents ?? "";
+    const readmeContent =
+      children.find((x) => x.basename === "readme.txt")?.contents ?? "";
 
     // dirsort
     let dirsort: string[] | null = null;
     const dirSortRaw =
       children.find((x) => x.basename === ".dirsort")?.contents ?? "";
     if (dirSortRaw) {
-      dirsort = dirSortRaw.split("\n")
+      dirsort = dirSortRaw
+        .split("\n")
         .map((x) => x.trim())
         .filter(Boolean);
     }
@@ -284,7 +294,8 @@ export async function main() {
       }
     }
 
-    const dirHash = crypto.createHash("sha1")
+    const dirHash = crypto
+      .createHash("sha1")
       .update(dir.path + allHashes)
       .digest("hex");
 
@@ -323,19 +334,21 @@ export async function main() {
 
   console.info(
     "Updated file viewer index in \x1b[1m" +
-      ((performance.now() - start) / 1000).toFixed(1) + "s\x1b[0m",
+      ((performance.now() - start) / 1000).toFixed(1) +
+      "s\x1b[0m",
   );
 
   MediaFile.db.prepare("VACUUM").run();
-  const { duration, count } = MediaFile.db.prepare<
-    [],
-    { count: number; duration: number }
-  >(`
+  const { duration, count } = MediaFile.db
+    .prepare<[], { count: number; duration: number }>(
+      `
     select
       count(*) as count,
       sum(duration) as duration
     from media_files
-  `).getNonNull();
+  `,
+    )
+    .getNonNull();
 
   console.info();
   console.info(
@@ -365,7 +378,7 @@ const execFile: typeof execFileRaw = ((
 ) =>
   execFileRaw(...args).catch((e: any) => {
     if (e?.message?.startsWith?.("Command failed")) {
-      if (e.code > (2 ** 31)) e.code |= 0;
+      if (e.code > 2 ** 31) e.code |= 0;
       const code = e.signal ? `signal ${e.signal}` : `code ${e.code}`;
       e.message = `${e.cmd.split(" ")[0]} failed with ${code}`;
     }
@@ -374,11 +387,7 @@ const execFile: typeof execFileRaw = ((
 const ffprobeBin = testProgram("ffprobe", "--help");
 const ffmpegBin = testProgram("ffmpeg", "--help");
 
-const ffmpegOptions = [
-  "-hide_banner",
-  "-loglevel",
-  "warning",
-];
+const ffmpegOptions = ["-hide_banner", "-loglevel", "warning"];
 
 const procDuration: Process = {
   name: "calculate duration",
@@ -496,27 +505,23 @@ const procImageSubsets: Process = {
     for (const size of targetSizes) {
       const { w, h } = resizeDimensions(width, height, size);
       for (const { ext, args } of transcodeRules.imagePresets) {
-        spin.text = baseStatus +
-          ` (${w}x${h}, ${ext.slice(1).toUpperCase()})`;
+        spin.text = baseStatus + ` (${w}x${h}, ${ext.slice(1).toUpperCase()})`;
 
         stack.use(
-          await produceAsset(
-            `${mediaFile.hash}/${size}${ext}`,
-            async (out) => {
-              await fs.mkdir(path.dirname(out));
-              await fs.rm(out, { force: true });
-              await execFile(ffmpegBin!, [
-                ...ffmpegOptions,
-                "-i",
-                absPath,
-                "-vf",
-                `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`,
-                ...args,
-                out,
-              ]);
-              return [out];
-            },
-          ),
+          await produceAsset(`${mediaFile.hash}/${size}${ext}`, async (out) => {
+            await fs.mkdir(path.dirname(out));
+            await fs.rm(out, { force: true });
+            await execFile(ffmpegBin!, [
+              ...ffmpegOptions,
+              "-i",
+              absPath,
+              "-vf",
+              `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`,
+              ...args,
+              out,
+            ]);
+            return [out];
+          }),
         );
       }
     }
@@ -561,21 +566,17 @@ const procVideos = transcodeRules.videoFormats.map<Process>((preset) => ({
         if (config.encoder && typeof config.encoder.videoSrc === "string") {
           const { videoSrc, audioSrc, rate } = config.encoder;
           inputArgs = [
-            ...rate ? ["-r", String(rate)] : [],
+            ...(rate ? ["-r", String(rate)] : []),
             "-i",
             videoSrc,
-            ...audioSrc ? ["-i", audioSrc] : [],
+            ...(audioSrc ? ["-i", audioSrc] : []),
           ];
         }
       } catch (err: any) {
         if (err?.code !== "ENOENT") throw err;
       }
 
-      const args = transcodeRules.getVideoArgs(
-        preset,
-        base,
-        inputArgs,
-      );
+      const args = transcodeRules.getVideoArgs(preset, base, inputArgs);
       try {
         const fakeProgress = new Progress({ text: spin.text, spinner: null });
         fakeProgress.stop();
@@ -612,22 +613,25 @@ const procVideos = transcodeRules.videoFormats.map<Process>((preset) => ({
 const procCompression = [
   { name: "gzip", fn: () => zlib.createGzip({ level: 9 }) },
   { name: "zstd", fn: () => zlib.createZstdCompress() },
-].map(({ name, fn }) => ({
-  name: `compress ${name}`,
-  exclude: rules.extsPreCompressed,
-  async run({ absPath, mediaFile }) {
-    if ((mediaFile.size ?? 0) < 10) return;
-    await produceAsset(`${mediaFile.hash}/${name}`, async (base) => {
-      fs.mkdirSync(path.dirname(base));
-      await stream.promises.pipeline(
-        fs.createReadStream(absPath),
-        fn(),
-        fs.createWriteStream(base),
-      );
-      return [base];
-    });
-  },
-} satisfies Process as Process));
+].map(
+  ({ name, fn }) =>
+    ({
+      name: `compress ${name}`,
+      exclude: rules.extsPreCompressed,
+      async run({ absPath, mediaFile }) {
+        if ((mediaFile.size ?? 0) < 10) return;
+        await produceAsset(`${mediaFile.hash}/${name}`, async (base) => {
+          fs.mkdirSync(path.dirname(base));
+          await stream.promises.pipeline(
+            fs.createReadStream(absPath),
+            fn(),
+            fs.createWriteStream(base),
+          );
+          return [base];
+        });
+      },
+    }) satisfies Process as Process,
+);
 
 const processors = [
   procDimensions,
@@ -637,30 +641,29 @@ const processors = [
   procImageSubsets,
   ...procVideos,
   ...procCompression,
-]
-  .map((process, id, all) => {
-    const strIndex = (id: number) =>
-      String.fromCharCode("a".charCodeAt(0) + id);
-    return {
-      ...process as Process,
-      id: strIndex(id),
-      // Create a unique key.
-      hash: new Uint16Array(
-        crypto.createHash("sha1")
-          .update(
-            process.run.toString() +
-              (process.version ? String(process.version) : ""),
-          )
-          .digest().buffer,
-      ).reduce((a, b) => a ^ b),
-      depends: (process.depends ?? []).map((depend) => {
-        const index = all.findIndex((p) => p.name === depend);
-        if (index === -1) throw new Error(`Cannot find depend '${depend}'`);
-        if (index === id) throw new Error(`Cannot depend on self: '${depend}'`);
-        return strIndex(index);
-      }),
-    };
-  });
+].map((process, id, all) => {
+  const strIndex = (id: number) => String.fromCharCode("a".charCodeAt(0) + id);
+  return {
+    ...(process as Process),
+    id: strIndex(id),
+    // Create a unique key.
+    hash: new Uint16Array(
+      crypto
+        .createHash("sha1")
+        .update(
+          process.run.toString() +
+            (process.version ? String(process.version) : ""),
+        )
+        .digest().buffer,
+    ).reduce((a, b) => a ^ b),
+    depends: (process.depends ?? []).map((depend) => {
+      const index = all.findIndex((p) => p.name === depend);
+      if (index === -1) throw new Error(`Cannot find depend '${depend}'`);
+      if (index === id) throw new Error(`Cannot depend on self: '${depend}'`);
+      return strIndex(index);
+    }),
+  };
+});
 
 function resizeDimensions(w: number, h: number, desiredWidth: number) {
   ASSERT(desiredWidth < w, `${desiredWidth} < ${w}`);
@@ -676,10 +679,7 @@ async function produceAsset(
     if (asset.refs === 1) {
       const paths = await builder(path.join(workDir, key));
       asset.addFiles(
-        paths.map((file) =>
-          path.relative(workDir, file)
-            .replaceAll("\\", "/")
-        ),
+        paths.map((file) => path.relative(workDir, file).replaceAll("\\", "/")),
       );
     }
     return {
@@ -719,7 +719,7 @@ interface ProcessJob {
   absPath: string;
   stat: fs.Stats;
   mediaFile: MediaFile;
-  processor: typeof processors[0];
+  processor: (typeof processors)[0];
   index: number;
   after: ProcessJob[];
   needs: number;
