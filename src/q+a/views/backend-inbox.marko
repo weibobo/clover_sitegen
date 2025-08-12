@@ -19,8 +19,8 @@ export const meta = { title: 'question answer inbox' };
     </time>
     <div style="color: dodgerblue; margin-bottom: 0.25rem">
       ${q.sourceName}
-      ${q.sourceLocation !== "unknown" ? `from ${q.sourceLocation}` : null}
-      ${q.sourceVPN ? `(VPN: ${q.sourceVPN})` : null}
+      ${q.sourceLocation !== "unknown" ? `from ${q.sourceLocation}` : ''}
+      ${q.sourceVPN ? `(VPN: ${q.sourceVPN})` : ''}
     </div>
     <p style="white-space: pre-wrap">${q.prompt}</p>
     <p>

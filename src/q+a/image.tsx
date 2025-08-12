@@ -11,7 +11,7 @@ const getBrowser = RefCountedExpirable(
 );
 
 export async function renderQuestionImage(question: Question) {
-  const html = await renderViewToString("q+a/image-embed", { question });
+  const html = await view.renderToString("q+a/image-embed", { question });
 
   // this browser session will be reused if multiple images are generated
   // either at the same time or within a 5-minute time span. the dispose
@@ -44,14 +44,15 @@ export async function getQuestionImage(
   question: Question,
   headOnly: boolean,
 ): Promise<Response> {
-  const hash = crypto.createHash("sha1")
+  const hash = crypto
+    .createHash("sha1")
     .update(question.qmid + question.type + question.text)
     .digest("hex");
 
   const headers = {
     "Content-Type": "image/png",
     "Cache-Control": "public, max-age=31536000",
-    "ETag": `"${hash}"`,
+    ETag: `"${hash}"`,
     "Last-Modified": question.date.toUTCString(),
   };
 
@@ -78,4 +79,4 @@ import * as path from "node:path";
 import * as puppeteer from "puppeteer";
 import { Question } from "@/q+a/models/Question.ts";
 import { RefCountedExpirable } from "#sitegen/async";
-import { renderViewToString } from "#sitegen/view";
+import * as view from "#sitegen/view";

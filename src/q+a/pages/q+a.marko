@@ -1,11 +1,9 @@
-export * as layout from "../layout.tsx";
-export const regenerate = {
-  manual: true,
-};
-
 export interface Input {
   admin?: boolean;
 }
+
+export * as layout from "../layout.tsx";
+export const regenerate = { tags: ["q+a"] };
 export const meta: Metadata = {
   title: "paper clover q+a",
   description: "ask clover a question",
@@ -14,7 +12,7 @@ export const meta: Metadata = {
 <const/{ admin = false } = input />
 <const/questions = [...Question.getAll()] />
 
-<if=true>
+<if=!admin>
   <question-form />
 </>
 <for|question| of=questions>

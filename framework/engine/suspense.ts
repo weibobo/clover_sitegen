@@ -42,7 +42,7 @@ export function Suspense({ children, fallback }: SuspenseProps): render.Node {
   r.asyncDone = () => {
     const rejections = r.rejections;
     if (rejections && rejections.length > 0) throw new Error("TODO");
-    state.pushChunk?.(name, (ip[0] = resolved));
+    state.pushChunk?.(name, ip[0] = resolved);
   };
   return render.raw(ip);
 }
@@ -99,4 +99,4 @@ export async function* renderStreaming<
   return addonOutput as unknown as T;
 }
 
-import * as render from "./render.ts";
+import * as render from "#engine/render";

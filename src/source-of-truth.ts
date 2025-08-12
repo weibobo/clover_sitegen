@@ -33,8 +33,12 @@ const rawFileRoot = process.env.CLOVER_FILE_RAW ??
 const derivedFileRoot = process.env.CLOVER_FILE_DERIVED ??
   path.join(nasRoot, "Documents/Config/paperclover/derived");
 
-if (!fs.existsSync(rawFileRoot)) throw new Error(`${rawFileRoot} does not exist`);
-if (!fs.existsSync(derivedFileRoot)) throw new Error(`${derivedFileRoot} does not exist`);
+if (!fs.existsSync(rawFileRoot)) {
+  throw new Error(`${rawFileRoot} does not exist`);
+}
+if (!fs.existsSync(derivedFileRoot)) {
+  throw new Error(`${derivedFileRoot} does not exist`);
+}
 
 type Awaitable<T> = T | Promise<T>;
 

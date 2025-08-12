@@ -51,8 +51,8 @@ export class Queue<T, R> {
           let n = 0;
           for (const item of active) {
             let itemText = "- " + item.format(now);
-            text +=
-              `\n` + itemText.slice(0, Math.max(0, process.stdout.columns - 1));
+            text += `\n` +
+              itemText.slice(0, Math.max(0, process.stdout.columns - 1));
             if (n > 10) {
               text += `\n  ... + ${active.length - n} more`;
               break;

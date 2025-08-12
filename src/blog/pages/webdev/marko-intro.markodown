@@ -1,17 +1,20 @@
 export const blog: BlogMeta = {
   title: "Marko is the coziest HTML templating language",
   desc: "...todo...",
-  date: "2025-06-13",
+  created: "2025-06-13",
   draft: true,
 };
 export const meta = formatBlogMeta(blob);
 export * as layout from "@/blog/layout.tsx";
 
-I've been recently playing around [Marko][1], and after adding limited support
-for it in my website generator, [sitegen][2], I instantly fell in love with how
+I've been recently playing around [Marko], and after adding limited support
+for it in my website generator, [sitegen], I instantly fell in love with how
 minimalistic it is in comparison to JSX, Astro components, and Svelte.
 
-## Introduction
+[Marko]: https://next.markojs.com
+[sitegen]: https://paperclover.dev/clo/sitegen
+
+## Introduction to Marko
 
 If JSX was taking HTML and shoving its syntax into JavaScript, Marko is shoving
 JavaScript into HTML. Attributes are JavaScript expressions.
@@ -168,8 +171,8 @@ just like a regular function call, with '('.
 <Something(item, index) />
 ```
 
-In fact, attributes can just be sugar over this syntax; _this technically isn't
-true but it's close enough for the example_
+In fact, attributes can just be sugar over this syntax. (this technically isn't
+true but it's close enough for the example)
 
 ```
 <SpecialButton type="submit" class="red" />
@@ -237,15 +240,58 @@ used it. A brief example of it, modified from their documentation.
 </form>
 ```
 
-## Usage on `paperclover.net`
+<SectionHeader updated="2025-08-11">Usage on `paperclover.net`</Section>
 
-TODO: document a lot of feedback, how i embedded Marko
+Using Marko for HTML generation is quite easy. `.marko` files can be compiled
+into `.js` using the `@marko/compiler` library.
 
-My website uses statically generated HTML. That is why I have not needed to use
-reactive variables. My generator doesn't even try compiling components
-client-side.
+```ts
+const src = fs.readFileSync("page.marko", "utf8");
+const compile = marko.compileSync(src, filepath);
+fs.writeFileSync("page.js", compile.code);
 
-Here is the actual component used to render [questions on the clover q+a][/q+a].
+const page = require("./page.js");
+console.info(page);
+
+import * as fs from "node:fs";
+import * as marko from "@marko/compiler";
+```
+
+To get client side JavaScript, an option can be passed to the Marko compiler to
+generate the client side code. While it is a big selling point of Marko, I do
+not use any of their client side features, instead deferring to manually-written
+frontend scripts. This is because that is how my website has been for years,
+statically generated. And for websites like mine that are content focused, this
+is the correct way to do things.
+
+Since I have a custom HTML generation library (built on JSX and some React-like
+patterns), I have written a simple integration for it to utilize Marko
+components, which is loaded by replacing the generated import to `marko/html`,
+which lets me overwrite functions like `createTemplate` (to change the signature
+of a component), `dynamicTag` (to allow Marko to render non-Marko components),
+and `fork` (to enable async integration with the rendering framework). An
+additional feature of this is I have a Node.js loader hook to allow importing
+these files directly.
+
+```tsx
+function Page() {
+    const q = Question.getByDate(new Date("2025-06-07 12:12 EST"));
+    return <div>
+        <h1>example question</h1>
+        <QuestionRender question={q} />
+    </div>;
+}
+
+// The synchronous render can be used because `Page` and `question.marko`
+// do not await any promises (SQLite runs synchronously)
+console.info(render.sync(<Page />).text);
+
+import * as render from "#engine/render";
+import QuestionRender from "@/q+a/tags/question.marko";
+import { Question } from "@/q+a/models/Question.ts";
+```
+
+Here is the `question.marko` tag used to render [questions on the clover q+a](/q+a).
 
 ```marko
 // Renders a `Question` entry including its markdown body.
@@ -255,7 +301,7 @@ export interface Input {
 }
 
 // 2024-12-31 05:00:00 EST
-export const transitionDate = 1735639200000; 
+export const transitionDate = 1735639200000;
 
 <const/{ question, admin } = input />
 <const/{ id, date, text } = question/>
@@ -286,5 +332,8 @@ import type { Question } from "@/q+a/models/Question.ts";
 import { formatQuestionTimestamp, formatQuestionISOTimestamp } from "@/q+a/format.ts";
 import { CloverMarkdown } from "@/q+a/clover-markdown.tsx";
 ```
+
+The integration is great, `client import` is quite a magical concept, and I've
+tuned it to do the expected thing in my framework.
 
 import { type BlogMeta, formatBlogMeta } from '@/blog/helpers.ts';

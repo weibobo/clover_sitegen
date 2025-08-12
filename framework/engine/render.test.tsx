@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import * as render from "./render.ts";
+import * as render from "#engine/render";
 
 test("sanity", (t) => t.assert.equal(render.sync("gm <3").text, "gm &lt;3"));
 test("simple tree", (t) =>

@@ -1,9 +1,11 @@
-/* Impementation of CommonMark specification for markdown with support
+/* Implementation of [CommonMark] specification for markdown with support
  * for custom syntax extensions via the parser options. Instead of
  * returning an AST that has a second conversion pass to JSX, the
  * returned value of 'parse' is 'engine.Node' which can be stringified
- * via clover's SSR engine. This way, generation optimizations, async
+ * via Clover's SSR engine. This way, generation optimizations, async
  * components, and other features are gained for free here.
+ *
+ * [CommonMark]: https://spec.commonmark.org/0.31.2/
  */
 function parse(src: string, options: Partial<ParseOpts> = {}) {}
 
@@ -16,6 +18,9 @@ export function Markdown({
   return parse(src, options);
 }
 
+// TODO: This implementation is flawed because it is impossible to sanely handle
+// emphasis and strong emphasis, and all their edge cases. Instead of making these
+// using extensions interface, they should be special cased.
 function parseInline(src: string, options: Partial<InlineOpts> = {}) {
   const { rules = inlineRules, links = new Map() } = options;
   const opts: InlineOpts = { rules, links };
@@ -110,12 +115,11 @@ export const inlineRules: Record<string, InlineRule> = {
       } else if (afterText[0] === "[") {
         const splitTarget = splitFirst(afterText.slice(1), /]/);
         if (!splitTarget) return null;
-        const name =
-          splitTarget.first.trim().length === 0
-            ? // Collapsed reference link
-              textSrc.trim()
-            : // Full Reference Link
-              splitTarget.first.trim();
+        const name = splitTarget.first.trim().length === 0
+          // Collapsed reference link
+          ? textSrc.trim()
+          // Full Reference Link
+          : splitTarget.first.trim();
         const target = opts.links.get(name);
         if (!target) return null;
         ({ href, title } = target);

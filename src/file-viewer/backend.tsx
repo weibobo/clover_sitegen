@@ -93,7 +93,7 @@ app.get("/file/*", async (c, next) => {
       } satisfies APIDirectoryList;
       return c.json(json);
     }
-    c.res = await renderView(c, `file-viewer/${lofi ? "lofi" : "clofi"}`, {
+    c.res = await view.serve(c, `file-viewer/${lofi ? "lofi" : "clofi"}`, {
       file,
       hasCotyledonCookie,
     });
@@ -111,7 +111,7 @@ app.get("/file/*", async (c, next) => {
     !lofi
   ) {
     prefetchFile(file.path);
-    c.res = await renderView(c, "file-viewer/clofi", {
+    c.res = await view.serve(c, "file-viewer/clofi", {
       file,
       hasCotyledonCookie,
     });
@@ -125,11 +125,10 @@ app.get("/file/*", async (c, next) => {
 
   let encoding = decideEncoding(c.req.header("Accept-Encoding"));
 
-  let sizeHeader =
-    encoding === "raw"
-      ? expectedSize
-      : // Size cannot be known because of compression modes
-        undefined;
+  let sizeHeader = encoding === "raw"
+    ? expectedSize
+    // Size cannot be known because of compression modes
+    : undefined;
 
   // Etag
   {
@@ -217,7 +216,7 @@ app.get("/canvas/:script", async (c, next) => {
   if (!hasAsset(`/js/canvas/${script}.js`)) {
     return next();
   }
-  return renderView(c, "file-viewer/canvas", {
+  return view.serve(c, "file-viewer/canvas", {
     script,
   });
 });
@@ -295,10 +294,9 @@ function handleRanges(
 ): Response {
   // TODO: multiple ranges
   const rangeSize = ranges.reduce((a, b) => a + (b[1] - b[0] + 1), 0);
-  const rangeBody =
-    streamOrBuffer instanceof ReadableStream
-      ? applySingleRangeToStream(streamOrBuffer, ranges)
-      : applyRangesToBuffer(streamOrBuffer, ranges, rangeSize);
+  const rangeBody = streamOrBuffer instanceof ReadableStream
+    ? applySingleRangeToStream(streamOrBuffer, ranges)
+    : applyRangesToBuffer(streamOrBuffer, ranges, rangeSize);
   return new Response(rangeBody, {
     status: 206,
     headers: {
@@ -420,7 +418,7 @@ import { type Context, Hono } from "hono";
 
 import * as render from "#engine/render";
 import { etagMatches, hasAsset, serveAsset } from "#sitegen/assets";
-import { renderView } from "#sitegen/view";
+import * as view from "#sitegen/view";
 import { contentTypeFor } from "#sitegen/mime";
 
 import { requireFriendAuth } from "@/friend-auth.ts";

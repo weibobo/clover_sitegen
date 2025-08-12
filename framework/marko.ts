@@ -14,18 +14,19 @@ export function loadMarko(module: NodeJS.Module, filepath: string) {
     // bare client import statements to it's own usage.
     const scannedClientRefs = new Set<string>();
     if (src.match(/^\s*client\s+import\s+["']/m)) {
-      src =
-        src.replace(
-          /^\s*client\s+import\s+("[^"]+"|'[^']+')[^\n]+/m,
-          (_, src) => {
-            const ref = JSON.parse(`"${src.slice(1, -1)}"`);
-            const resolved = hot.resolveClientRef(filepath, ref);
-            scannedClientRefs.add(resolved);
-            return `<CloverScriptInclude=${JSON.stringify(
+      src = src.replace(
+        /^\s*client\s+import\s+("[^"]+"|'[^']+')[^\n]+/m,
+        (_, src) => {
+          const ref = JSON.parse(`"${src.slice(1, -1)}"`);
+          const resolved = hot.resolveClientRef(filepath, ref);
+          scannedClientRefs.add(resolved);
+          return `<CloverScriptInclude=${
+            JSON.stringify(
               hot.getScriptId(resolved),
-            )} />`;
-          },
-        ) + '\nimport { addScript as CloverScriptInclude } from "#sitegen";\n';
+            )
+          } />`;
+        },
+      ) + '\nimport { addScript as CloverScriptInclude } from "#sitegen";\n';
     }
 
     src = marko.compileSync(src, filepath).code;
