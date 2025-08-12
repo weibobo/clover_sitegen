@@ -1,29 +1,32 @@
 // Guard against reloads and bundler duplication.
+type DbMap = Map<string, WrappedDatabase>;
 // @ts-ignore
-const map = globalThis[Symbol.for("clover.db")] ??= new Map<
-  string,
-  WrappedDatabase
->();
+const map = (globalThis[Symbol.for("clover.db")] as DbMap) ??= new Map();
+for (const v of map.values()) {
+  v.node.close();
+}
+map.clear();
 
 export function getDb(file: string) {
-  let db: WrappedDatabase | null = map.get(file);
+  let db = map.get(file);
   if (db) return db;
   const fileWithExt = file.includes(".") ? file : file + ".sqlite";
   db = new WrappedDatabase(
-    new DatabaseSync(
-      path.join(process.env.CLOVER_DB ?? ".clover", fileWithExt),
-    ),
+    path.join(process.env.CLOVER_DB ?? ".clover", fileWithExt),
   );
   map.set(file, db);
   return db;
 }
 
 export class WrappedDatabase {
+  file: string;
   node: DatabaseSync;
+  stmts: Stmt[];
   stmtTableMigrate: WeakRef<StatementSync> | null = null;
 
-  constructor(node: DatabaseSync) {
-    this.node = node;
+  constructor(file: string) {
+    this.file = file;
+    this.node = new DatabaseSync(file);
     this.node.exec(`
       create table if not exists clover_migrations (
         key text not null primary key,
@@ -66,7 +69,18 @@ export class WrappedDatabase {
       if (err) (err as { query: string }).query = query;
       throw err;
     }
-    return new Stmt(prepared);
+    const stmt = new Stmt<Args, Result>(prepared);
+    this.stmts.push(stmt);
+    return stmt;
+  }
+
+  reload() {
+    const newNode = new DatabaseSync(this.file);
+    this.node.close();
+    this.node = newNode;
+    for (const stmt of this.stmts) {
+      stmt["reload"](newNode);
+    }
   }
 }
 
@@ -78,6 +92,10 @@ export class Stmt<Args extends unknown[] = unknown[], Row = unknown> {
   constructor(node: StatementSync) {
     this.#node = node;
     this.query = node.sourceSQL;
+  }
+
+  private reload(db: DatabaseSync) {
+    this.#node = db.prepare(this.query);
   }
 
   /** Get one row */
