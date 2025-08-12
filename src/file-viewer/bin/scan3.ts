@@ -12,6 +12,7 @@
 // quality cannot be written with AI.
 const root = path.resolve("/Volumes/clover/Published");
 const workDir = path.resolve(".clover/derived");
+const sotToken = UNWRAP(process.env.CLOVER_SOT_KEY);
 
 export async function main() {
   const start = performance.now();
@@ -337,13 +338,37 @@ export async function main() {
     console.info("No new derived assets");
   }
 
+  MediaFile.db.prepare("VACUUM").run();
+  MediaFile.db.reload();
+  // TODO: reload prod web instance
+  await rsync.spawn({
+    args: [
+      MediaFile.db.file,
+      "clo@zenith:/mnt/storage1/clover/Documents/Config/paperclover/cache.sqlite",
+    ],
+    title: "Uploading Database",
+    cwd: process.cwd(),
+  });
+  {
+    const res = await fetch("https://db.paperclover.net/reload", {
+      method: "post",
+      headers: {
+        Authorization: sotToken,
+      },
+    });
+    if (!res.ok) {
+      console.warn(
+        `Failed to reload remote database ${res.status} ${res.statusText}`,
+      );
+    }
+  }
+
   console.info(
     "Updated file viewer index in \x1b[1m" +
       ((performance.now() - start) / 1000).toFixed(1) +
       "s\x1b[0m",
   );
 
-  MediaFile.db.prepare("VACUUM").run();
   const { duration, count } = MediaFile.db
     .prepare<[], { count: number; duration: number }>(
       `

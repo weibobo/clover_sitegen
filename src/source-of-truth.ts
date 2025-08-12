@@ -20,7 +20,7 @@
 const app = new Hono();
 export default app;
 
-const token = process.env.CLOVER_SOT_KEY;
+const token = UNWRAP(process.env.CLOVER_SOT_KEY);
 
 const nasRoot = process.platform === "win32"
   ? "\\\\zenith\\clover"
@@ -48,12 +48,13 @@ const fds = new Map<string, Awaitable<{ fd: number; refs: number }>>();
 app.get("/file/*", async (c) => {
   const fullQuery = c.req.path.slice("/file".length);
   const [filePath, derivedAsset, ...invalid] = fullQuery.split("$/");
+  ASSERT(filePath != null);
   if (invalid.length > 0) return c.notFound();
   if (filePath.length <= 1) return c.notFound();
   const permissions = FilePermissions.getByPrefix(filePath);
   if (permissions !== 0) {
     if (c.req.header("Authorization") !== token) {
-      return c.json({ error: "invalid authorization header" });
+      return c.json({ error: "invalid authorization header" }, 401);
     }
   }
   const file = MediaFile.getByPath(filePath);
@@ -102,6 +103,14 @@ app.get("/file/*", async (c) => {
     c.header("Content-Length", file.size.toString());
   }
   return c.body(stream.Readable.toWeb(nodeStream) as ReadableStream);
+});
+
+app.post("/reload", async (c) => {
+  if (c.req.header("Authorization") !== token) {
+    return c.json({ error: "invalid authorization header" }, 401);
+  }
+  MediaFile.db.reload();
+  return c.body(null, 204);
 });
 
 const openFile = util.promisify(fsCallbacks.open);
