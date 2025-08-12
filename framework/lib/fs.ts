@@ -4,6 +4,7 @@ export {
   createReadStream,
   createWriteStream,
   existsSync,
+  type FileHandle,
   open,
   readdir,
   readdirSync,
@@ -15,7 +16,6 @@ export {
   statSync,
   writeFile,
   writeFileSync,
-  type FileHandle,
 };
 
 export function mkdir(dir: string) {
@@ -98,6 +98,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import {
+  type FileHandle,
   mkdir as nodeMkdir,
   open,
   readdir,
@@ -106,6 +107,5 @@ import {
   rmdir,
   stat,
   writeFile,
-  type FileHandle,
 } from "node:fs/promises";
 export { Stats } from "node:fs";

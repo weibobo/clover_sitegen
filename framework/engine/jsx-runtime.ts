@@ -51,4 +51,4 @@ declare global {
   }
 }
 
-import * as render from "./render.ts";
+import * as render from "#engine/render";

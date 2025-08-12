@@ -1,6 +1,6 @@
 // The "view" system allows rendering dynamic pages within backends.
 // This is done by scanning all `views` dirs, bundling their client
-// resources, and then providing `renderView` which renders a page.
+// resources, and then providing `serve` which renders a page.
 //
 // This system also implements page regeneration.
 let codegen: Codegen;
@@ -12,53 +12,53 @@ try {
 
 // Generated in `bundle.ts`
 export interface Codegen {
-  views: Record<ViewKey, View>;
+  views: { [K in Key]: View<PropsFromModule<ViewMap[K]>> };
   scripts: Record<string, string>;
   regenTtls: Ttl[];
-  regenTags: Record<string, ViewKey[]>;
+  regenTags: Record<RegenKey, Key[]>;
 }
-export interface View {
+// The view contains pre-bundled CSS and scripts, but keeps the scripts
+// separate for run-time dynamic scripts. For example, the file viewer
+// includes the canvas for the current page, but only the current page.
+export interface View<Props extends Record<string, unknown>> {
   component: render.Component;
-  meta:
-    | meta.Meta
-    | ((props: { context?: hono.Context }) => Promise<meta.Meta> | meta.Meta);
+  meta: meta.Meta | ((props: Props) => Promise<meta.Meta> | meta.Meta);
   layout?: render.Component;
   inlineCss: string;
   scripts: Record<string, string>;
 }
 export interface Ttl {
   seconds: number;
-  key: ViewKey;
+  key: Key;
 }
-type ViewKey = keyof ViewMap;
+export type Key = keyof ViewMap;
 
-export async function renderView<K extends ViewKey>(
+export async function serve<K extends Key>(
   context: hono.Context,
   id: K,
   props: PropsFromModule<ViewMap[K]>,
 ) {
-  return context.html(await renderViewToString(id, { context, ...props }));
+  return context.html(await renderToString(id, { context, ...props }));
 }
 
 type PropsFromModule<M extends any> = M extends {
   default: (props: infer T) => render.Node;
-}
-  ? T
+} ? T
   : never;
 
-export async function renderViewToString<K extends ViewKey>(
+export async function renderToString<K extends Key>(
   id: K,
   props: PropsFromModule<ViewMap[K]>,
 ) {
-  // The view contains pre-bundled CSS and scripts, but keeps the scripts
-  // separate for run-time dynamic scripts. For example, the file viewer
-  // includes the canvas for the current page, but only the current page.
   const {
     component,
     inlineCss,
     layout,
     meta: metadata,
-  }: View = UNWRAP(codegen.views[id], `Missing view ${id}`);
+  }: View<PropsFromModule<ViewMap[K]>> = UNWRAP(
+    codegen.views[id],
+    `Missing view ${id}`,
+  );
 
   // -- metadata --
   const renderedMetaPromise = Promise.resolve(
@@ -79,21 +79,43 @@ export async function renderViewToString<K extends ViewKey>(
     head: await renderedMetaPromise,
     inlineCss,
     scripts: joinScripts(
-      Array.from(sitegen.scripts, (id) =>
-        UNWRAP(codegen.scripts[id], `Missing script ${id}`),
+      Array.from(
+        sitegen!.scripts,
+        (id) => UNWRAP(codegen.scripts[id], `Missing script ${id}`),
       ),
     ),
   });
 }
 
-export function joinScripts(scriptSources: string[]) {
+export function regenerate(tag: RegenKey) {
+  for (const view of codegen.regenTags[tag]) {
+    const key = view.slice("page:".length);
+    renderToString(view, {})
+      .then((result) => {
+        console.info(`regenerate ${key}`);
+        asset.overwriteDynamic(key as asset.Key, result, {
+          "content-type": "text/html",
+        });
+      })
+      .catch((e) => {
+        console.error(`Failed regenerating ${view} from tag ${tag}`, e);
+      });
+  }
+}
+
+function joinScripts(scriptSources: string[]) {
   const { length } = scriptSources;
   if (length === 0) return "";
-  if (length === 1) return scriptSources[0];
+  if (0 in scriptSources) return scriptSources[0];
   return scriptSources.map((source) => `{${source}}`).join(";");
 }
+
 import * as meta from "./meta.ts";
 import type * as hono from "#hono";
 import * as render from "#engine/render";
 import * as sg from "./sitegen.ts";
-import type { RegisteredViews as ViewMap } from "../../.clover/ts/view.d.ts";
+import * as asset from "./assets.ts";
+import type {
+  RegenKey,
+  RegisteredViews as ViewMap,
+} from "../../.clover/ts/view.d.ts";

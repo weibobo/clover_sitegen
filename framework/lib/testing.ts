@@ -1,5 +1,9 @@
 export function tmpFile(basename: string) {
-  const file = path.join(import.meta.dirname, '../../.clover/testing', basename);
+  const file = path.join(
+    import.meta.dirname,
+    "../../.clover/testing",
+    basename,
+  );
   return {
     path: file,
     read: fs.readFile.bind(fs, file),
@@ -7,5 +11,5 @@ export function tmpFile(basename: string) {
   };
 }
 
-import * as path from 'node:path';
-import * as fs from './fs.ts';
+import * as path from "node:path";
+import * as fs from "./fs.ts";

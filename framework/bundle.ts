@@ -88,19 +88,19 @@ export async function bundleClientJavaScript(
   for (const file of outputFiles) {
     const { text } = file;
     let route = file.path.replace(/^.*!/, "").replaceAll("\\", "/");
-    const { inputs } = UNWRAP(metafile.outputs["out!" + route]);
-    const sources = Object.keys(inputs).filter((x) => !isIgnoredSource(x));
+    const { entryPoint } = UNWRAP(metafile.outputs["out!" + route]);
 
     // Register non-chunks as script entries.
     const chunk = route.startsWith("/js/c.");
     if (!chunk) {
-      const key = hot.getScriptId(path.resolve(sources[sources.length - 1]));
+      const key = hot.getScriptId(toAbs(UNWRAP(entryPoint)));
+      console.log(route, key);
       route = "/js/" + key.replace(/\.client\.tsx?/, ".js");
       scripts[key] = text;
     }
     // Register chunks and public scripts as assets.
     if (chunk || publicScriptRoutes.includes(route)) {
-      p.push(io.writeAsset(route, text));
+      p.push(io.writeAsset({ pathname: route, buffer: text }));
     }
   }
   await Promise.all(p);
@@ -124,48 +124,86 @@ export async function bundleServerJavaScript({
   entries,
   platform,
 }: ServerSideOptions) {
-  const wViewSource = incr.work(async (_, viewItems: sg.FileItem[]) => {
-    const magicWord = "C_" + crypto.randomUUID().replaceAll("-", "_");
-    return {
-      magicWord,
-      file: [
-        ...viewItems.map(
-          (view, i) => `import * as view${i} from ${JSON.stringify(view.file)}`,
-        ),
-        `const styles = ${magicWord}[-2]`,
-        `export const scripts = ${magicWord}[-1]`,
-        "export const views = {",
-        ...viewItems.map((view, i) =>
-          [
-            `  ${JSON.stringify(view.id)}: {`,
-            `    component: view${i}.default,`,
-            `    meta: view${i}.meta,`,
-            `    layout: view${i}.layout?.default ?? null,`,
-            `    inlineCss: styles[${magicWord}[${i}]]`,
-            `  },`,
-          ].join("\n"),
-        ),
-        "}",
-      ].join("\n"),
-    };
-  }, viewItems);
+  const regenKeys: Record<string, string[]> = {};
+  const regenTtls: view.Ttl[] = [];
+  for (const ref of viewRefs) {
+    const value = UNWRAP(ref.value);
+    if (value.type === "page" && (value.regenerate?.tags?.length ?? 0) > 0) {
+      for (const tag of value.regenerate!.tags!) {
+        (regenKeys[tag] ??= []).push(`page:${value.id}`);
+      }
+    }
+    if (value.type === "page" && (value.regenerate?.seconds ?? 0) > 0) {
+      regenTtls.push({
+        key: `page:${value.id}` as view.Key,
+        seconds: value.regenerate!.seconds!,
+      });
+    }
+  }
 
-  await incr.work(async (io) => {
-    io.writeFile(
-      "../ts/view.d.ts",
-      [
-        "export interface RegisteredViews {",
-        ...viewItems
-          .filter((view) => !view.id.startsWith("page:"))
-          .map(
-            (view) =>
-              `  ${JSON.stringify(view.id)}: ` +
-              `typeof import(${JSON.stringify(path.relative(".clover/ts", toAbs(view.file)))}),`,
+  const wViewSource = incr.work(
+    async (
+      _,
+      { viewItems, regenKeys, regenTtls }: {
+        viewItems: sg.FileItem[];
+        regenKeys: Record<string, string[]>;
+        regenTtls: view.Ttl[];
+      },
+    ) => {
+      const magicWord = "C_" + crypto.randomUUID().replaceAll("-", "_");
+      return {
+        magicWord,
+        file: [
+          ...viewItems.map(
+            (view, i) =>
+              `import * as view${i} from ${JSON.stringify(view.file)}`,
           ),
-        "}",
-      ].join("\n"),
-    );
-  });
+          `const styles = ${magicWord}[-2]`,
+          `export const scripts = ${magicWord}[-1]`,
+          "export const views = {",
+          ...viewItems.map((view, i) =>
+            [
+              `  ${JSON.stringify(view.id)}: {`,
+              `    component: view${i}.default,`,
+              `    meta: view${i}.meta,`,
+              `    layout: view${i}.layout?.default ?? null,`,
+              `    inlineCss: styles[${magicWord}[${i}]]`,
+              `  },`,
+            ].join("\n")
+          ),
+          "}",
+          `export const regenTags = ${JSON.stringify(regenKeys)};`,
+          `export const regenTtls = ${JSON.stringify(regenTtls)};`,
+        ].join("\n"),
+      };
+    },
+    { viewItems, regenKeys, regenTtls },
+  );
+
+  await incr.work(
+    async (io, { regenKeys, viewItems }) => {
+      io.writeFile(
+        "../ts/view.d.ts",
+        [
+          "export interface RegisteredViews {",
+          ...viewItems
+            .filter((view) => !view.id.startsWith("page:"))
+            .map(
+              (view) =>
+                `  ${JSON.stringify(view.id)}: ` +
+                `typeof import(${
+                  JSON.stringify(path.relative(".clover/ts", toAbs(view.file)))
+                }),`,
+            ),
+          "}",
+          "export type RegenKey = " +
+          (regenKeys.map((key) => JSON.stringify(key)).join(" | ") ||
+            "never"),
+        ].join("\n"),
+      );
+    },
+    { regenKeys: Object.keys(regenKeys), viewItems },
+  );
 
   const wBundles = entries.map((entry) =>
     incr.work(async (io, entry) => {
@@ -255,7 +293,7 @@ export async function bundleServerJavaScript({
         // file in more than one chunk.
         if (
           magicWord &&
-          metafile.outputs[key].inputs["framework/lib/view.ts"]
+          UNWRAP(metafile.outputs[key]).inputs["framework/lib/view.ts"]
         ) {
           ASSERT(!fileWithMagicWord);
           fileWithMagicWord = {
@@ -268,7 +306,7 @@ export async function bundleServerJavaScript({
         }
       }
       return fileWithMagicWord;
-    }, entry),
+    }, entry)
   );
 
   const wProcessed = wBundles.map(async (wBundle) => {
@@ -288,7 +326,7 @@ export async function bundleServerJavaScript({
       const viewStyleKeys = views.map((view) => view.styleKey);
       const viewCssBundles = await Promise.all(
         viewStyleKeys.map((key) =>
-          io.readWork(UNWRAP(styleMap.get(key), "Style key: " + key)),
+          io.readWork(UNWRAP(styleMap.get(key), "Style key: " + key))
         ),
       );
       const styleList = Array.from(new Set(viewCssBundles));
@@ -307,7 +345,7 @@ export async function bundleServerJavaScript({
             return JSON.stringify(Object.fromEntries(neededScripts));
           }
           // Reference an index into `styleList`
-          return `${styleList.indexOf(viewCssBundles[i])}`;
+          return `${styleList.indexOf(UNWRAP(viewCssBundles[i]))}`;
         });
 
       io.writeFile(basename, text);
@@ -333,3 +371,4 @@ import * as mime from "#sitegen/mime";
 import * as incr from "./incremental.ts";
 import * as sg from "#sitegen";
 import type { PageOrView } from "./generate.ts";
+import type * as view from "#sitegen/view";

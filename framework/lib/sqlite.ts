@@ -10,7 +10,9 @@ export function getDb(file: string) {
   if (db) return db;
   const fileWithExt = file.includes(".") ? file : file + ".sqlite";
   db = new WrappedDatabase(
-    new DatabaseSync(path.join(process.env.CLOVER_DB ?? ".clover", fileWithExt)),
+    new DatabaseSync(
+      path.join(process.env.CLOVER_DB ?? ".clover", fileWithExt),
+    ),
   );
   map.set(file, db);
   return db;

@@ -7,38 +7,38 @@ test("trivial case", async () => {
   async function compilation() {
     const first = incr.work({
       label: "first compute",
-      async run (io) {
+      async run(io) {
         await setTimeout(1000);
         const contents = await io.readFile(file1.path);
         return [contents, Math.random()] as const;
-      }
+      },
     });
     const second = incr.work({
       label: "second compute",
       wait: first,
-      async run (io) {
+      async run(io) {
         await setTimeout(1000);
         return io.readWork(first)[0].toUpperCase();
-      }
+      },
     });
     const third = incr.work({
       label: "third compute",
       wait: first,
-      async run (io) {
+      async run(io) {
         await setTimeout(1000);
         return io.readWork(first)[1] * 1000;
-      }
+      },
     });
     return incr.work({
       label: "last compute",
       wait: [second, third],
-      async run (io) {
+      async run(io) {
         await setTimeout(1000);
         return {
           second: io.readWork(second),
           third: io.readWork(third),
-        }
-      }
+        };
+      },
     });
   }
   const { value: first } = await incr.compile(compilation);
@@ -52,5 +52,5 @@ test("trivial case", async () => {
 
 import * as incr from "./incremental2.ts";
 import { beforeEach, test } from "node:test";
-import { tmpFile } from "#sitegen/testing";import { setTimeout } from "node:timers/promises";
-
+import { tmpFile } from "#sitegen/testing";
+import { setTimeout } from "node:timers/promises";

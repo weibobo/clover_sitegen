@@ -118,8 +118,11 @@ export function resolveNode(r: State, node: unknown): ResolvedNode {
   if (!node && node !== 0) return ""; // falsy, non numeric
   if (typeof node !== "object") {
     if (node === true) return ""; // booleans are ignored
-    if (typeof node === "string") return escapeHtml(node);
+    if (typeof node === "string") return escapeHtmlContent(node);
     if (typeof node === "number") return String(node); // no escaping ever
+    if (typeof node === "symbol" && node.toString() === kElement.toString()) {
+      throw new Error(`There are two instances of Clover SSR loaded!`);
+    }
     throw new Error(`Cannot render ${inspect(node)} to HTML`);
   }
   if (node instanceof Promise) {
@@ -217,12 +220,14 @@ function stringifyElement(element: ResolvedElement) {
     let attr;
     switch (prop) {
       default:
-        attr = `${prop}=${quoteIfNeeded(escapeHtml(String(value)))}`;
+        attr = `${prop}=${quoteIfNeeded(escapeAttribute(String(value)))}`;
         break;
       case "className":
       // Legacy React Compat
       case "class":
-        attr = `class=${quoteIfNeeded(escapeHtml(clsx(value as ClsxInput)))}`;
+        attr = `class=${
+          quoteIfNeeded(escapeAttribute(clsx(value as ClsxInput)))
+        }`;
         break;
       case "htmlFor":
         throw new Error("Do not use the `htmlFor` attribute. Use `for`");
@@ -233,7 +238,7 @@ function stringifyElement(element: ResolvedElement) {
       case "key":
         continue;
     }
-    if (needSpace) (out += " "), (needSpace = !attr.endsWith('"'));
+    if (needSpace) ((out += " "), (needSpace = !attr.endsWith('"')));
     out += attr;
   }
   out += ">";
@@ -254,14 +259,16 @@ export function stringifyStyleAttribute(style: Record<string, string>) {
   let out = ``;
   for (const styleName in style) {
     if (out) out += ";";
-    out += `${styleName.replace(/[A-Z]/g, "-$&").toLowerCase()}:${escapeHtml(
-      String(style[styleName]),
-    )}`;
+    out += `${styleName.replace(/[A-Z]/g, "-$&").toLowerCase()}:${
+      escapeAttribute(
+        String(style[styleName]),
+      )
+    }`;
   }
   return "style=" + quoteIfNeeded(out);
 }
 export function quoteIfNeeded(text: string) {
-  if (text.includes(" ")) return '"' + text + '"';
+  if (text.match(/["/>]/)) return '"' + text + '"';
   return text;
 }
 
@@ -303,6 +310,21 @@ export function clsx(mix: ClsxInput) {
   return str;
 }
 
+export const escapeHtmlContent = (unsafeText: string) =>
+  String(unsafeText)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+// TODO: combine into one function which decides if an attribute needs quotes
+// and escapes it correctly depending on the context.
+const escapeAttribute = (unsafeText: string) =>
+  String(unsafeText)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+/** @deprecated */
 export const escapeHtml = (unsafeText: string) =>
   String(unsafeText)
     .replace(/&/g, "&amp;")

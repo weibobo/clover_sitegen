@@ -131,8 +131,12 @@ export class Parse {
         percentage: Number(percentageStr),
         timeElapsed,
         transferNumber: this.currentTransfer,
-        filesToCheck: toCheckStr ? this.toCheck = Number(toCheckStr) : this.toCheck,
-        totalFiles: totalStr ? this.totalFiles = Number(totalStr) : this.totalFiles,
+        filesToCheck: toCheckStr
+          ? this.toCheck = Number(toCheckStr)
+          : this.toCheck,
+        totalFiles: totalStr
+          ? this.totalFiles = Number(totalStr)
+          : this.totalFiles,
         speed: speed || null,
       };
     }

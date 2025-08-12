@@ -7,15 +7,16 @@ const { toRel, toAbs } = incr;
 const globalCssPath = toAbs("src/global.css");
 
 export async function main() {
-  await incr.restore();
+  if (!process.argv.includes("-f")) await incr.restore();
   await incr.compile(generate);
 }
 
 export async function generate() {
   // -- read config and discover files --
   const siteConfig = await incr.work(readManifest);
-  const { staticFiles, scripts, views, pages } =
-    await discoverAllFiles(siteConfig);
+  const { staticFiles, scripts, views, pages } = await discoverAllFiles(
+    siteConfig,
+  );
 
   // TODO: make sure that `static` and `pages` does not overlap
 
@@ -28,9 +29,12 @@ export async function generate() {
     staticFiles.map((item) =>
       incr.work(
         async (io, { id, file }) =>
-          void (await io.writeAsset(id, await io.readFile(file))),
+          void (await io.writeAsset({
+            pathname: id,
+            buffer: await io.readFile(file),
+          })),
         item,
-      ),
+      )
     ),
   );
   const routes = await Promise.all([...builtViews, ...builtPages]);
@@ -63,7 +67,7 @@ export async function generate() {
 
   // -- assemble page assets --
   const pAssemblePages = builtPages.map((page) =>
-    assembleAndWritePage(page, styleMap, scriptMap),
+    assembleAndWritePage(page, styleMap, scriptMap)
   );
 
   await Promise.all([builtBackend, builtStaticFiles, ...pAssemblePages]);
@@ -85,7 +89,7 @@ export async function discoverAllFiles(
   return (
     await Promise.all(
       siteConfig.siteSections.map(({ root: sectionRoot }) =>
-        incr.work(scanSiteSection, toAbs(sectionRoot)),
+        incr.work(scanSiteSection, toAbs(sectionRoot))
       ),
     )
   ).reduce((acc, next) => ({
@@ -113,10 +117,9 @@ export async function scanSiteSection(io: Io, sectionRoot: string) {
   let scripts: FileItem[] = [];
 
   const sectionPath = (...sub: string[]) => path.join(sectionRoot, ...sub);
-  const rootPrefix =
-    hot.projectSrc === sectionRoot
-      ? ""
-      : path.relative(hot.projectSrc, sectionRoot) + "/";
+  const rootPrefix = hot.projectSrc === sectionRoot
+    ? ""
+    : path.relative(hot.projectSrc, sectionRoot) + "/";
   const kinds = [
     {
       dir: sectionPath("pages"),
@@ -190,7 +193,7 @@ export async function preparePage(io: Io, item: sg.FileItem) {
     theme: pageTheme,
     layout,
     regenerate,
-  } = await io.import<any>(item.file);
+  } = await io.import<sg.PageExports>(item.file);
   if (!Page) throw new Error("Page is missing a 'default' export.");
   if (!metadata) throw new Error("Page is missing 'meta' export with a title.");
 
@@ -229,23 +232,12 @@ export async function preparePage(io: Io, item: sg.FileItem) {
     );
   }
 
-  // -- regeneration --
-  let regeneration: Regeneration | null = null;
-  if (typeof regenerate?.seconds === "number") {
-    regeneration ??= {};
-    regeneration.seconds = regenerate.seconds;
-  }
-  if (regenerate?.tags) {
-    regeneration ??= {};
-    regeneration.tags = regenerate.tags;
-  }
-
   const styleKey = css.styleKey(cssImports, theme);
   return {
     type: "page",
     id: item.id,
     file: item.file,
-    regenerate: regeneration,
+    regenerate,
     html: text,
     meta: renderedMeta,
     cssImports,
@@ -253,11 +245,6 @@ export async function preparePage(io: Io, item: sg.FileItem) {
     styleKey,
     clientRefs: Array.from(addon[sg.userData.key].scripts),
   } as const;
-}
-
-interface Regeneration {
-  seconds?: number;
-  tags?: string[];
 }
 
 export async function prepareView(io: Io, item: sg.FileItem) {
@@ -305,26 +292,34 @@ export async function assembleAndWritePage(
   scriptWork: incr.Ref<Record<string, string>>,
 ) {
   const page = await pageWork;
-  return incr.work(async (io, { id, html, meta, styleKey, clientRefs }) => {
-    const inlineCss = await io.readWork(UNWRAP(styleMap.get(styleKey)));
+  return incr.work(
+    async (io, { id, html, meta, styleKey, clientRefs, regenerate }) => {
+      const inlineCss = await io.readWork(UNWRAP(styleMap.get(styleKey)));
 
-    const scriptIds = clientRefs.map(hot.getScriptId);
-    const scriptMap = await io.readWork(scriptWork);
-    const scripts = scriptIds
-      .map((ref) => UNWRAP(scriptMap[ref], `Missing script ${ref}`))
-      .map((x) => `{${x}}`)
-      .join("\n");
+      const scriptIds = clientRefs.map(hot.getScriptId);
+      const scriptMap = await io.readWork(scriptWork);
+      const scripts = scriptIds
+        .map((ref) => UNWRAP(scriptMap[ref], `Missing script ${ref}`))
+        .map((x) => `{${x}}`)
+        .join("\n");
 
-    const doc = sg.wrapDocument({
-      body: html,
-      head: meta,
-      inlineCss,
-      scripts,
-    });
-    await io.writeAsset(id, doc, {
-      "Content-Type": "text/html",
-    });
-  }, page);
+      const buffer = sg.wrapDocument({
+        body: html,
+        head: meta,
+        inlineCss,
+        scripts,
+      });
+      await io.writeAsset({
+        pathname: id,
+        buffer,
+        headers: {
+          "Content-Type": "text/html",
+        },
+        regenerative: !!regenerate,
+      });
+    },
+    page,
+  );
 }
 
 export type PageOrView = PreparedPage | PreparedView;

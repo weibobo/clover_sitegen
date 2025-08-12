@@ -5,7 +5,7 @@
     "incremental": true,
     "jsx": "react-jsxdev",
     "jsxImportSource": "#engine",
-    "lib": ["dom", "esnext", "esnext.iterator"],
+    "lib": ["esnext", "dom", "dom.iterable"],
     "module": "nodenext",
     "noEmit": true,
     "outDir": ".clover/ts",
@@ -14,7 +14,8 @@
     "skipLibCheck": true,
     "strict": true,
     "verbatimModuleSyntax": true,
-    "target": "es2022"
+    "target": "es2022",
+    "noUncheckedIndexedAccess": true
   },
   "include": ["framework/**/*", "src/**/*"]
 }

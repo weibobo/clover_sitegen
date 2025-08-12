@@ -2,8 +2,7 @@
 // See `work()`, `compile()`, and `invalidate()` for details.
 //
 // All state is serializable to allow recovering state across sessions.
-// This framework special-cases the asset map, but is otherwise
-// agnostic of what it is a compiler for.
+// This library special-cases the asset map, but is otherwise agnostic.
 let running = false;
 let jobs = 0;
 let newKeys = 0;
@@ -15,28 +14,25 @@ let writes = new Map<string, FileWrite>();
 let assets = new Map<string, Asset>(); // keyed by hash
 
 export interface Ref<T> {
-  /** This method is compatible with `await` syntax */
-  then(
-    onFulfilled: (value: T) => void,
-    onRejected: (error: unknown) => void,
-  ): void;
   key: string;
+  /** This method is compatible with `await` syntax */
+  then(resolve: (value: T) => void, reject: (error: unknown) => void): void;
   get value(): T | null;
 }
 type Job<I = any, O = any> = (io: Io, input: I) => Promise<O>;
 
 /**
- * Declare and a unit of work. Return value is memoized and
- * only rebuilt when inputs (declared via `Io`) change. Outputs
- * are written at the end of a compilation (see `compile`).
+ * Declare and a unit of work. Return value is memoized and only rebuilt when
+ * inputs change. Inputs are tracked via the `io` interface, as well as a hash
+ * of the `input` param and caller source code. Outputs are written at the end
+ * of a compilation (see `compile`).
  *
- * If the returned `Ref` is not awaited or read
- * via io.readWork, the job is never started.
+ * Work items are lazy, only started when `Ref` is awaited or `io.readWork`ed.
  */
 export function work<O>(job: Job<void, O>): Ref<O>;
 export function work<I, O>(job: Job<I, O>, input: I): Ref<O>;
 export function work<I, O>(job: Job<I, O>, input: I = null as I): Ref<O> {
-  const source = JSON.stringify(util.getCallSites(2)[1]);
+  const source = JSON.stringify(UNWRAP(util.getCallSites(2)[1]));
   const keySource = [source, util.inspect(input)].join(":");
   const key = crypto.createHash("sha1").update(keySource).digest("base64url");
   ASSERT(running);
@@ -60,13 +56,7 @@ export function work<I, O>(job: Job<I, O>, input: I = null as I): Ref<O> {
       const value = await job(io, input);
       validateSerializable(value, "");
       const { reads, writes } = io;
-      works.set(key, {
-        value,
-        affects: [],
-        reads,
-        writes,
-        debug: source,
-      });
+      works.set(key, { value, affects: [], reads, writes });
       for (const add of reads.files) {
         const { affects } = UNWRAP(files.get(add));
         ASSERT(!affects.includes(key));
@@ -133,12 +123,8 @@ export async function flush(start: number) {
   // Trim
   const detachedFiles = new Set<string>();
   const referencedAssets = new Set<string>();
-  for (const [
-    k,
-    {
-      writes: { assets },
-    },
-  ] of works) {
+  for (const [k, v] of works) {
+    const assets = v.writes.assets;
     if (seenWorks.has(k)) {
       for (const asset of assets.values()) referencedAssets.add(asset.hash);
       continue;
@@ -150,11 +136,9 @@ export async function flush(start: number) {
     files.delete(k);
     detachedFiles.add(k);
   }
-  for (const k of assets.keys()) {
-    if (!referencedAssets.has(k)) assets.delete(k);
-  }
+  for (const k of assets.keys()) if (!referencedAssets.has(k)) assets.delete(k);
 
-  const p = [];
+  const p: Promise<void>[] = [];
   // File writes
   let dist = 0;
   for (const [key, { buffer, size }] of writes) {
@@ -163,10 +147,14 @@ export async function flush(start: number) {
   }
   // Asset map
   {
-    const { json, blob } = getAssetManifest();
+    const { json, blob, dynamic, dts } = getAssetManifest();
     const jsonString = Buffer.from(JSON.stringify(json));
-    p.push(fs.writeMkdir(".clover/o/static.json", jsonString));
-    p.push(fs.writeMkdir(".clover/o/static.blob", blob));
+    p.push(fs.writeMkdir(".clover/o/asset.json", jsonString));
+    p.push(fs.writeMkdir(".clover/o/asset.blob", blob));
+    p.push(fs.writeMkdir(".clover/ts/asset.d.ts", dts));
+    for (const [k, v] of dynamic) {
+      p.push(fs.writeMkdir(`.clover/o/dynamic/${k}`, v));
+    }
     dist += blob.byteLength + jsonString.byteLength;
   }
   await Promise.all(p);
@@ -179,9 +167,8 @@ export async function flush(start: number) {
   console.writeLine(`  - ${works.size} keys (${works.size - newKeys} cached)`);
   console.writeLine(`  - ${assets.size} static assets`);
   console.writeLine(
-    `  - dist: ${formatSize(dist)}, incremental: ${formatSize(
-      serialized.byteLength,
-    )}`,
+    `  - dist: ${formatSize(dist)},` +
+      ` incremental: ${formatSize(serialized.byteLength)}`,
   );
 }
 
@@ -337,7 +324,7 @@ async function deserialize(buffer: Buffer) {
           if (err.code === "ENOENT") return null;
           throw err;
         })
-        .then((stat) => ({ k, size, work, stat })),
+        .then((stat) => ({ k, size, work, stat }))
     ),
   );
   for (const { k, stat, work, size } of statFiles) {
@@ -356,19 +343,23 @@ async function deserialize(buffer: Buffer) {
   }
 
   await Promise.all(
-    Array.from(files, ([key, file]) => invalidateEntry(key, file)),
+    Array.from(files, ([key, file]) => invalidateEntry(key, file, false)),
   );
 }
 
-export async function invalidate(filePath: string): Promise<boolean> {
+export async function invalidate(
+  filePath: string,
+  unloadModule: boolean = true,
+): Promise<boolean> {
   const key = toRel(toAbs(filePath));
   const file = UNWRAP(files.get(key), `Untracked file '${key}'`);
-  return invalidateEntry(key, file);
+  return invalidateEntry(key, file, unloadModule);
 }
 
 export async function invalidateEntry(
   key: string,
   file: TrackedFile,
+  unloadModule: boolean,
 ): Promise<boolean> {
   try {
     if (file.type === "d") {
@@ -399,36 +390,62 @@ export async function invalidateEntry(
     return false;
   } catch (e) {
     forceInvalidate(file);
-    hot.unload(toAbs(key));
+    if (unloadModule) {
+      // TODO: handle when this triggers unloading of `generate.ts`
+      hot.unload(toAbs(key));
+    }
     if (file.type === "null") files.delete(key);
     return true;
   }
 }
 
 export function getAssetManifest() {
+  const dynamic = new Map<string, Buffer>();
   const writer = new BufferWriter();
-  const asset = Object.fromEntries(
+  const assetMap = Object.fromEntries(
     Array.from(works, (work) => work[1].writes.assets)
       .filter((map) => map.size > 0)
       .flatMap((map) =>
-        Array.from(map, ([key, { hash, headers }]) => {
+        Array.from(map, ([key, { hash, headers, regenerative }]) => {
           const { raw, gzip, zstd } = UNWRAP(
             assets.get(hash),
             `Asset ${key} (${hash})`,
           );
+          if (regenerative) {
+            const id = crypto
+              .createHash("sha1")
+              .update(key)
+              .digest("hex")
+              .slice(0, 16); /* TODO */
+            dynamic.set(
+              id,
+              manifest.packDynamicBuffer(raw, gzip, zstd, headers),
+            );
+            return [key, { type: 1, id }] as const;
+          }
           return [
             key,
             {
+              type: 0,
               raw: writer.write(raw, "raw:" + hash),
               gzip: writer.write(gzip, "gzip:" + hash),
               zstd: writer.write(zstd, "zstd:" + hash),
               headers,
             },
           ] as const;
-        }),
+        })
       ),
-  ) satisfies BuiltAssetMap;
-  return { json: asset, blob: writer.get() };
+  ) satisfies manifest.Manifest;
+  return {
+    json: assetMap,
+    blob: writer.get(),
+    dynamic,
+    dts: "export type AssetKey = " +
+      Object.keys(assetMap)
+        .map((key) => JSON.stringify(key))
+        .join(" | ") +
+      "\n",
+  };
 }
 
 /* Input/Output with automatic tracking.
@@ -502,7 +519,7 @@ export class Io {
           const stat = await fs.stat(abs);
           if (stat.isDirectory()) {
             return (await this.readDirRecursive(abs)).map((grand) =>
-              path.join(child, grand),
+              path.join(child, grand)
             );
           } else {
             return child;
@@ -540,26 +557,27 @@ export class Io {
       }
     }
   }
-  async writeAsset(
-    pathname: string,
-    blob: string | Buffer,
-    headersOption?: HeadersInit,
-  ) {
-    ASSERT(pathname.startsWith("/"));
-    ASSERT(!seenWrites.has("a:" + pathname));
-
-    const buffer = typeof blob === "string" ? Buffer.from(blob) : blob;
-
-    const headers = new Headers(headersOption ?? {});
+  async writeAsset(asset: {
+    pathname: string;
+    buffer: string | Buffer;
+    regenerative?: boolean;
+    headers?: HeadersInit;
+  }) {
+    ASSERT(asset.pathname.startsWith("/"));
+    ASSERT(!seenWrites.has("a:" + asset.pathname));
+    const buffer = typeof asset.buffer === "string"
+      ? Buffer.from(asset.buffer)
+      : asset.buffer;
+    const headers = new Headers(asset.headers ?? {});
     const hash = crypto.createHash("sha1").update(buffer).digest("hex");
     if (!headers.has("Content-Type")) {
-      headers.set("Content-Type", mime.contentTypeFor(pathname));
+      headers.set("Content-Type", mime.contentTypeFor(asset.pathname));
     }
-    headers.set("ETag", JSON.stringify(hash));
-    this.writes.assets.set(pathname, {
+    headers.set("etag", JSON.stringify(hash));
+    this.writes.assets.set(asset.pathname, {
       hash,
-      // @ts-expect-error TODO
       headers: Object.fromEntries(headers),
+      regenerative: !!asset.regenerative,
     });
     if (!assets.has(hash)) {
       jobs += 1;
@@ -600,7 +618,7 @@ class BufferWriter {
   write(buffer: Buffer, hash: string): BufferView {
     let view = this.seen.get(hash);
     if (view) return view;
-    view = [this.size, (this.size += buffer.byteLength)];
+    view = [this.size, this.size += buffer.byteLength];
     this.seen.set(hash, view);
     this.buffers.push(buffer);
     return view;
@@ -626,7 +644,7 @@ export function validateSerializable(value: unknown, key: string) {
       Buffer.isBuffer(value)
     ) {
       Object.entries(value).forEach(([k, v]) =>
-        validateSerializable(v, `${key}.${k}`),
+        validateSerializable(v, `${key}.${k}`)
       );
     } else {
       throw new Error(
@@ -662,54 +680,48 @@ interface FileWrite {
 }
 interface Writes {
   files: Set<string>;
-  assets: Map<
-    string,
-    {
-      hash: string;
-      headers: Record<string, string>;
-    }
-  >;
+  assets: Map<string, AssetWrite>;
 }
 interface Asset {
   raw: Buffer;
   gzip: Buffer;
   zstd: Buffer;
 }
+interface AssetWrite {
+  hash: string;
+  headers: Record<string, string>;
+  regenerative: boolean;
+}
 interface Work<T = unknown> {
-  debug?: string;
   value: T;
   reads: Reads;
   writes: Writes;
   affects: string[];
 }
-type TrackedFile = {
-  affects: string[];
-} & (
-  | { type: "f"; lastModified: number }
-  | { type: "d"; contentHash: string; contents: string[] }
-  | { type: "null" }
-);
-export interface BuiltAssetMap {
-  [route: string]: BuiltAsset;
-}
-export interface BuiltAsset {
-  raw: BufferView;
-  gzip: BufferView;
-  zstd: BufferView;
-  headers: Record<string, string>;
-}
+type TrackedFile =
+  & { affects: string[] }
+  & (
+    | { type: "f"; lastModified: number }
+    | { type: "d"; contentHash: string; contents: string[] }
+    | { type: "null" }
+  );
 
 const gzip = util.promisify(zlib.gzip);
 const zstdCompress = util.promisify(zlib.zstdCompress);
 
-import * as fs from "#sitegen/fs";
-import * as path from "node:path";
 import * as hot from "./hot.ts";
+
+import * as fs from "#sitegen/fs";
+import * as mime from "#sitegen/mime";
+import * as manifest from "#sitegen/assets";
+
+import * as path from "node:path";
 import * as util from "node:util";
 import * as crypto from "node:crypto";
-import * as mime from "#sitegen/mime";
 import * as zlib from "node:zlib";
+
 import * as console from "@paperclover/console";
 import { Spinner } from "@paperclover/console/Spinner";
 import { formatSize } from "@/file-viewer/format.ts";
+
 import * as msgpackr from "msgpackr";
