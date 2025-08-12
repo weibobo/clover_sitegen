@@ -17,9 +17,11 @@ export async function main() {
   const start = performance.now();
   const timerSpinner = new Spinner({
     text: () =>
-      `paper clover's scan3 [${((performance.now() - start) / 1000).toFixed(
-        1,
-      )}s]`,
+      `paper clover's scan3 [${
+        ((performance.now() - start) / 1000).toFixed(
+          1,
+        )
+      }s]`,
     fps: 10,
   });
   using _endTimerSpinner = { [Symbol.dispose]: () => timerSpinner.stop() };
@@ -44,7 +46,7 @@ export async function main() {
             .flatMap((child) =>
               child.kind === MediaFileKind.directory
                 ? child.getRecursiveFileChildren()
-                : child,
+                : child
             );
 
           qMeta.addMany(
@@ -103,9 +105,11 @@ export async function main() {
       ) {
         date = mediaFile.date;
         console.warn(
-          `M-time on ${publicPath} was likely corrupted. ${formatDate(
-            mediaFile.date,
-          )} -> ${formatDate(stat.mtime)}`,
+          `M-time on ${publicPath} was likely corrupted. ${
+            formatDate(
+              mediaFile.date,
+            )
+          } -> ${formatDate(stat.mtime)}`,
         );
       }
       mediaFile = MediaFile.createFile({
@@ -162,7 +166,7 @@ export async function main() {
   }: Omit<ProcessFileArgs, "spin">) {
     const ext = mediaFile.extensionNonEmpty.toLowerCase();
     let possible = processors.filter((p) =>
-      p.include ? p.include.has(ext) : !p.exclude?.has(ext),
+      p.include ? p.include.has(ext) : !p.exclude?.has(ext)
     );
     if (possible.length === 0) return;
 
@@ -196,7 +200,7 @@ export async function main() {
       );
     } else {
       possible = order.map(({ id }) =>
-        UNWRAP(possible.find((p) => p.id === id)),
+        UNWRAP(possible.find((p) => p.id === id))
       );
     }
 
@@ -260,8 +264,9 @@ export async function main() {
     const children = dir.getChildren();
 
     // readme.txt
-    const readmeContent =
-      children.find((x) => x.basename === "readme.txt")?.contents ?? "";
+    const readmeContent = children.find((x) =>
+      x.basename === "readme.txt"
+    )?.contents ?? "";
 
     // dirsort
     let dirsort: string[] | null = null;
@@ -354,7 +359,9 @@ export async function main() {
   console.info(
     "Global Stats:\n" +
       `- File Count:     \x1b[1m${count}\x1b[0m\n` +
-      `- Canonical Size: \x1b[1m${formatSize(MediaFile.getByPath("/")!.size)}\x1b[0m\n` +
+      `- Canonical Size: \x1b[1m${
+        formatSize(MediaFile.getByPath("/")!.size)
+      }\x1b[0m\n` +
       `- Media Duration: \x1b[1m${formatDurationLong(duration)}\x1b[0m\n`,
   );
 }
@@ -459,7 +466,6 @@ const procLoadTextContents: Process = {
   async run({ absPath, mediaFile, stat }) {
     if (stat.size > 1_000_000) return;
     const text = await fs.readFile(absPath, "utf-8");
-    console.log({ text });
     mediaFile.setContents(text);
   },
 };
@@ -696,7 +702,7 @@ async function unproduceAsset(key: string) {
   const ref = AssetRef.get(key);
   if (ref) {
     ref.unref();
-    console.log(`unref ${key}`);
+    console.warn(`TODO: unref ${key}`);
     // TODO: remove associated files from target
   }
 }

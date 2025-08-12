@@ -78,10 +78,9 @@ Module.prototype._compile = function (
       }
     }
     fileStats.set(filename, {
-      cssImportsRecursive:
-        cssImportsMaybe.length > 0
-          ? Array.from(new Set(cssImportsMaybe))
-          : null,
+      cssImportsRecursive: cssImportsMaybe.length > 0
+        ? Array.from(new Set(cssImportsMaybe))
+        : null,
       imports,
       lastModified: Math.floor(stat.mtimeMs),
     });
@@ -137,14 +136,13 @@ export function loadEsbuildCode(
     src = code;
   }
   if (src.includes("import.meta")) {
-    src =
-      `
+    src = `
         import.meta.url = ${JSON.stringify(pathToFileURL(filepath).toString())};
         import.meta.dirname = ${JSON.stringify(path.dirname(filepath))};
         import.meta.filename = ${JSON.stringify(filepath)};
       `
-        .trim()
-        .replace(/[\n\s]/g, "") + src;
+      .trim()
+      .replace(/[\n\s]/g, "") + src;
   }
   src = esbuild.transformSync(src, {
     loader,

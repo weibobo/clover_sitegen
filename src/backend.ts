@@ -1,6 +1,6 @@
-// This is the main file for the backend
+// This is the main file for paperclover.net's server.
 const app = new Hono();
-const logHttp = scoped("http", { color: "magenta" });
+const logHttp = console.scoped("http", { color: "magenta" });
 
 // Middleware
 app.use(trimTrailingSlash());
@@ -38,4 +38,4 @@ import { logger } from "hono/logger";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import * as assets from "#sitegen/assets";
 import * as admin from "./admin.ts";
-import { scoped } from "@paperclover/console";
+import * as console from "@paperclover/console";

@@ -45,18 +45,13 @@ app.post("/q+a", async (c) => {
     return sendSuccess(c, new Date());
   }
 
-  const ipAddr = c.req.header("cf-connecting-ip");
+  const ipAddr = c.req.header("x-forwarded-for");
   if (ipAddr) {
     input.sourceName = uniqueNamesGenerator({
       dictionaries: [adjectives, colors, animals],
       separator: "-",
       seed: ipAddr + PROXYCHECK_API_KEY,
     });
-  }
-
-  const cfIPCountry = c.req.header("cf-ipcountry");
-  if (cfIPCountry) {
-    input.sourceLocation = cfIPCountry;
   }
 
   if (ipAddr && PROXYCHECK_API_KEY) {
@@ -77,17 +72,19 @@ app.post("/q+a", async (c) => {
           proxyCheck[ipAddr].organisation ??
           proxyCheck[ipAddr].provider ?? "unknown";
       }
-      if (Number(proxyCheck[ipAddr].risk) > 72) {
+      if (Number(proxyCheck[ipAddr].risk) > 78) {
         return questionFailure(
           c,
           403,
-          "This IP address has been flagged as a high risk IP address. If you are using a VPN/Proxy, please disable it and try again.",
+          "This IP address has been flagged as a high risk IP address. If " +
+            "you are using a VPN/Proxy, please disable it and try again.",
           text,
         );
       }
     }
   }
 
+  view.regenerate("q+a inbox");
   const date = Question.create(
     QuestionType.pending,
     JSON.stringify(input),
@@ -104,7 +101,7 @@ async function sendSuccess(c: Context, date: Date) {
       id: formatQuestionId(date),
     }, { status: 200 });
   }
-  c.res = await renderView(c, "q+a/success", {
+  c.res = await view.serve(c, "q+a/success", {
     permalink: `https://paperclover.net/q+a/${formatQuestionId(date)}`,
   });
 }
@@ -130,7 +127,7 @@ app.get("/q+a/:id", async (c, next) => {
   if (image) {
     return getQuestionImage(question, c.req.method === "HEAD");
   }
-  return renderView(c, "q+a/permalink", { question });
+  return view.serve(c, "q+a/permalink", { question });
 });
 
 // Admin
@@ -138,7 +135,7 @@ app.get("/admin/q+a", async (c) => {
   return serveAsset(c, "/admin/q+a", 200);
 });
 app.get("/admin/q+a/inbox", async (c) => {
-  return renderView(c, "q+a/backend-inbox", {});
+  return view.serve(c, "q+a/backend-inbox", {});
 });
 app.delete("/admin/q+a/:id", async (c, next) => {
   const id = c.req.param("id");
@@ -152,6 +149,7 @@ app.delete("/admin/q+a/:id", async (c, next) => {
   } else {
     Question.rejectByQmid(question.qmid);
   }
+  view.regenerate("q+a");
   return c.json({ success: true, message: "ok" });
 });
 app.patch("/admin/q+a/:id", async (c, next) => {
@@ -165,6 +163,7 @@ app.patch("/admin/q+a/:id", async (c, next) => {
     return questionFailure(c, 400, "Bad Request");
   }
   Question.updateByQmid(question.qmid, form.text, form.type);
+  view.regenerate("q+a");
   return c.json({ success: true, message: "ok" });
 });
 app.get("/admin/q+a/:id", async (c, next) => {
@@ -177,20 +176,22 @@ app.get("/admin/q+a/:id", async (c, next) => {
   let pendingInfo: null | PendingQuestionData = null;
   if (question.type === QuestionType.pending) {
     pendingInfo = JSON.parse(question.text) as PendingQuestionData;
-    question.text = pendingInfo.prompt.trim().split("\n").map((line) =>
-      line.trim().length === 0 ? "" : `q: ${line.trim()}`
-    ).join("\n") + "\n\n";
+    question.text = pendingInfo.prompt
+      .trim()
+      .split("\n")
+      .map((line) => (line.trim().length === 0 ? "" : `q: ${line.trim()}`))
+      .join("\n") + "\n\n";
     question.type = QuestionType.normal;
   }
 
-  return renderView(c, "q+a/editor", {
+  return view.serve(c, "q+a/editor", {
     pendingInfo,
     question,
   });
 });
 
 app.get("/q+a/things/random", async (c) => {
-  c.res = await renderView(c, "q+a/things-random", {});
+  c.res = await view.serve(c, "q+a/things-random", {});
 });
 
 async function questionFailure(
@@ -202,7 +203,7 @@ async function questionFailure(
   if (c.req.header("Accept")?.includes("application/json")) {
     return c.json({ success: false, message, id: null }, { status });
   }
-  return await renderView(c, "q+a/fail", {
+  return await view.serve(c, "q+a/fail", {
     error: message,
     content,
   });
@@ -218,11 +219,8 @@ import {
 } from "unique-names-generator";
 import { hasAdminToken } from "../admin.ts";
 import { serveAsset } from "#sitegen/assets";
-import {
-  PendingQuestion,
-  PendingQuestionData,
-} from "./models/PendingQuestion.ts";
+import type { PendingQuestionData } from "./models/PendingQuestion.ts";
 import { Question, QuestionType } from "./models/Question.ts";
-import { renderView } from "#sitegen/view";
+import * as view from "#sitegen/view";
 import { getQuestionImage } from "./image.tsx";
 import { formatQuestionId, questionIdToTimestamp } from "./format.ts";

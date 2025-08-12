@@ -57,12 +57,14 @@ export function styleKey(
 export async function bundleCssFiles(
   io: Io,
   { cssImports, theme, dev }: {
-    cssImports: string[],
-    theme: Theme,
-    dev: boolean,
-  }
+    cssImports: string[];
+    theme: Theme;
+    dev: boolean;
+  },
 ) {
-  cssImports = await Promise.all(cssImports.map((file) => io.trackFile('src/' + file)));
+  cssImports = await Promise.all(
+    cssImports.map((file) => io.trackFile("src/" + file)),
+  );
   const plugin = {
     name: "clover css",
     setup(b) {
@@ -111,4 +113,5 @@ import * as esbuild from "esbuild";
 import * as fs from "#sitegen/fs";
 import * as hot from "./hot.ts";
 import * as path from "node:path";
-import { virtualFiles } from "./esbuild-support.ts";import type { Io } from "./incremental.ts";
+import { virtualFiles } from "./esbuild-support.ts";
+import type { Io } from "./incremental.ts";

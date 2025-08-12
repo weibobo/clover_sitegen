@@ -1,5 +1,24 @@
-// Import this file with 'import * as sg from "#sitegen";'
 export type ScriptId = string;
+
+export interface PageExports extends ViewExports {
+  regenerate?: PageRegenerateOptions;
+}
+export interface ViewExports {
+  default: render.Component;
+  meta: meta.Meta | ((props: { ssr: true }) => Promise<meta.Meta> | meta.Meta);
+  theme?: css.Theme;
+  layout?: Layout;
+}
+export interface Layout {
+  default: render.Component;
+  theme?: css.Theme;
+  // TODO: nested layout
+}
+export interface PageRegenerateOptions {
+  tags?: string[];
+  seconds?: number;
+  debounce?: number;
+}
 
 /**
  * A filesystem object associated with some ID,
@@ -30,4 +49,24 @@ export function addScript(id: ScriptId | { value: ScriptId }) {
   userData.get().scripts.add(typeof id === "string" ? id : id.value);
 }
 
+export function wrapDocument({
+  body,
+  head,
+  inlineCss,
+  scripts,
+}: {
+  head: string;
+  body: string;
+  inlineCss: string;
+  scripts: string;
+}) {
+  return `<!doctype html><html lang=en><head>${head}${
+    inlineCss ? `<style>${inlineCss}</style>` : ""
+  }</head><body>${body}${
+    scripts ? `<script>${scripts}</script>` : ""
+  }</body></html>`;
+}
+
 import * as render from "#engine/render";
+import type * as meta from "./meta.ts";
+import type * as css from "../css.ts";

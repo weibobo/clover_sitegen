@@ -9,4 +9,4 @@ globalThis.UNWRAP = (t, ...args) => {
 globalThis.ASSERT = assert.ok;
 
 import * as util from "node:util";
-import * as assert from 'node:assert'
+import * as assert from "node:assert";

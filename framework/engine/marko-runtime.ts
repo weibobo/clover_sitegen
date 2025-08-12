@@ -18,6 +18,7 @@ export const createTemplate = (
     const r = render.current;
     // Support using Marko outside of Clover SSR
     if (!r) return renderer(props, n);
+    render.setCurrent(null);
     const markoResult = renderFn.call(renderer, {
       ...props,
       $global: { clover: r, cloverAsyncMarker },

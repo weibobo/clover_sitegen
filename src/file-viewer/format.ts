@@ -29,7 +29,9 @@ export function formatDurationLong(seconds: number) {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const remainingSeconds = seconds % 60;
-  return `${hours}:${minutes.toString().padStart(2, "0")}:${remainingSeconds.toString().padStart(2, "0")}`;
+  return `${hours}:${minutes.toString().padStart(2, "0")}:${
+    remainingSeconds.toString().padStart(2, "0")
+  }`;
 }
 
 export function escapeUri(uri: string) {
@@ -100,21 +102,27 @@ export function highlightLinksInTextView(
     // Case 1: https:// or http:// URLs
     if (match.startsWith("http")) {
       if (match.includes(findDomain)) {
-        return `<a href="${match
-          .replace(/https?:\/\/paperclover\.net\/+/, "/")
-          .replace(/\/\/+/g, "/")}">${match}</a>`;
+        return `<a href="${
+          match
+            .replace(/https?:\/\/paperclover\.net\/+/, "/")
+            .replace(/\/\/+/g, "/")
+        }">${match}</a>`;
       }
-      return `<a href="${match.replace(
-        /\/\/+/g,
-        "/",
-      )}" target="_blank" rel="noopener noreferrer">${match}</a>`;
+      return `<a href="${
+        match.replace(
+          /\/\/+/g,
+          "/",
+        )
+      }" target="_blank" rel="noopener noreferrer">${match}</a>`;
     }
 
     // Case 2: domain URLs without protocol
     if (match.startsWith(findDomain)) {
-      return `<a href="${match
-        .replace(findDomain + "/", "/")
-        .replace(/\/\/+/g, "/")}">${match}</a>`;
+      return `<a href="${
+        match
+          .replace(findDomain + "/", "/")
+          .replace(/\/\/+/g, "/")
+      }">${match}</a>`;
     }
 
     // Case 3: /file/ URLs
@@ -145,7 +153,7 @@ export function highlightLinksInTextView(
   // Match sibling file names (only if they're not already part of a link)
   if (siblingFiles.length > 0) {
     const escapedBasenames = siblingFiles.map((f) =>
-      f.basename.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      f.basename.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     );
     const pattern = new RegExp(`\\b(${escapedBasenames.join("|")})\\b`, "g");
     const parts = processedText.split(/(<[^>]*>)/);
@@ -155,9 +163,11 @@ export function highlightLinksInTextView(
         parts[i] = parts[i].replace(pattern, (match: string) => {
           const file = siblingLookup[match];
           if (file) {
-            return `<a href="/file/${file.path
-              .replace(/^\//, "")
-              .replace(/\/\/+/g, "/")}">${match}</a>`;
+            return `<a href="/file/${
+              file.path
+                .replace(/^\//, "")
+                .replace(/\/\/+/g, "/")
+            }">${match}</a>`;
           }
           return match;
         });
@@ -240,9 +250,11 @@ export function highlightConvo(text: string) {
 
   return paras
     .map(({ speaker, lines }) => {
-      return `<div class="s-${speaker}">${lines
-        .map((line) => `<div class="line">${line}</div>`)
-        .join("\n")}</div>`;
+      return `<div class="s-${speaker}">${
+        lines
+          .map((line) => `<div class="line">${line}</div>`)
+          .join("\n")
+      }</div>`;
     })
     .join("\n");
 }
@@ -267,10 +279,12 @@ export function formatDate(dateTime: Date) {
     ? dateTime < unknownDate
       ? "??.??.??"
       : `xx.xx.${21 + Math.floor(dateTime.getTime() / 86400000)}`
-    : `${(dateTime.getMonth() + 1).toString().padStart(2, "0")}.${dateTime
+    : `${(dateTime.getMonth() + 1).toString().padStart(2, "0")}.${
+      dateTime
         .getDate()
         .toString()
-        .padStart(2, "0")}.${dateTime.getFullYear().toString().slice(2)}`;
+        .padStart(2, "0")
+    }.${dateTime.getFullYear().toString().slice(2)}`;
 }
 
 import type { MediaFile } from "@/file-viewer/models/MediaFile.ts";

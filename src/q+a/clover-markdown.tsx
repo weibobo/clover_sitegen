@@ -144,9 +144,7 @@ function ListRenderer(node: ASTNode, children: any[]) {
   const T = node.ordered ? "ol" : "ul";
   return (
     <T>
-      {children.map((child) => (
-        <li>{child}</li>
-      ))}
+      {children.map((child) => <li>{child}</li>)}
     </T>
   );
 }

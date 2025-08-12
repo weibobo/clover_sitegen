@@ -11,7 +11,7 @@ let watch: Watch;
 
 export async function main() {
   // Catch up state by running a main build.
-  await incr.restore();
+  if (!process.argv.includes("-f")) await incr.restore();
   watch = new Watch(rebuild);
   rebuild([]);
 }
@@ -36,15 +36,16 @@ function onSubprocessClose(code: number | null, signal: string | null) {
 }
 
 async function rebuild(files: string[]) {
-  const hasInvalidated = files.length === 0
-    || (await Promise.all(files.map(incr.invalidate))).some(Boolean);
+  const hasInvalidated = files.length === 0 ||
+    (await Promise.all(files.map((file) => incr.invalidate(file))))
+      .some(Boolean);
   if (!hasInvalidated) return;
   incr.compile(generate.generate).then(({
     watchFiles,
     newOutputs,
-    newAssets
+    newAssets,
   }) => {
-    const removeWatch = [...watch.files].filter(x => !watchFiles.has(x))
+    const removeWatch = [...watch.files].filter((x) => !watchFiles.has(x));
     for (const file of removeWatch) watch.remove(file);
     watch.add(...watchFiles);
     // Restart the server if it was changed or not running.
@@ -60,8 +61,8 @@ async function rebuild(files: string[]) {
 
 function statusLine() {
   console.info(
-    `Watching ${watch.files.size} files `
-    + `\x1b[36m[last change: ${new Date().toLocaleTimeString()}]\x1b[39m`,
+    `Watching ${watch.files.size} files ` +
+      `\x1b[36m[last change: ${new Date().toLocaleTimeString()}]\x1b[39m`,
   );
 }
 
@@ -142,7 +143,7 @@ class Watch {
   #getFiles(absPath: string, event: fs.WatchEventType) {
     const files = [];
     if (this.files.has(absPath)) files.push(absPath);
-    if (event === 'rename') {
+    if (event === "rename") {
       const dir = path.dirname(absPath);
       if (this.files.has(dir)) files.push(dir);
     }
@@ -153,7 +154,7 @@ class Watch {
     if (!subPath) return;
     const files = this.#getFiles(path.join(root, subPath), event);
     if (files.length === 0) return;
-    for(const file of files) this.stale.add(file);
+    for (const file of files) this.stale.add(file);
     const { debounce } = this;
     if (debounce !== null) clearTimeout(debounce);
     this.debounce = setTimeout(() => {
