@@ -15,6 +15,20 @@ app.route("", require("./file-viewer/backend.tsx").app);
 // Asset middleware has least precedence
 app.use(assets.middleware);
 
+// Asset Aliases
+app.get(
+  "/apple-touch-icon-precomposed.png",
+  (c) => assets.serveAsset(c, "/apple-touch-icon.png"),
+);
+app.get(
+  "/apple-touch-icon-57x57.png",
+  (c) => assets.serveAsset(c, "/apple-touch-icon.png"),
+);
+app.get(
+  "/apple-touch-icon-57x57-precomposed.png",
+  (c) => assets.serveAsset(c, "/apple-touch-icon.png"),
+);
+
 // Handlers
 app.notFound(assets.notFound);
 

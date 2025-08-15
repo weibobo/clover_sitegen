@@ -1,11 +1,11 @@
-// This file defines the different "Sections" of the website. The sections act
-// as separate codebases, but hosted as one. This allows me to have
-// sub-projects like the file viewer in 'file', or the question answer system
-// in 'q+a'. Each section can define configuration, pages, backend routes, and
-// contain other files.
 const join = (...paths: string[]) => path.join(import.meta.dirname, ...paths);
 
-export const siteSections: Section[] = [
+// Different sections of the website are split into their own folders. Acting as
+// as separate codebases, they are hosted as one. This allows me to have
+// sub-projects like the file viewer in 'file/', and the question answer system
+// in 'q+a', but maintain clear boundaries. Each section can define
+// configuration, pages, backend routes, and contain other files.
+export const siteSections: sg.Section[] = [
   { root: join(".") },
   { root: join("q+a/") },
   { root: join("file-viewer/") },
@@ -14,10 +14,96 @@ export const siteSections: Section[] = [
   // { root: join("fiction/"), pageBase: "/fiction" },
 ];
 
+// All backends are bundled. The backend named "backend" is run by "node run watch"
 export const backends: string[] = [
   join("backend.ts"),
   join("source-of-truth.ts"),
 ];
 
+// Font subsets reduce bandwidth and protect against proprietary font theft.
+const fontRoot = path.join(nasRoot, 'Documents/Font');
+const ascii = { start: 0x20, end: 0x7E };
+const nonAscii: sg.FontRange[] = [
+  { start: 0xC0, end: 0xFF },
+  { start: 0x2190, end: 0x2193 },
+  { start: 0xA0, end: 0xA8 },
+  { start: 0xAA, end: 0xBF },
+  { start: 0x2194, end: 0x2199 },
+  { start: 0x100, end: 0x17F },
+  0xA9,
+  0x2018,
+  0x2019,
+  0x201C,
+  0x201D,
+  0x2022,
+];
+const recursiveVars: sg.FontVars = {
+  WGHT: [400, 750],
+  SLNT: [-15, 0],
+  CASL: 0.25,
+  CRSV: 0.5,
+  MONO: 0,
+};
+const recursiveVarsMono = { ...recursiveVars, MONO: 1 };
+const recursiveVarsQuestion: sg.FontVars = {
+  ...recursiveVars,
+  MONO: [0, 1],
+  WGHT: [400, 1000],
+};
+const layoutFeatures = ["numr", "dnom", "frac"];
+export const fonts: sg.Font[] = [
+  {
+    name: "Recursive",
+    sources: [
+      "Recursive_VF_1.085.ttf",
+      path.join(fontRoot, "/ArrowType/Recursive/Recursive_VF_1.085.ttf"),
+      "https://paperclover.net/file/_unlisted/Recursive_VF_1.085.ttf",
+    ],
+    subsets: [
+      {
+        asset: "/recultramin.[ext]",
+        layoutFeatures,
+        vars: recursiveVars,
+        unicodes: ascii,
+      },
+      {
+        asset: "/recmono.[ext]",
+        vars: recursiveVarsMono,
+        unicodes: ascii,
+      },
+      {
+        asset: "/recqa.[ext]",
+        vars: recursiveVarsQuestion,
+        unicodes: ascii,
+      },
+      {
+        asset: "/recexotic.[ext]",
+        vars: recursiveVarsQuestion,
+        unicodes: nonAscii,
+      },
+    ],
+  },
+  {
+    name: "AT Name Sans Display Hairline",
+    sources: [
+      "ATNameSansDisplay-Hairline.woff2",
+      path.join(fontRoot, "/ArrowType/Recursive/Recursive_VF_1.085.ttf"),
+    ],
+    subsets: [
+      {
+        asset: "/cydn_header.[ext]",
+        layoutFeatures,
+        unicodes: "cotlyedon",
+      },
+    ],
+  },
+];
+
+export async function main() {
+  await font.buildFonts(fonts);
+}
+
 import * as path from "node:path";
-import type { Section } from "#sitegen";
+import * as font from "../framework/font.ts";
+import type * as sg from "#sitegen";
+import { nasRoot } from "./file-viewer/paths.ts";

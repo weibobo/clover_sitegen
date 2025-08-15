@@ -31,6 +31,24 @@ export interface FileItem {
 export interface Section {
   root: string;
 }
+export interface Font {
+  name: string;
+  /**
+   * Specify either font name, file path, or URL to fetch it.
+   * Private fonts do not have a URL and will fail to build if missing.
+   */
+  sources: string[];
+  subsets: Array<{
+    vars?: Record<string, FontVariableAxis>;
+    layoutFeatures?: string[];
+    unicodes: FontRange | FontRange[];
+    /** Include [ext] to autofill 'woff2' */
+    asset: string;
+  }>;
+}
+export type FontVars = Record<string, FontVariableAxis>;
+export type FontVariableAxis = number | [min: number, max: number];
+export type FontRange = string | number | { start: number, end: number };
 
 export const userData = render.userData<SitegenRender>(() => {
   throw new Error("This function can only be used in a page (static or view)");
