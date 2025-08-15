@@ -4,6 +4,9 @@ export interface Meta {
   openGraph?: OpenGraph;
   alternates?: Alternates;
 }
+export interface Template extends Omit<Meta, "title"> {
+  titleTemplate?: (title: string) => string,
+}
 export interface OpenGraph {
   title?: string;
   description?: string | undefined;
@@ -19,6 +22,6 @@ export interface AlternateType {
   title: string;
 }
 export function renderMeta({ title }: Meta): string {
-  return `<title>${esc(title)}</title>`;
+  return `<title>${esc(title)}</title><link rel="icon" type="image/x-icon" href="/favicon.ico">`;
 }
-import { escapeHtml as esc } from "#engine/render";
+import { escapeHtmlContent as esc } from "#engine/render";

@@ -3,7 +3,6 @@
 import * as util from "node:util";
 import * as zlib from "node:zlib";
 import * as url from "node:url";
-import * as module from "node:module";
 import process from "node:process";
 
 // Disable experimental warnings (Type Stripping, etc)
@@ -28,8 +27,8 @@ try {
   const brand = process.versions.bun
     ? `bun ${process.versions.bun}`
     : process.versions.deno
-    ? `deno ${process.versions.deno}`
-    : null;
+      ? `deno ${process.versions.deno}`
+      : null;
   const brandText = brand ? ` (${brand})` : "";
   globalThis.console.error(
     `sitegen depends on a node.js v24. your runtime is missing features.\n` +
@@ -75,16 +74,26 @@ if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
     else if (mod.default?.fetch) {
       const protocol = "http";
       const { serve } = hot.load("@hono/node-server");
-      serve({
-        fetch: mod.default.fetch,
-      }, ({ address, port }) => {
-        if (address === "::") address = "::1";
-        console.info(url.format({
-          protocol,
-          hostname: address,
-          port,
-        }));
-      });
+      serve(
+        {
+          fetch: mod.default.fetch,
+        },
+        ({ address, port }) => {
+          if (address === "::") address = "::1";
+          console.info(
+            url.format({
+              protocol,
+              hostname: address,
+              port,
+            }),
+          );
+        },
+      );
+    } else {
+      console.warn(
+        hot.load("path").relative('.', found),
+        'does not export a "main" function',
+      );
     }
   } catch (e) {
     console.error(util.inspect(e));

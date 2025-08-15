@@ -90,6 +90,7 @@
 .v       text/x-v
 .wav     audio/x-wav
 .wmv     video/x-ms-wmv
+.woff2   font/woff2
 .xls     application/vnd.ms-excel
 .xlsx    application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
 .xml     application/xml

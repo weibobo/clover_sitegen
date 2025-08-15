@@ -12,9 +12,9 @@ import { escapeUri } from "./format.ts";
 declare const Deno: any;
 
 const sourceOfTruth = "https://nas.paperclover.net:43250";
-const caCert = fs.readFileSync("src/file-viewer/cert.pem");
+// const caCert = fs.readFileSync("src/file-viewer/cert.pem");
 
-const diskCacheRoot = path.join(import.meta.dirname, "../.clover/filecache/");
+const diskCacheRoot = path.join(import.meta.dirname, ".filecache/");
 const diskCacheMaxSize = 14 * 1024 * 1024 * 1024; // 14GB
 const ramCacheMaxSize = 1 * 1024 * 1024 * 1024; // 1.5GB
 const loadInProgress = new Map<
@@ -338,7 +338,7 @@ const agent: any = typeof Bun !== "undefined"
     // Bun has two non-standard fetch extensions
     decompress: false,
     tls: {
-      ca: caCert,
+      // ca: caCert,
     },
   }
   // TODO: https://github.com/denoland/deno/issues/12291
@@ -351,7 +351,7 @@ const agent: any = typeof Bun !== "undefined"
   // }
   // Node.js supports node:http
   : new Agent({
-    ca: caCert,
+    // ca: caCert,
   });
 
 function fetchFileNode(pathname: string): Promise<ReadableStream> {

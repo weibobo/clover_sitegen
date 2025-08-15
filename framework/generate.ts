@@ -22,6 +22,9 @@ export async function generate() {
 
   // TODO: loadMarkoCache
 
+  // -- start font work --
+  const builtFonts = fonts.buildFonts(siteConfig.fonts);
+
   // -- perform build-time rendering --
   const builtPages = pages.map((item) => incr.work(preparePage, item));
   const builtViews = views.map((item) => incr.work(prepareView, item));
@@ -70,7 +73,12 @@ export async function generate() {
     assembleAndWritePage(page, styleMap, scriptMap)
   );
 
-  await Promise.all([builtBackend, builtStaticFiles, ...pAssemblePages]);
+  await Promise.all([
+    builtBackend,
+    builtStaticFiles,
+    ...pAssemblePages,
+    builtFonts,
+  ]);
 }
 
 export async function readManifest(io: Io) {
@@ -80,6 +88,7 @@ export async function readManifest(io: Io) {
       root: toRel(section.root),
     })),
     backends: cfg.backends.map(toRel),
+    fonts: cfg.fonts,
   };
 }
 
@@ -324,14 +333,17 @@ export async function assembleAndWritePage(
 
 export type PageOrView = PreparedPage | PreparedView;
 
+import * as path from "node:path";
+
+import * as fs from "#sitegen/fs";
+import * as meta from "#sitegen/meta";
+import * as render from "#engine/render";
 import * as sg from "#sitegen";
-import * as incr from "./incremental.ts";
-import { Io } from "./incremental.ts";
+import type { FileItem } from "#sitegen";
+
 import * as bundle from "./bundle.ts";
 import * as css from "./css.ts";
-import * as render from "#engine/render";
+import * as fonts from "./font.ts";
 import * as hot from "./hot.ts";
-import * as fs from "#sitegen/fs";
-import type { FileItem } from "#sitegen";
-import * as path from "node:path";
-import * as meta from "#sitegen/meta";
+import * as incr from "./incremental.ts";
+import { Io } from "./incremental.ts";

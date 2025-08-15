@@ -9,7 +9,7 @@ const server = serve({
   fetch: app.default.fetch,
   port: Number(process.env.PORT ?? 3000),
 }, ({ address, port }) => {
-  if (address === "::") address = "::1";
+  if (address === "::") address = "localhost";
   console.info(url.format({
     protocol,
     hostname: address,

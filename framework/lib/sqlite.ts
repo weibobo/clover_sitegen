@@ -11,9 +11,9 @@ export function getDb(file: string) {
   let db = map.get(file);
   if (db) return db;
   const fileWithExt = file.includes(".") ? file : file + ".sqlite";
-  db = new WrappedDatabase(
-    path.join(process.env.CLOVER_DB ?? ".clover", fileWithExt),
-  );
+  const dir = process.env.CLOVER_DB ?? ".clover";
+  fs.mkdirSync(dir);
+  db = new WrappedDatabase(path.join(dir, fileWithExt));
   map.set(file, db);
   return db;
 }
@@ -21,7 +21,7 @@ export function getDb(file: string) {
 export class WrappedDatabase {
   file: string;
   node: DatabaseSync;
-  stmts: Stmt[];
+  stmts: Stmt[] = [];
   stmtTableMigrate: WeakRef<StatementSync> | null = null;
 
   constructor(file: string) {
@@ -153,3 +153,4 @@ export class Stmt<Args extends unknown[] = unknown[], Row = unknown> {
 
 import { DatabaseSync, StatementSync } from "node:sqlite";
 import * as path from "node:path";
+import * as fs from "#sitegen/fs";

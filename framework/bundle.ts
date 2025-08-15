@@ -94,7 +94,6 @@ export async function bundleClientJavaScript(
     const chunk = route.startsWith("/js/c.");
     if (!chunk) {
       const key = hot.getScriptId(toAbs(UNWRAP(entryPoint)));
-      console.log(route, key);
       route = "/js/" + key.replace(/\.client\.tsx?/, ".js");
       scripts[key] = text;
     }

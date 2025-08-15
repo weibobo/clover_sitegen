@@ -22,17 +22,6 @@ export default app;
 
 const token = UNWRAP(process.env.CLOVER_SOT_KEY);
 
-const nasRoot = process.platform === "win32"
-  ? "\\\\zenith\\clover"
-  : process.platform === "darwin"
-  ? "/Volumes/clover"
-  : "/media/clover";
-
-const rawFileRoot = process.env.CLOVER_FILE_RAW ??
-  path.join(nasRoot, "Published");
-const derivedFileRoot = process.env.CLOVER_FILE_DERIVED ??
-  path.join(nasRoot, "Documents/Config/paperclover/derived");
-
 if (!fs.existsSync(rawFileRoot)) {
   throw new Error(`${rawFileRoot} does not exist`);
 }
@@ -125,3 +114,4 @@ import * as fsCallbacks from "node:fs";
 import * as util from "node:util";
 import * as stream from "node:stream";
 import * as mime from "#sitegen/mime";
+import { derivedFileRoot, rawFileRoot } from "./file-viewer/paths.ts";
