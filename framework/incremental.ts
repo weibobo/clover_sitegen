@@ -277,8 +277,8 @@ type SerializedState = ReturnType<typeof serialize>;
 /* No-op on failure */
 async function deserialize(buffer: Buffer) {
   const decoded = msgpackr.decode(buffer) as SerializedState;
-  if (!Array.isArray(decoded)) return false;
-  if (decoded[0] !== 1) return false;
+  if (!Array.isArray(decoded)) return;
+  if (decoded[0] !== 1) return;
   const [, fileEntries, workEntries, expectedFilesOnDisk, assetEntries] =
     decoded;
   for (const [k, type, content, ...affects] of fileEntries) {

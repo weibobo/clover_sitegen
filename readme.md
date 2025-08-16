@@ -18,10 +18,10 @@ that assist building websites. these tools power <https://paperclover.net>.
     checks when the files change. For example, changing a component re-tests
     only pages that use that component and re-lints only the changed file.
 - **Integrated libraries for building complex, content heavy web sites.**
-  - Static asset serving with ETag and build-time compression.
-  - Dynamicly rendered pages with static client. (`import "#sitegen/view"`)
-  - Databases with a typed SQLite wrapper. (`import "#sitegen/sqlite"`)
-  - TODO: Meta and Open Graph generation. (`export const meta`)
+  - Static asset serving with automatic ETag and build-time compression.
+  - Dynamic pages. Static pages can be regenerated (and cached) at runtime.
+  - Databases with a minimal SQLite wrapper.
+  - Meta Tags and Open Graph generation.
   - Font subsetting to reduce page bandwidth.
 - **Built on the stable and battle-tested Node.js runtime.**
 

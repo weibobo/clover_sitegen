@@ -1,28 +1,13 @@
 import type { Meta } from "#meta";
 import "./index.css";
 
-export const theme = {
-  bg: "#fff",
-  fg: "#666",
-};
-static const title = "paper clover";
-static const description = "and then we knew, just like paper airplanes: that we could fly...";
-export const meta: Meta = {
-  title,
-  description,
-  openGraph: {
-    title,
-    description,
-    type: "website",
-    url: "https://paperclover.net",
-  },
+export const theme = { bg: "#fff", fg: "#666" };
+export const meta = {
+  title: "paper clover",
+  description: "and then we knew, just like paper airplanes: that we could fly...",
+  embed: { /* Default embed */ },
   alternates: {
-    canonical: "https://paperclover.net",
-    types: {
-      "application/rss+xml": [
-        { url: "rss.xml", title: "rss" },
-      ],
-    },
+    "application/rss+xml": "rss.xml",
   },
 };
 

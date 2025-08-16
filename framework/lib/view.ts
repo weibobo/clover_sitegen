@@ -14,6 +14,7 @@ try {
 export interface Codegen {
   views: { [K in Key]: View<PropsFromModule<ViewMap[K]>> };
   scripts: Record<string, string>;
+  metaTemplate: meta.Template;
   regenTtls: Ttl[];
   regenTags: Record<RegenKey, Key[]>;
 }
@@ -38,7 +39,11 @@ export async function serve<K extends Key>(
   id: K,
   props: PropsFromModule<ViewMap[K]>,
 ) {
-  return context.html(await renderToString(id, { context, ...props }));
+  return context.html(await renderToString(id, { context, ...props }), {
+    headers: {
+      "Content-Type": "text/html;charset=utf8",
+    },
+  });
 }
 
 type PropsFromModule<M extends any> = M extends {
@@ -63,7 +68,7 @@ export async function renderToString<K extends Key>(
   // -- metadata --
   const renderedMetaPromise = Promise.resolve(
     typeof metadata === "function" ? metadata(props) : metadata,
-  ).then((m) => meta.renderMeta(m));
+  ).then((m) => meta.render(m, codegen.metaTemplate));
 
   // -- html --
   let page: render.Element = render.element(component, props);

@@ -114,6 +114,7 @@ export interface ServerSideOptions {
   styleMap: Map<string, incr.Ref<string>>;
   scriptMap: incr.Ref<Record<string, string>>;
   platform: ServerPlatform;
+  metaTemplate: meta.Template;
 }
 export async function bundleServerJavaScript({
   viewItems,
@@ -122,6 +123,7 @@ export async function bundleServerJavaScript({
   scriptMap: wScriptMap,
   entries,
   platform,
+  metaTemplate,
 }: ServerSideOptions) {
   const regenKeys: Record<string, string[]> = {};
   const regenTtls: view.Ttl[] = [];
@@ -173,6 +175,12 @@ export async function bundleServerJavaScript({
           "}",
           `export const regenTags = ${JSON.stringify(regenKeys)};`,
           `export const regenTtls = ${JSON.stringify(regenTtls)};`,
+          `export const metaTemplate = {`,
+          `  base: new URL(${JSON.stringify(metaTemplate.base)}),`,
+          ...Object.entries(metaTemplate)
+            .filter(([k]) => k !== 'base')
+            .map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`),
+          `};`,
         ].join("\n"),
       };
     },
@@ -371,3 +379,4 @@ import * as incr from "./incremental.ts";
 import * as sg from "#sitegen";
 import type { PageOrView } from "./generate.ts";
 import type * as view from "#sitegen/view";
+import * as meta from "#sitegen/meta";

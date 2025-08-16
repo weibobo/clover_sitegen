@@ -14,9 +14,16 @@ export async function main() {
 export async function generate() {
   // -- read config and discover files --
   const siteConfig = await incr.work(readManifest);
-  const { staticFiles, scripts, views, pages } = await discoverAllFiles(
-    siteConfig,
-  );
+  const metaTemplate: meta.Template = {
+    ...siteConfig.meta,
+    base: new URL(siteConfig.meta.base),
+  };
+  const {
+    staticFiles,
+    scripts,
+    views,
+    pages,
+  } = await discoverAllFiles(siteConfig);
 
   // TODO: make sure that `static` and `pages` does not overlap
 
@@ -26,7 +33,9 @@ export async function generate() {
   const builtFonts = fonts.buildFonts(siteConfig.fonts);
 
   // -- perform build-time rendering --
-  const builtPages = pages.map((item) => incr.work(preparePage, item));
+  const builtPages = pages.map((item) =>
+    incr.work(preparePage, { item, metaTemplate })
+  );
   const builtViews = views.map((item) => incr.work(prepareView, item));
   const builtStaticFiles = Promise.all(
     staticFiles.map((item) =>
@@ -66,6 +75,7 @@ export async function generate() {
       return { id: type === "page" ? `page:${id}` : id, file };
     }),
     viewRefs: viewsAndDynPages,
+    metaTemplate,
   });
 
   // -- assemble page assets --
@@ -89,6 +99,10 @@ export async function readManifest(io: Io) {
     })),
     backends: cfg.backends.map(toRel),
     fonts: cfg.fonts,
+    meta: {
+      ...cfg.meta,
+      base: cfg.meta.base.toString(),
+    },
   };
 }
 
@@ -194,7 +208,10 @@ export async function scanSiteSection(io: Io, sectionRoot: string) {
   return { staticFiles, pages, views, scripts };
 }
 
-export async function preparePage(io: Io, item: sg.FileItem) {
+export async function preparePage(
+  io: Io,
+  { item, metaTemplate }: { item: sg.FileItem; metaTemplate: meta.Template },
+) {
   // -- load and validate module --
   let {
     default: Page,
@@ -220,7 +237,10 @@ export async function preparePage(io: Io, item: sg.FileItem) {
   // -- metadata --
   const renderedMetaPromise = Promise.resolve(
     typeof metadata === "function" ? metadata({ ssr: true }) : metadata,
-  ).then((m) => meta.renderMeta(m));
+  ).then((m) => meta.render({
+    canonical: item.id,
+    ...m,
+  }, metaTemplate));
 
   // -- html --
   let page = render.element(Page);
@@ -322,7 +342,7 @@ export async function assembleAndWritePage(
         pathname: id,
         buffer,
         headers: {
-          "Content-Type": "text/html",
+          "Content-Type": "text/html;charset=utf8",
         },
         regenerative: !!regenerate,
       });

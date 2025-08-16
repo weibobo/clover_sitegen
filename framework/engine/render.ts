@@ -268,7 +268,7 @@ export function stringifyStyleAttribute(style: Record<string, string>) {
   return "style=" + quoteIfNeeded(out);
 }
 export function quoteIfNeeded(text: string) {
-  if (text.match(/["/>]/)) return '"' + text + '"';
+  if (text.match(/["/> ]/)) return '"' + text + '"';
   return text;
 }
 
