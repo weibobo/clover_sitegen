@@ -76,6 +76,8 @@ export interface State {
   rejections: unknown[] | null;
   /** Add-ons to the rendering engine store state here */
   addon: Addons;
+  /** Can be overridden to inject logic. */
+  resolveNode: typeof resolveNode,
 }
 
 export const kElement = Symbol("Element");
@@ -101,7 +103,7 @@ export type Element = [
 export type Raw = [tag: typeof kRaw, html: ResolvedNode];
 /** Components must return a value; 'undefined' is prohibited here
  * to avoid functions that are missing a return statement. */
-export type Component = (props: Record<any, any>) => Exclude<Node, undefined>;
+export type Component = (props: any) => Exclude<Node, undefined>;
 /** Emitted by JSX runtime */
 export interface SrcLoc {
   fileName: string;
@@ -132,7 +134,7 @@ export function resolveNode(r: State, node: unknown): ResolvedNode {
     const placeholder: InsertionPoint = [null];
     r.async += 1;
     node
-      .then((result) => void (placeholder[0] = resolveNode(r, result)))
+      .then((result) => void (placeholder[0] = r.resolveNode(r, result)))
       // Intentionally catching errors in `resolveNode`
       .catch((e) => (r.rejections ??= []).push(e))
       .finally(() => {
@@ -154,7 +156,7 @@ export function resolveNode(r: State, node: unknown): ResolvedNode {
     if (typeof tag === "function") {
       current = r;
       try {
-        return resolveNode(r, tag(props));
+        return r.resolveNode(r, tag(props));
       } catch (e) {
         const { 4: src } = node;
         if (e && typeof e === "object") (e as { src?: string }).src = src;
@@ -165,11 +167,11 @@ export function resolveNode(r: State, node: unknown): ResolvedNode {
     }
     if (typeof tag !== "string") throw new Error("Unexpected " + inspect(type));
     const children = props?.children;
-    if (children) return [kElement, tag, props, resolveNode(r, children)];
+    if (children) return [kElement, tag, props, r.resolveNode(r, children)];
     return node;
   }
   if (type === kRaw) return node[1];
-  return node.map((elem) => resolveNode(r, elem));
+  return node.map((elem) => r.resolveNode(r, elem));
 }
 
 export type ResolvedNode =
@@ -280,6 +282,7 @@ export function init(allowAsync: boolean, addon: Addons): State {
     rejections: null,
     asyncDone: null,
     addon,
+    resolveNode,
   };
 }
 
