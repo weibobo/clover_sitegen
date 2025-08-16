@@ -17,7 +17,6 @@ export async function buildFonts(fonts: sg.Font[]) {
   }
 
   const instances = new async.OnceMap<void>();
-  const subsets = new async.OnceMap<void>();
   async function makeInstance(input: string, vars: sg.FontVars) {
     const args = Object.entries(vars).map((x) => {
       const lower = x[0].toLowerCase();
@@ -89,18 +88,23 @@ export async function fetchFont(name: string, sources: string[]) {
     if (fs.existsSync(cacheName)) return cacheName;
 
     if (source.startsWith("https://")) {
-      const response = await fetch(source);
-      if (response.ok) {
-        await fs.writeMkdir(
-          cacheName,
-          Buffer.from(await response.arrayBuffer()),
-        );
-      } else {
-        errs.push(
-          new Error(
-            `Fetching from ${source} failed: ${response.status} ${response.statusText}`,
-          ),
-        );
+      try {
+        const response = await fetch(source);
+        if (response.ok) {
+          await fs.writeMkdir(
+            cacheName,
+            Buffer.from(await response.arrayBuffer()),
+          );
+        } else {
+          errs.push(
+            new Error(
+              `Fetching from ${source} failed: ${response.status} ${response.statusText}`,
+            ),
+          );
+          continue;
+        }
+      } catch (err) {
+        errs.push(`Fetching from ${source} failed: ${error.message(err)}`);
         continue;
       }
     }
@@ -190,3 +194,4 @@ import * as subprocess from "#sitegen/subprocess";
 import * as incr from "./incremental.ts";
 import * as crypto from "node:crypto";
 import * as async from "#sitegen/async";
+import * as error from "#sitegen/error";

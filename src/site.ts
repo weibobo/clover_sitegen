@@ -20,8 +20,13 @@ export const backends: string[] = [
   join("source-of-truth.ts"),
 ];
 
+export const meta: MetaTemplate = {
+  base: new URL("https://paperclover.net"),
+  generator: true,
+};
+
 // Font subsets reduce bandwidth and protect against proprietary font theft.
-const fontRoot = path.join(nasRoot, 'Documents/Font');
+const fontRoot = path.join(nasRoot, "Documents/Font");
 const ascii = { start: 0x20, end: 0x7E };
 const nonAscii: sg.FontRange[] = [
   { start: 0xC0, end: 0xFF },
@@ -105,5 +110,6 @@ export async function main() {
 
 import * as path from "node:path";
 import * as font from "../framework/font.ts";
+import type { Template as MetaTemplate } from "#sitegen/meta";
 import type * as sg from "#sitegen";
 import { nasRoot } from "./file-viewer/paths.ts";
