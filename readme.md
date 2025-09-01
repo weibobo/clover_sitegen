@@ -12,7 +12,8 @@ that assist building websites. these tools power <https://paperclover.net>.
     components, `<Suspense />`, and custom extensions.
 - **Incremental static site generator and build system.**
   - Build both development and production sites on startup start. Incremental
-    generator rebuilds changed pages; Build system state survives coding sessions.
+    generator rebuilds changed pages; Build system state survives coding
+    sessions.
   - Multiple backend support.
   - (TODO) Tests, Lints, and Type-checking is run alongside, and only re-runs
     checks when the files change. For example, changing a component re-tests

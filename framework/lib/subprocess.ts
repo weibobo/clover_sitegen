@@ -11,5 +11,5 @@ export const exec: typeof execFileRaw = ((
     throw e;
   })) as any;
 
-import * as util from 'node:util';
-import * as child_process from 'node:child_process';
+import * as util from "node:util";
+import * as child_process from "node:child_process";

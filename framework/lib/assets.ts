@@ -82,7 +82,7 @@ export async function serveAsset(
   c: Context,
   id: Key,
   status: StatusCode = 200,
-  cache: CacheMode = 'auto',
+  cache: CacheMode = "auto",
 ) {
   return assetInner(
     c,
@@ -177,11 +177,11 @@ function respondWithBufferAndViews(
   if (!Object.keys(headers).some((x) => x.toLowerCase() === "cache-control")) {
     if (cache === "auto") {
       if (status < 200 || status >= 300) {
-        cache = 'no-cache';
-      } else if (headers['content-type']?.includes('text/html')) {
-        cache = 'temporary';
+        cache = "no-cache";
+      } else if (headers["content-type"]?.includes("text/html")) {
+        cache = "temporary";
       } else {
-        cache = 'long-term';
+        cache = "long-term";
       }
     }
     if (cache === "no-cache") {

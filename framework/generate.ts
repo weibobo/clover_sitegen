@@ -237,10 +237,12 @@ export async function preparePage(
   // -- metadata --
   const renderedMetaPromise = Promise.resolve(
     typeof metadata === "function" ? metadata({ ssr: true }) : metadata,
-  ).then((m) => meta.render({
-    canonical: item.id,
-    ...m,
-  }, metaTemplate));
+  ).then((m) =>
+    meta.render({
+      canonical: item.id,
+      ...m,
+    }, metaTemplate)
+  );
 
   // -- html --
   let page = render.element(Page);
