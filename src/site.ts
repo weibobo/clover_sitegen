@@ -92,7 +92,10 @@ export const fonts: sg.Font[] = [
     name: "AT Name Sans Display Hairline",
     sources: [
       "ATNameSansDisplay-Hairline.woff2",
-      path.join(fontRoot, "/ArrowType/AT Name Sans Display/ATNameSansDisplay-Hairline.woff2"),
+      path.join(
+        fontRoot,
+        "/ArrowType/AT Name Sans Display/ATNameSansDisplay-Hairline.woff2",
+      ),
     ],
     subsets: [
       {

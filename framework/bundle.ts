@@ -178,7 +178,7 @@ export async function bundleServerJavaScript({
           `export const metaTemplate = {`,
           `  base: new URL(${JSON.stringify(metaTemplate.base)}),`,
           ...Object.entries(metaTemplate)
-            .filter(([k]) => k !== 'base')
+            .filter(([k]) => k !== "base")
             .map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`),
           `};`,
         ].join("\n"),

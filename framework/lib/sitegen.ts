@@ -48,7 +48,7 @@ export interface Font {
 }
 export type FontVars = Record<string, FontVariableAxis>;
 export type FontVariableAxis = number | [min: number, max: number];
-export type FontRange = string | number | { start: number, end: number };
+export type FontRange = string | number | { start: number; end: number };
 
 export const userData = render.userData<SitegenRender>(() => {
   throw new Error("This function can only be used in a page (static or view)");

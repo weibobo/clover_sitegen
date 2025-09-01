@@ -25,7 +25,7 @@ function serve() {
     "--development",
   ], {
     stdio: "inherit",
-    execArgv: ['--no-warnings'],
+    execArgv: ["--no-warnings"],
   });
   subprocess.on("close", onSubprocessClose);
 }

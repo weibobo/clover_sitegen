@@ -27,8 +27,8 @@ try {
   const brand = process.versions.bun
     ? `bun ${process.versions.bun}`
     : process.versions.deno
-      ? `deno ${process.versions.deno}`
-      : null;
+    ? `deno ${process.versions.deno}`
+    : null;
   const brandText = brand ? ` (${brand})` : "";
   globalThis.console.error(
     `sitegen depends on a node.js v24. your runtime is missing features.\n` +
@@ -91,7 +91,7 @@ if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
       );
     } else {
       console.warn(
-        hot.load("path").relative('.', found),
+        hot.load("path").relative(".", found),
         'does not export a "main" function',
       );
     }
