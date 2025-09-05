@@ -49,7 +49,7 @@ export class Lru<K, V> extends Map<K, V> {
     ASSERT(super.delete(key));
     return true;
   }
-  override get(key: K) {
+  override get(key: K): V | undefined {
     if (this.#head !== key) {
       const entry = this.#evict(key);
       if (!entry) return undefined;
@@ -197,9 +197,11 @@ export class Lru<K, V> extends Map<K, V> {
     let head = this.#head;
     while (head !== none) {
       const entry = UNWRAP(order.get(head), head);
-      const [key, value] = map(head, super.get(head) as V);
-      result.push([key, value, entry[0]]);
+      const kv = map(head, super.get(head) as V);
       head = entry[2];
+      if (!kv) continue;
+      const [key, value] = kv;
+      result.push([key, value, entry[0]]);
     }
     return result;
   }
@@ -213,7 +215,9 @@ export class Lru<K, V> extends Map<K, V> {
     let pk!: K;
     for (let i = entries.length - 1; i > 0; i -= 1) {
       const [ik, iv, size] = UNWRAP(entries[i]);
-      const [k, v] = map(ik, iv);
+      const kv = map(ik, iv);
+      if (!kv) continue;
+      const [k, v] = kv;
       super.set(k, v);
       const current: Order<K> = [size, none, prev ? pk : none, 0];
       if (prev) prev[1] = k;
@@ -227,13 +231,10 @@ export class Lru<K, V> extends Map<K, V> {
 export type Serialized<K, V> = Array<[K, V, number]>;
 
 interface SerializeOptions<IK, IV, OK = IK, OV = IV> {
-  map?: (key: IK, value: IV) => [OK, OV];
+  /** null = omit in serialization/serialization */
+  map?: (key: IK, value: IV) => [OK, OV] | null;
 }
 
-/**
- * To indicate the start or end of the list, set the key to
- * itself. Otherwise, it is ambiguous with null or undefined keys.
- */
 type Order<K> = [
   /** Number of units computed at insertion time. */
   size: number,
@@ -247,6 +248,10 @@ type Order<K> = [
 
 interface Lock extends Disposable {
   (): void;
+}
+
+export declare namespace Lru {
+  export type { Lock, Serialized, SerializeOptions };
 }
 
 const none: unique symbol = Symbol();

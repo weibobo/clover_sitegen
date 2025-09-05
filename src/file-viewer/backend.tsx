@@ -1,37 +1,5 @@
 export const app = new Hono();
 
-interface APIDirectoryList {
-  path: string;
-  readme: string | null;
-  files: APIFile[];
-}
-
-interface APIFile {
-  basename: string;
-  dir: boolean;
-  time: number;
-  size: number;
-  duration: number | null;
-}
-
-function checkCotyledonCookie(c: Context) {
-  const cookie = c.req.header("Cookie");
-  if (!cookie) return false;
-  const cookies = cookie.split("; ").map((x) => x.split("="));
-  return cookies.some(
-    (kv) => kv[0].trim() === "cotyledon" && kv[1].trim() === "agree",
-  );
-}
-
-function isCotyledonPath(path: string) {
-  if (path === "/cotyledon") return true;
-  const year = path.match(/^\/(\d{4})($|\/)/);
-  if (!year) return false;
-  const yearInt = parseInt(year[1]);
-  if (yearInt < 2025 && yearInt >= 2017) return true;
-  return false;
-}
-
 app.post("/file/cotyledon", async (c) => {
   c.res = new Response(null, {
     status: 200,
@@ -46,31 +14,31 @@ app.get("/file/*", async (c, next) => {
   const lofi = ua.includes("msie") || false;
 
   // Discord ignores 'robots.txt' which violates the license agreement.
-  if (ua.includes("discordbot")) {
-    return next();
-  }
+  if (ua.includes("discordbot")) return c.body("Forbidden", 403);
 
   let rawFilePath = c.req.path.slice(5) || "/";
+
+  // The web file viewer sends urls suffixed with $partial to get HTML partials.
   if (rawFilePath.endsWith("$partial")) {
     return getPartialPage(c, rawFilePath.slice(0, -"$partial".length));
   }
+
+  // Cotyledon is gated behind a trivial cookie.
   let hasCotyledonCookie = checkCotyledonCookie(c);
   if (isCotyledonPath(rawFilePath)) {
     if (!hasCotyledonCookie) {
-      return serveAsset(c, "/file/cotyledon_speedbump", 403);
+      return serveAsset(c, "/file/cotyledon-speedbump", 403);
     } else if (rawFilePath === "/cotyledon") {
-      return serveAsset(c, "/file/cotyledon_enterance", 200);
+      return serveAsset(c, "/file/cotyledon-enterance", 200);
     }
   }
   while (rawFilePath.length > 1 && rawFilePath.endsWith("/")) {
     rawFilePath = rawFilePath.slice(0, -1);
   }
   const file = MediaFile.getByPath(rawFilePath);
-  if (!file) {
-    // perhaps a specific 404 page for media files?
-    return next();
-  }
+  if (!file) return next();
 
+  // The permissions system is currently binary, using the friend auth.
   const permissions = FilePermissions.getByPrefix(rawFilePath);
   if (permissions !== 0) {
     const friendAuthChallenge = requireFriendAuth(c);
@@ -79,20 +47,6 @@ app.get("/file/*", async (c, next) => {
 
   // File listings
   if (file.kind === MediaFileKind.directory) {
-    if (c.req.header("Accept")?.includes("application/json")) {
-      const json = {
-        path: file.path,
-        files: file.getPublicChildren().map((f) => ({
-          basename: f.basename,
-          dir: f.kind === MediaFileKind.directory,
-          time: f.date.getTime(),
-          size: f.size,
-          duration: f.duration ? f.duration : null,
-        })),
-        readme: file.contents ? file.contents : null,
-      } satisfies APIDirectoryList;
-      return c.json(json);
-    }
     c.res = await view.serve(c, `file-viewer/${lofi ? "lofi" : "clofi"}`, {
       file,
       hasCotyledonCookie,
@@ -100,17 +54,16 @@ app.get("/file/*", async (c, next) => {
     return;
   }
 
-  // Redirect to directory list for regular files if client accepts HTML
+  // Show a directory list for regular files if client accepts HTML.
+  // Exceptions:
+  // - `?view=download` or `?dl`
+  // - Old browsers like Internet Explorer act as `?view=dl`
   let viewMode = c.req.query("view");
-  if (c.req.query("dl") !== undefined) {
-    viewMode = "download";
-  }
-  if (
-    viewMode == undefined &&
-    c.req.header("Accept")?.includes("text/html") &&
-    !lofi
-  ) {
-    prefetchFile(file.path);
+  if (c.req.query("dl") != null) viewMode = "download";
+  if (lofi) viewMode = file.extension === ".html" ? "embed" : "download";
+
+  if (viewMode == null && c.req.header("Accept")?.includes("text/html")) {
+    // cache.prefetch(file);
     c.res = await view.serve(c, "file-viewer/clofi", {
       file,
       hasCotyledonCookie,
@@ -120,15 +73,29 @@ app.get("/file/*", async (c, next) => {
   const download = viewMode === "download";
 
   const etag = file.hash;
-  const filePath = file.path;
-  const expectedSize = file.size;
+  // const filePath = file.path;
+  const size = file.size;
 
-  let encoding = decideEncoding(c.req.header("Accept-Encoding"));
+  //let encoding = decideEncoding(c.req.header("Accept-Encoding"));
 
-  let sizeHeader = encoding === "raw"
-    ? expectedSize
-    // Size cannot be known because of compression modes
-    : undefined;
+  // let sizeHeader = encoding === "raw"
+  //   ? expectedSize
+  //   // Size cannot be known because of compression modes
+  //   : undefined;
+  //
+  const headers = new Headers({
+    Vary: "Accept-Encoding, Accept",
+    "Content-Type": contentTypeFor(file.path),
+    "Content-Length": size.toString(),
+    ETag: file.hash,
+    "Last-Modified": file.date.toUTCString(),
+  });
+  if (download) {
+    headers.set(
+      "Content-Disposition",
+      `attachment; filename="${file.basename}"`,
+    );
+  }
 
   // Etag
   {
@@ -137,7 +104,7 @@ app.get("/file/*", async (c, next) => {
       c.res = new Response(null, {
         status: 304,
         statusText: "Not Modified",
-        headers: fileHeaders(file, download, sizeHeader),
+        headers,
       });
       return;
     }
@@ -145,15 +112,12 @@ app.get("/file/*", async (c, next) => {
 
   // Head
   if (c.req.method === "HEAD") {
-    c.res = new Response(null, {
-      headers: fileHeaders(file, download, sizeHeader),
-    });
+    c.res = new Response(null, { headers });
     return;
   }
 
   // Prevalidate range requests
   let rangeHeader = c.req.header("Range") ?? null;
-  if (rangeHeader) encoding = "raw";
 
   const ifRangeHeader = c.req.header("If-Range");
   if (ifRangeHeader && ifRangeOutdated(file, ifRangeHeader)) {
@@ -162,53 +126,36 @@ app.get("/file/*", async (c, next) => {
     rangeHeader = null;
   }
 
-  let foundFile;
-  while (true) {
-    let second = false;
-    try {
-      foundFile = await fetchFile(filePath, encoding);
-      if (second) {
-        console.warn(`File ${filePath} has missing compression: ${encoding}`);
-      }
-      break;
-    } catch (error) {
-      if (encoding !== "raw") {
-        encoding = "raw";
-        sizeHeader = file.size;
-        second = true;
-        continue;
-      }
-
-      return c.text(
-        "internal server error: this file is present in the database but could not be fetched",
-      );
-    }
-  }
-  const [streamOrBuffer, actualEncoding, src] = foundFile;
-  encoding = actualEncoding;
-
-  // Range requests
-  // https://developer.mozilla.org/en-US/docs/Web/HTTP/Range_requests
-  // Compression is skipped because it's a confusing, but solvable problem.
-  // See https://stackoverflow.com/questions/33947562/is-it-possible-to-send-http-response-using-gzip-and-byte-ranges-at-the-same-time
-  if (rangeHeader) {
-    const ranges = parseRange(rangeHeader, file.size);
-    // TODO: multiple ranges
-    if (ranges && ranges.length === 1) {
-      return (c.res = handleRanges(ranges, file, streamOrBuffer, download));
-    }
-  }
-
-  // Respond in a streaming fashion
-  c.res = new Response(streamOrBuffer, {
-    headers: {
-      ...fileHeaders(file, download, sizeHeader),
-      ...(encoding !== "raw" && {
-        "Content-Encoding": encoding,
-      }),
-      "X-Cache": src,
-    },
-  });
+  const found = await cache.read(filePath
+  // foundFile = await cache.read(filePath, encoding, {
+  //   start: rangeHeader ? rangeHeader[0] : 0,
+  //   end: rangeHeader ? rangeHeader[1] : Infinity,
+  // });
+  // const [streamOrBuffer, actualEncoding, src] = foundFile;
+  // encoding = actualEncoding;
+  //
+  // // Range requests
+  // // https://developer.mozilla.org/en-US/docs/Web/HTTP/Range_requests
+  // // Compression is skipped because it's a confusing, but solvable problem.
+  // // See https://stackoverflow.com/questions/33947562/is-it-possible-to-send-http-response-using-gzip-and-byte-ranges-at-the-same-time
+  // if (rangeHeader) {
+  //   const ranges = parseRange(rangeHeader, file.size);
+  //   // TODO: multiple ranges
+  //   if (ranges && ranges.length === 1) {
+  //     return (c.res = handleRanges(ranges, file, streamOrBuffer, download));
+  //   }
+  // }
+  //
+  // // Respond in a streaming fashion
+  // c.res = new Response(streamOrBuffer, {
+  //   headers: {
+  //     ...fileHeaders(file, download, sizeHeader),
+  //     ...(encoding !== "raw" && {
+  //       "Content-Encoding": encoding,
+  //     }),
+  //     "X-Cache": src,
+  //   },
+  // });
 });
 
 app.get("/canvas/:script", async (c, next) => {
@@ -374,6 +321,25 @@ function applySingleRangeToStream(
     },
   });
 }
+function checkCotyledonCookie(c: Context) {
+  const cookie = c.req.header("Cookie");
+  if (!cookie) return false;
+  const cookies = cookie.split("; ").map((x) =>
+    x.split("=") as [k: string, v?: string]
+  );
+  return cookies.some(
+    (kv) => kv[0].trim() === "cotyledon" && kv[1]?.trim() === "agree",
+  );
+}
+
+function isCotyledonPath(path: string) {
+  if (path === "/cotyledon") return true;
+  const year = path.match(/^\/(\d{4})($|\/)/);
+  if (!year) return false;
+  const yearInt = parseInt(UNWRAP(year[1]));
+  if (yearInt < 2025 && yearInt >= 2017) return true;
+  return false;
+}
 
 function getPartialPage(c: Context, rawFilePath: string) {
   if (isCotyledonPath(rawFilePath)) {
@@ -426,8 +392,4 @@ import { MediaFile, MediaFileKind } from "@/file-viewer/models/MediaFile.ts";
 import { FilePermissions } from "@/file-viewer/models/FilePermissions.ts";
 import { MediaPanel } from "@/file-viewer/views/clofi.tsx";
 import { Speedbump } from "@/file-viewer/cotyledon.tsx";
-import {
-  type CompressionFormat,
-  fetchFile,
-  prefetchFile,
-} from "@/file-viewer/cache.ts";
+import * as cache from "@/file-viewer/cache.ts";

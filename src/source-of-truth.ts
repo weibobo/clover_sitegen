@@ -29,8 +29,6 @@ if (!fs.existsSync(derivedFileRoot)) {
   throw new Error(`${derivedFileRoot} does not exist`);
 }
 
-type Awaitable<T> = T | Promise<T>;
-
 // Re-use file descriptors if the same file is being read twice.
 const fds = new Map<string, Awaitable<{ fd: number; refs: number }>>();
 

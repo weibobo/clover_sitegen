@@ -1,3 +1,4 @@
+// Deprecated: use path.ts instead
 // File System APIs. Some custom APIs, but mostly a re-export a mix of built-in
 // Node.js sync+promise fs methods. For convenince.
 export {
