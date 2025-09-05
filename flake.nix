@@ -15,12 +15,12 @@
             pkgs.python3 # for font subsetting
 
             # paperclover.net
-            (pkgs.ffmpeg.override {
-              withOpus = true;
-              withSvtav1 = true;
-              withJxl = true;
-              withWebp = true;
-            })
+            # (pkgs.ffmpeg.override {
+            #   withOpus = true;
+            #   withSvtav1 = true;
+            #   withJxl = true;
+            #   withWebp = true;
+            # })
             pkgs.rsync
           ];
         };

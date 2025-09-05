@@ -19,6 +19,7 @@ export class Lru<K, V> extends Map<K, V> {
   /** The least recently used */
   #tail: K | none = none;
   #used: number = 0;
+  #locked: number = 0;
   #capacity: number;
   #sizeFn: (value: V, key: K) => number;
   #deleteFn: null | ((value: V, key: K) => void);
@@ -34,14 +35,16 @@ export class Lru<K, V> extends Map<K, V> {
   }
 
   override clear() {
-    this.clear();
+    super.clear();
     this.#order.clear();
     this.#head = none;
     this.#tail = none;
     this.#used = 0;
   }
   override delete(key: K) {
-    if (!this.#evict(key)) return false;
+    const entry = this.#evict(key);
+    if (!entry) return false;
+    this.#used -= entry[0];
     ASSERT(this.#order.delete(key));
     ASSERT(super.delete(key));
     return true;
@@ -57,45 +60,102 @@ export class Lru<K, V> extends Map<K, V> {
     return super.get(key) as V;
   }
   override set(key: K, value: V) {
+    const size = this.#sizeFn(value, key);
+    {
+      const uc = this.unlockedCapacity;
+      if (size > uc) {
+        const label = uc === this.#capacity ? " " : " unlocked ";
+        const msg = `Object of size ${size} exceeds${label}capacity ${uc}`;
+        throw new RangeError(msg);
+      }
+    }
+
     const entry = this.#evict(key);
-    const valueSize = this.#sizeFn(value, key);
     if (entry) {
       // relocate
       this.#used -= entry[0];
-      entry[0] = valueSize, entry[1] = none, entry[2] = this.#head;
-      UNWRAP(this.#order.get(this.#head as K))[1] = key;
+      const head = this.#head;
+      ASSERT(head !== key);
+      entry[0] = size, entry[1] = none, entry[2] = this.#head;
+      if (head !== none) UNWRAP(this.#order.get(this.#head as K))[1] = key;
+      if (this.#tail === none) this.#tail = key;
     } else {
       // insertion
-      const { size } = this;
-      const order: Order<K> = [valueSize, none, size > 0 ? this.#head : none];
+      const { size: mapSize } = this;
+      const order: Order<K> = [size, none, mapSize > 0 ? this.#head : none, 0];
       this.#order.set(key, order);
-      if (size === 0) this.#tail = key;
-      else UNWRAP(this.#order.get(this.#head as K))[1] = key;
+      if (mapSize === 0) this.#tail = key;
+      else if (this.#head !== none) {
+        UNWRAP(this.#order.get(this.#head as K))[1] = key;
+      }
     }
+
     this.#head = key;
-    this.#used += valueSize;
-    this.ensureUnusedCapacity(0);
+    this.#used += size;
+    try {
+      this.ensureUnusedCapacity(0);
+    } catch {
+      ASSERT(false, "capacity is already verified");
+    }
     super.set(key, value);
     return this;
   }
 
+  /** Prevent an item from being automatically evicted */
+  lock(key: K): Lock {
+    const order = this.#order.get(key);
+    if (!order) throw new Error(`Key ${key} not in Lru`);
+    const count = order[3] += 1;
+    if (count === 1) this.#locked += order[0];
+    const unlock = () => {
+      const count = order![3] -= 1;
+      if (count === 0) this.#locked -= order[0];
+    };
+    unlock[Symbol.dispose] = unlock;
+    return unlock;
+  }
+
   /** Evict items until there are `unused` capacity slots. */
   ensureUnusedCapacity(unused: number) {
+    const uc = this.unlockedCapacity;
+    if (unused > uc) {
+      const label = uc === this.#capacity ? "capacity" : "unlocked capacity";
+      const msg = `Can't ensure ${unused} unused capacity with ${label} ${uc}`;
+      throw new RangeError(msg);
+    }
     const needed = this.#used - this.#capacity + unused;
+    if (needed <= 0) return;
     let remain = needed;
     const evictFn = this.#evictFn;
     const deleteFn = this.#deleteFn;
-    while (remain > 0) {
-      const key = this.#tail as K;
-      const tail = UNWRAP(this.#evict(key));
-      if (evictFn) evictFn(super.get(key) as V, key);
-      if (deleteFn) deleteFn(super.get(key) as V, key);
-      ASSERT(this.#order.delete(key));
-      ASSERT(super.delete(key));
-      remain -= tail[0];
+    const order = this.#order;
+    let key = this.#tail;
+    loop: {
+      let hadLocks = false;
+      while (key !== none) {
+        const entry = UNWRAP(order.get(key));
+        if (entry[3] > 0) {
+          key = entry[1];
+          hadLocks = true;
+          continue;
+        }
+        ASSERT(this.#evict(key) === entry);
+        if (evictFn) evictFn(super.get(key) as V, key);
+        if (deleteFn) deleteFn(super.get(key) as V, key);
+        ASSERT(this.#order.delete(key));
+        ASSERT(super.delete(key));
+        remain -= entry[0];
+        if (remain <= 0) break loop;
+        key = entry[1];
+      }
+      ASSERT(hadLocks);
+      const msg = `Too many locked objects, cannot free ${unused} capacity`;
+      throw new RangeError(msg);
     }
     this.#used -= needed - remain;
   }
+
+  hasEvictableCapacity() {}
 
   /** Unlink an entry without removing it. */
   #evict(key: K) {
@@ -104,12 +164,10 @@ export class Lru<K, V> extends Map<K, V> {
     const [, before, after] = entry;
     if (before !== none) {
       UNWRAP(this.#order.get(before as K))[2] = after;
-      if (after === none) this.#tail = before;
-    }
+    } else this.#head = after;
     if (after !== none) {
       UNWRAP(this.#order.get(after as K))[1] = before;
-      if (before === none) this.#head = after;
-    }
+    } else this.#tail = before;
     return entry;
   }
 
@@ -120,6 +178,58 @@ export class Lru<K, V> extends Map<K, V> {
     this.#capacity = capacity;
     this.ensureUnusedCapacity(0);
   }
+  get remaining() {
+    return this.#capacity - this.#used;
+  }
+  get unlockedCapacity() {
+    return this.#capacity - this.#locked;
+  }
+  get used() {
+    return this.#used;
+  }
+
+  serialize(): Serialized<K, V>;
+  serialize<OK, OV>(o: SerializeOptions<K, V, OK, OV>): Serialized<OK, OV>;
+  serialize<OK, OV>(
+    opts: SerializeOptions<K, V, OK, OV> = {},
+  ): Serialized<OK, OV> {
+    const { map = (k, v) => [k as unknown as OK, v as unknown as OV] } = opts;
+    const result: Serialized<OK, OV> = [];
+    const order = this.#order;
+    let head = this.#head;
+    while (head !== none) {
+      const entry = UNWRAP(order.get(head), head);
+      const [key, value] = map(head, super.get(head) as V);
+      result.push([key, value, entry[0]]);
+      head = entry[2];
+    }
+    return result;
+  }
+  revive<IK, IV>(
+    entries: Serialized<IK, IV>,
+    opts: SerializeOptions<IK, IV, K, V> = {},
+  ) {
+    const { map = (k, v) => [k as unknown as K, v as unknown as V] } = opts;
+    const order = this.#order;
+    let prev: Order<K> | null = null;
+    let pk!: K;
+    for (let i = entries.length - 1; i > 0; i -= 1) {
+      const [ik, iv, size] = UNWRAP(entries[i]);
+      const [k, v] = map(ik, iv);
+      super.set(k, v);
+      const current: Order<K> = [size, none, prev ? pk : none, 0];
+      if (prev) prev[1] = k;
+      order.set(k, prev = current);
+      pk = k;
+    }
+  }
+}
+
+/** The first item is the most recently used. */
+export type Serialized<K, V> = Array<[K, V, number]>;
+
+interface SerializeOptions<IK, IV, OK = IK, OV = IV> {
+  map?: (key: IK, value: IV) => [OK, OV];
 }
 
 /**
@@ -133,7 +243,13 @@ type Order<K> = [
   before: K | none,
   /** Towards least recently used */
   after: K | none,
+  /** Locking prevents automatic eviction */
+  locks: number,
 ];
+
+interface Lock extends Disposable {
+  (): void;
+}
 
 const none: unique symbol = Symbol();
 type none = typeof none;
