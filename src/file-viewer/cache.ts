@@ -1,418 +1,497 @@
-import { Agent, get } from "node:https";
-import * as fs from "node:fs";
-import * as path from "node:path";
-import { Buffer } from "node:buffer";
-import type { ClientRequest } from "node:http";
-import LRUCache from "lru-cache";
-import { open } from "node:fs/promises";
-import { createHash } from "node:crypto";
-import { scoped } from "@paperclover/console";
-import { escapeUri } from "./format.ts";
+// implements the file viewer's cache. there are two primary exports:
+// - `cache.read(...)` to read a file, caching it
+// - TODO: `cache.prefetch(...)` to prefetch a file, placing it in the disk cache.
+//
+// in local mode, the cache layer reads directly the mounted network share.
+// when unavailable, it fetches from the Source of Truth, caching its
+// results on disk. one `Lru` is used to keep the most relevant files in
+// the store, while another one is used to re-use file descriptors.
+//
+// the cache handles concurrent requests to the same disk entry by placing
+// its file descriptor in "w+" mode for reading and writing. this way, the
+// second request can read from the same file descriptor that the first
+// request is writing into. large files are never buffered entirely in
+// memory, which should keep memory usage low.
+//
+// as a measure to make this potentially more memory efficient, the buffer
+// objects given by node:fs/node:http streams -- which are re-allocated for
+// every read -- are weakly held when written and reused when reading. this
+// somewhat avoids file reads in concurrent access situations.
+const log = console.scoped("cache");
 
-declare const Deno: any;
+export type Source =
+  | "local" // local mode
+  | "hit" // cache hit
+  | "pending" // cache hit but the file is still being loaded
+  | "ignored" // file too big
+  | "contended" // could not write disk because too many ongoing downloads
+  | "ratelimit" // the user is ratelimited for inserting files
+  | "miss"; // cache miss, disk cache is created
 
-const sourceOfTruth = "https://nas.paperclover.net:43250";
-// const caCert = fs.readFileSync("src/file-viewer/cert.pem");
+// to download protected files from the source of truth -- for example files
+// used on the private blog for friends -- its token is required.
+const token = process.env.CLOVER_SOT_KEY ?? null;
+const sotUrl = new URL(
+  process.env.CLOVER_SOT_URL ?? "https://db.paperclover.net",
+);
+if (!token) console.warn("Missing CLOVER_SOT_KEY, cannot host protected files");
 
-const diskCacheRoot = path.join(import.meta.dirname, ".filecache/");
-const diskCacheMaxSize = 14 * 1024 * 1024 * 1024; // 14GB
-const ramCacheMaxSize = 1 * 1024 * 1024 * 1024; // 1.5GB
-const loadInProgress = new Map<
-  string,
-  Promise<{ stream: ReadableStream }> | { stream: ReadableStream }
->();
-// Disk cache serializes the access times
-const diskCacheState: Record<string, [size: number, lastAccess: number]> =
-  loadDiskCacheState();
-const diskCache = new LRUCache<string, number>({
-  maxSize: diskCacheMaxSize,
-  ttl: 0,
-  sizeCalculation: (value) => value,
-  dispose: (_, key) => {
-    delete diskCacheState[key];
-  },
-  onInsert: (size, key) => {
-    diskCacheState[key] = [size, Date.now()];
-  },
+const diskCacheRoot = openDiskCache();
+const diskCacheState = diskCacheRoot.join("state.json");
+const capacityInBytes = 8 * 1024 * 1024 * 1024;
+
+const derivedFileRoot = new Path(paths.derivedFileRoot).ifExistsSync();
+const rawFileRoot = new Path(paths.rawFileRoot).ifExistsSync();
+
+const diskCache = new Lru<Path, DiskFile>({
+  capacity: capacityInBytes,
+  sizeFn: ({ size }) => size,
+  delete: (_, path) => deleteCachedPath(path),
 });
-const ramCache = new LRUCache<string, Buffer>({
-  maxSize: ramCacheMaxSize,
-  ttl: 0,
-  sizeCalculation: (value) => value.byteLength,
-});
-let diskCacheFlush: NodeJS.Timeout | undefined;
 
-{
-  // Initialize the disk cache by validating all files exist, and then
-  // inserting them in last to start order. State is repaired pessimistically.
-  const toDelete = new Set(Object.keys(diskCacheState));
-  fs.mkdirSync(diskCacheRoot, { recursive: true });
-  for (
-    const file of fs.readdirSync(diskCacheRoot, {
-      recursive: true,
-      encoding: "utf-8",
-    })
-  ) {
-    const key = file.split("/").pop()!;
-    if (key.length !== 40) continue;
-    const entry = diskCacheState[key];
-    if (!entry) {
-      fs.rmSync(path.join(diskCacheRoot, file), {
-        recursive: true,
-        force: true,
-      });
-      delete diskCacheState[key];
-      continue;
-    }
-    toDelete.delete(key);
-  }
-  for (const key of toDelete) {
-    delete diskCacheState[key];
-  }
-  saveDiskCacheState();
-  const sorted = Object.keys(diskCacheState).sort((a, b) =>
-    diskCacheState[b][1] - diskCacheState[a][1]
-  );
-  for (const key of sorted) {
-    diskCache.set(key, diskCacheState[key][0]);
+// When reading from the disk cache, file descriptors are ref-counted in `fds`,
+// and held open in the `fdsCache` lru when no references.
+const fdsCache = new Lru<Path, number>({
+  capacity: 64,
+  delete: (value) => void fsCallbacks.closeSync(value),
+});
+const fds = new Map<Path, Awaitable<RefCountFile>>();
+
+const parallelRequests = new Map<string, Promise<http.IncomingMessage>>();
+
+// Revive disk cache state
+revive: {
+  const state = diskCacheState
+    .readIfExistsSync<Lru.Serialized<string, number>>("json");
+  if (!state) break revive;
+  const missing = new Set(diskCacheRoot.readDirSync().map((c) => c.base));
+  missing.delete(diskCacheState.base);
+  diskCache.revive(state, {
+    map(k: string, v: number) {
+      const path = new Path(k);
+      try {
+        const { size } = path.statSync();
+        if (size !== v) return null;
+        if (!missing.delete(k)) return null;
+        return [
+          path,
+          { size, written: new async.Watch(size), memory: new Map() },
+        ];
+      } catch {
+        return null;
+      }
+    },
+  });
+  // Delete unreferenced files
+  for (const missingFile of missing) {
+    try {
+      diskCacheRoot.join(missingFile).deleteSync();
+    } catch {}
   }
 }
 
-export type CacheSource = "ram" | "disk" | "miss" | "lan" | "flight";
-export type CompressionFormat = "gzip" | "zstd" | "raw";
-const compressionFormatMap = {
-  gzip: "gz",
-  zstd: "zstd",
-  raw: "file",
-} as const;
-
-const log = scoped("file_cache");
-
-const lanMount = "/Volumes/clover/Published";
-const hasLanMount = fs.existsSync(lanMount);
+export interface Options {
+  file: MediaFile;
+  /** If set, fetches the derived asset instead. */
+  derived: string | null;
+  start: number;
+  /** exclusive. ex: [10, 30] skips ten bytes then grabs 20 */
+  end: number;
+  noWrite?: boolean;
+  localOnly?: boolean;
+}
 
 /**
- * Fetches a file with the given compression format.
- * Uncompressed files are never persisted to disk.
- *
- * Returns a promise to either:
- * - Buffer: the data is from RAM cache
- * - ReadableStream: the data is being streamed in from disk/server
- *
- * Additionally, returns a string indicating the source of the data, for debugging.
- *
- * Callers must be able to consume both output types.
+ * Read a value from file store, potentially fetching from the Source of Truth.
+ * `null` if a derived asset does not exist
  */
-export async function fetchFile(
-  pathname: string,
-  format: CompressionFormat = "raw",
-): Promise<
-  [Buffer | ReadableStream, encoding: CompressionFormat, src: CacheSource]
-> {
-  // 1. Ram cache
-  const cacheKey = hashKey(`${pathname}:${format}`);
-  const ramCacheHit = ramCache.get(cacheKey);
-  if (ramCacheHit) {
-    log(`ram hit: ${format}${pathname}`);
-    return [ramCacheHit, format, "ram"];
-  }
+export async function read(
+  { file, derived, start, end, noWrite, localOnly }: Options,
+): Promise<{ stream: ReadableStream; src: Source; size: number } | null> {
+  const rel = derived ? `${file.path}$/${derived}` : file.path;
 
-  // 2. Tee an existing loading stream.
-  const inProgress = loadInProgress.get(cacheKey);
-  if (inProgress) {
-    const stream = await inProgress;
-    const [stream1, stream2] = stream.stream.tee();
-    loadInProgress.set(cacheKey, { stream: stream2 });
-    log(`in-flight copy: ${format}${pathname}`);
-    return [stream1, format, "flight"];
-  }
-
-  // 3. Disk cache + Load into ram cache.
-  if (format !== "raw") {
-    const diskCacheHit = diskCache.get(cacheKey);
-    if (diskCacheHit) {
-      diskCacheState[cacheKey] = [diskCacheHit, Date.now()];
-      saveDiskCacheStateLater();
-      log(`disk hit: ${format}/${pathname}`);
-      return [
-        startInProgress(
-          cacheKey,
-          new ReadableStream({
-            start: async (controller) => {
-              const stream = fs.createReadStream(
-                path.join(diskCacheRoot, cacheKey),
-              );
-              const chunks: Buffer[] = [];
-              stream.on("data", (chunk) => {
-                controller.enqueue(chunk);
-                chunks.push(chunk as Buffer);
-              });
-              stream.on("end", () => {
-                controller.close();
-                ramCache.set(cacheKey, Buffer.concat(chunks));
-                finishInProgress(cacheKey);
-              });
-              stream.on("error", (error) => {
-                controller.error(error);
-              });
-            },
-          }),
-        ),
-        format,
-        "disk",
-      ];
-    }
-  }
-
-  // 4. Lan Mount (access files that prod may not have)
-  if (hasLanMount) {
-    log(`lan hit: ${format}/${pathname}`);
-    return [
-      startInProgress(
-        cacheKey,
-        new ReadableStream({
-          start: async (controller) => {
-            const stream = fs.createReadStream(
-              path.join(lanMount, pathname),
-            );
-            const chunks: Buffer[] = [];
-            stream.on("data", (chunk) => {
-              controller.enqueue(chunk);
-              chunks.push(chunk as Buffer);
-            });
-            stream.on("end", () => {
-              controller.close();
-              ramCache.set(cacheKey, Buffer.concat(chunks));
-              finishInProgress(cacheKey);
-            });
-            stream.on("error", (error) => {
-              controller.error(error);
-            });
-          },
-        }),
-      ),
-      "raw",
-      "lan",
-    ];
-  }
-
-  // 4. Fetch from server
-  const url = `${compressionFormatMap[format]}${escapeUri(pathname)}`;
-  log(`miss: ${format}${pathname}`);
-  const response = await startInProgress(cacheKey, fetchFileUncached(url));
-  const [stream1, stream2] = response.tee();
-  handleDownload(cacheKey, format, stream2);
-  return [stream1, format, "miss"];
-}
-
-export async function prefetchFile(
-  pathname: string,
-  format: CompressionFormat = "zstd",
-) {
-  const cacheKey = hashKey(`${pathname}:${format}`);
-  const ramCacheHit = ramCache.get(cacheKey);
-  if (ramCacheHit) {
-    return;
-  }
-  if (hasLanMount) return;
-  const url = `${compressionFormatMap[format]}${pathname}`;
-  log(`prefetch: ${format}${pathname}`);
-  const stream2 = await startInProgress(cacheKey, fetchFileUncached(url));
-  handleDownload(cacheKey, format, stream2);
-}
-
-async function handleDownload(
-  cacheKey: string,
-  format: CompressionFormat,
-  stream2: ReadableStream,
-) {
-  let chunks: Buffer[] = [];
-  if (format !== "raw") {
-    const file = await open(path.join(diskCacheRoot, cacheKey), "w");
-    try {
-      for await (const chunk of stream2) {
-        await file.write(chunk);
-        chunks.push(chunk);
+  // Serve from local network share if it is mounted.
+  const localFile = derived
+    ? derivedFileRoot?.join(file.hash, derived)
+    : rawFileRoot?.join(file.path);
+  if (localFile) {
+    local: {
+      let size: number;
+      try {
+        ({ size } = await localFile.stat());
+      } catch (err) {
+        if (error.code(err) === "ENOENT") {
+          console.warn(`missing local file: ${localFile}`);
+          break local;
+        }
+        throw err;
       }
-    } finally {
-      file.close();
+      const fileStream = await readStream(localFile, { start, end });
+      if (!fileStream) break local;
+      log(`from local: ${rel}`);
+      return {
+        stream: stream.Readable.toWeb(fileStream),
+        size,
+        src: "local",
+      };
     }
-  } else {
-    for await (const chunk of stream2) {
-      chunks.push(chunk);
+  }
+
+  if (!localOnly) return null;
+
+  const key = derived
+    ? crypto.createHash("sha1").update(file.hash + derived).digest("hex")
+    : file.hash;
+
+  // Disk cache
+  const diskPath = diskCacheRoot.join(key);
+  let diskFile = diskCache.get(diskPath);
+  if (diskFile) {
+    const lock = diskCache.lock(diskPath);
+    const diskStream = await readStream(diskPath, {
+      ref: diskFile,
+      start: start,
+      end: end,
+      lock,
+    });
+    if (diskStream) {
+      const isPending = diskFile.written.value !== diskFile.size;
+      log(`from ${isPending ? "pending " : ""}disk cache: ${rel}`);
+      return {
+        stream: stream.Readable.toWeb(diskStream),
+        src: isPending ? "pending" : "hit",
+        size: diskFile.size,
+      };
+    } else {
+      diskCache.delete(diskPath);
     }
   }
-  const final = Buffer.concat(chunks);
-  chunks.length = 0;
-  ramCache.set(cacheKey, final);
-  if (format !== "raw") {
-    diskCache.set(cacheKey, final.byteLength);
-  }
-  finishInProgress(cacheKey);
-}
 
-function hashKey(key: string): string {
-  return createHash("sha1").update(key).digest("hex");
-}
-
-function startInProgress<T extends Promise<ReadableStream> | ReadableStream>(
-  cacheKey: string,
-  promise: T,
-): T {
-  if (promise instanceof Promise) {
-    let resolve2: (stream: { stream: ReadableStream }) => void;
-    let reject2: (error: Error) => void;
-    const stream2Promise = new Promise<{ stream: ReadableStream }>(
-      (resolve, reject) => {
-        resolve2 = resolve;
-        reject2 = reject;
-      },
-    );
-    const stream1Promise = new Promise<ReadableStream>((resolve, reject) => {
-      promise.then((stream) => {
-        const [stream1, stream2] = stream.tee();
-        const stream2Obj = { stream: stream2 };
-        resolve2(stream2Obj);
-        loadInProgress.set(cacheKey, stream2Obj);
-        resolve(stream1);
-      }, reject);
-    });
-    loadInProgress.set(cacheKey, stream2Promise);
-    return stream1Promise as T;
-  } else {
-    const [stream1, stream2] = promise.tee();
-    loadInProgress.set(cacheKey, { stream: stream2 });
-    return stream1 as T;
-  }
-}
-
-function loadDiskCacheState(): Record<
-  string,
-  [size: number, lastAccess: number]
-> {
-  try {
-    const state = JSON.parse(
-      fs.readFileSync(path.join(diskCacheRoot, "state.json"), "utf-8"),
-    );
-    return state;
-  } catch (error) {
-    return {};
-  }
-}
-
-function saveDiskCacheStateLater() {
-  if (diskCacheFlush) {
-    return;
-  }
-  diskCacheFlush = setTimeout(() => {
-    saveDiskCacheState();
-  }, 60_000) as NodeJS.Timeout;
-  if (diskCacheFlush.unref) {
-    diskCacheFlush.unref();
-  }
-}
-
-process.on("exit", () => {
-  saveDiskCacheState();
-});
-
-function saveDiskCacheState() {
-  fs.writeFileSync(
-    path.join(diskCacheRoot, "state.json"),
-    JSON.stringify(diskCacheState),
-  );
-}
-
-function finishInProgress(cacheKey: string) {
-  loadInProgress.delete(cacheKey);
-}
-
-// Self signed certificate must be trusted to be able to request the above URL.
-//
-// Unfortunately, Bun and Deno are both not node.js compatible, so those two
-// runtimes need fallback implementations. The fallback implementations calls
-// fetch with the `agent` value as the RequestInit. Since `fetch` decompresses
-// the body for you, it must be disabled.
-const agent: any = typeof Bun !== "undefined"
-  ? {
-    // Bun has two non-standard fetch extensions
-    decompress: false,
-    tls: {
-      // ca: caCert,
-    },
-  }
-  // TODO: https://github.com/denoland/deno/issues/12291
-  // : typeof Deno !== "undefined"
-  // ? {
-  //   // Deno configures through the non-standard `client` extension
-  //   client: Deno.createHttpClient({
-  //     caCerts: [caCert.toString()],
-  //   }),
-  // }
-  // Node.js supports node:http
-  : new Agent({
-    // ca: caCert,
-  });
-
-function fetchFileNode(pathname: string): Promise<ReadableStream> {
-  return new Promise((resolve, reject) => {
-    const request: ClientRequest = get(`${sourceOfTruth}/${pathname}`, {
-      agent,
-    });
-    request.on("response", (response) => {
-      if (response.statusCode !== 200) {
-        reject(new Error(`Failed to fetch ${pathname}`));
-        return;
-      }
-
-      const stream = new ReadableStream({
-        start(controller) {
-          response.on("data", (chunk) => {
-            controller.enqueue(chunk);
-          });
-
-          response.on("end", () => {
-            controller.close();
-          });
-
-          response.on("error", (error) => {
-            controller.error(error);
-            reject(error);
-          });
-        },
+  // Fetch the source of truth
+  const url = `${sotUrl}/file${file.path}`;
+  let response;
+  {
+    let promise = parallelRequests.get(url);
+    if (promise) {
+      log(`from other response: ${rel}`);
+      response = await promise;
+    } else {
+      log(`cache miss: ${rel}`);
+      promise = httpGet(url, {
+        headers: token ? { Authorization: token } : {},
       });
+      parallelRequests.set(url, promise);
+      response = await promise;
+      parallelRequests.delete(url);
+    }
+  }
+  const { statusCode, headers } = response;
+  if (statusCode !== 200) {
+    const text = await new Response(response as unknown as Blob).text();
+    const msg = `Source of Truth responded with status ${statusCode}: ${text}`;
+    console.error(msg);
+    throw new Error("Source of Truth is unavailable");
+  }
+  const size = Number(headers["content-length"]);
+  ASSERT(!Number.isNaN(size) && size >= 0);
 
-      resolve(stream);
-    });
+  // Do not cache large assets
+  if (size > 1_000_000_000) {
+    log(`skipping disk cache due to large asset: ${rel}`);
+    return { stream: stream.Readable.toWeb(response), size, src: "ignored" };
+  }
+  // Bail out of the disk cache if it is contended
+  if (diskCache.unlockedCapacity < size) {
+    log(`skipping disk cache due to contention: ${rel}`);
+    return { stream: stream.Readable.toWeb(response), size, src: "contended" };
+  }
+  // IPs which request too many cache misses are temporarily
+  // banned from writing into the disk cache to avoid abuse.
+  if (noWrite) {
+    log(`skipping disk cache due to config: ${rel}`);
+    return { stream: stream.Readable.toWeb(response), size, src: "ratelimit" };
+  }
 
-    request.on("error", (error) => {
-      reject(error);
-    });
+  // Create a disk cache entry;
+  // Tee the stream to both the request and the filesystem.
+  diskFile = {
+    size,
+    written: new async.Watch(0),
+    memory: new Map(),
+  };
+  diskCache.set(diskPath, diskFile);
+
+  const lock = diskCache.lock(diskPath);
+  const writer = await writeStream(diskPath, response, diskFile, lock);
+  writer.on("error", () => {
+    diskCache.delete(diskPath);
+    diskFile.written.value = Infinity;
+  });
+
+  return { stream: stream.Readable.toWeb(response), size, src: "miss" };
+}
+
+interface DiskFile {
+  size: number;
+  written: async.Watch<number>;
+  memory: Map<number, WeakRef<Buffer>>;
+}
+
+function httpGet(url: string, options: https.RequestOptions) {
+  return new Promise<http.IncomingMessage>((resolve, reject) => {
+    const request = https.get(url, options);
+    request.on("response", resolve);
+    request.on("error", reject);
   });
 }
 
-async function fetchFileDenoBun(pathname: string): Promise<ReadableStream> {
-  const req = await fetch(`${sourceOfTruth}/${pathname}`, agent);
-  if (!req.ok) {
-    throw new Error(`Failed to fetch ${pathname}`);
-  }
-  return req.body!;
+const finalization = new FinalizationRegistry(
+  ([map, key]: [Map<number, unknown>, number]) => {
+    map.delete(key);
+  },
+);
+
+const openFile = util.promisify(fsCallbacks.open);
+
+function deleteCachedPath(path: Path) {
+  try {
+    fdsCache.delete(path);
+  } catch {}
+  try {
+    path.deleteSync();
+  } catch {}
 }
 
-const fetchFileUncached =
-  typeof Bun !== "undefined" || typeof Deno !== "undefined"
-    ? fetchFileDenoBun
-    : fetchFileNode;
-
-export async function toBuffer(
-  stream: ReadableStream | Buffer,
-): Promise<Buffer> {
-  if (!(stream instanceof ReadableStream)) {
-    return stream;
-  }
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) {
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
+interface RefCountFile {
+  fd: number;
+  refs: number;
 }
+
+function openDiskCache() {
+  const clover = ".clover", fileCache = "file-viewer";
+  const split = import.meta.filename.split(Path.sep);
+  const index = split.indexOf(".clover");
+  return index === -1
+    ? Path.createDirSync(clover, fileCache)
+    : Path.createDirSync(...split.slice(0, index + 1), fileCache);
+}
+
+function writeDiskCache() {
+  const serialized = diskCache.serialize({
+    map(path, { size, written }) {
+      if (size !== written.value) return null;
+      return [path.toString(), size];
+    },
+  });
+  diskCacheState.writeJsonFile(serialized)
+    .catch(() => {});
+}
+
+async function getHandle(path: Path, flag: string, unlockOnFail?: Disposable) {
+  let handle: RefCountFile | null = null;
+  try {
+    handle = await fds.get(path) ?? null;
+    if (!handle) {
+      const cached = fdsCache.get(path);
+      if (cached) {
+        fds.delete(path);
+        fds.set(path, handle = { fd: cached, refs: 0 });
+      } else {
+        const promise = openFile(path.raw, flag)
+          .then((fd) => ({ fd, refs: 0 }))
+          .catch((err) => {
+            fds.delete(path);
+            throw err;
+          });
+        fds.set(path, promise);
+        fds.set(path, handle = await promise);
+      }
+    }
+    handle.refs += 1;
+  } catch (err: any) {
+    unlockOnFail?.[Symbol.dispose]();
+    if (err.code === "ENOENT") {
+      return null;
+    }
+    throw err;
+  }
+  return handle;
+}
+
+interface ReadStreamOptions {
+  start: number;
+  end: number;
+  ref?: DiskFile;
+  lock?: Disposable;
+}
+
+async function readStream(path: Path, opts: ReadStreamOptions) {
+  const handle = await getHandle(path, "r", opts?.lock);
+  if (!handle) return null;
+
+  let read = fsCallbacks.read;
+  if (opts?.ref) {
+    const { memory, written, size } = opts.ref;
+    let lastRead: number | null = null;
+    read = function loop(
+      fd: number,
+      buf: Buffer,
+      offset: 0,
+      len: number,
+      pos: number,
+      cb: (er: Error | null, bytesRead: number, buf: Buffer) => void,
+    ) {
+      ASSERT(pos != null);
+      ASSERT(offset === 0);
+      written.until((v) => v >= Math.min(size, pos + len)).then(
+        (newLength) => {
+          // Try to re-use uncollected buffers in memory
+          while (true) {
+            const weak = memory.get(lastRead ?? pos);
+            if (weak) {
+              let cachedBuf = weak.deref();
+              if (cachedBuf) {
+                if (lastRead) {
+                  cachedBuf = cachedBuf.subarray(pos - lastRead);
+                }
+                const { byteLength } = cachedBuf;
+
+                if (byteLength === len && offset === 0) {
+                  cb(null, len, cachedBuf);
+                  return;
+                }
+                if (byteLength <= len) {
+                  buf.set(cachedBuf, offset);
+                  lastRead = null;
+                } else {
+                  buf.set(cachedBuf.subarray(0, len), offset);
+                  lastRead = lastRead ?? pos;
+                }
+                offset += byteLength;
+                len -= byteLength;
+                pos += byteLength;
+                if (len > 0) continue;
+                cb(null, offset + len, buf);
+                return;
+              } else {
+                memory.delete(pos);
+              }
+            }
+
+            lastRead = null;
+            break;
+          }
+
+          // Read from disk
+          if (newLength > size) cb(new Error("Broken Pipe"), 0, buf);
+          fsCallbacks.read(
+            fd,
+            buf,
+            offset,
+            len,
+            pos,
+            async (er, bytes, buf) => {
+              if (!er && bytes > 0) {
+                memory.set(pos - offset, new WeakRef(buf));
+                finalization.register(buf, [memory, pos]);
+              }
+              cb(er, offset + bytes, buf);
+            },
+          );
+        },
+      );
+    } as typeof fsCallbacks.read;
+  }
+
+  let closed = false;
+  return fs.createReadStream(path.raw, {
+    fd: handle.fd,
+    start: opts?.start ?? 0,
+    end: opts?.end ?? Infinity,
+    fs: {
+      close: util.callbackify(async () => {
+        ASSERT(!closed);
+        if ((handle.refs -= 1) <= 0) {
+          fds.delete(path);
+          fdsCache.set(path, handle.fd);
+        }
+        closed = true;
+        opts?.lock?.[Symbol.dispose]();
+      }),
+      read,
+    },
+  });
+}
+
+async function writeStream(
+  path: Path,
+  data: stream.Readable,
+  file: DiskFile,
+  lock: Disposable,
+) {
+  const handle = UNWRAP(await getHandle(path, "w+", lock));
+  let closed = false;
+
+  const { memory, written } = file;
+  const writer = fs.createWriteStream(path.raw, {
+    start: 0,
+    fd: handle.fd,
+    fs: {
+      close: util.callbackify(async () => {
+        ASSERT(!closed);
+        if ((handle.refs -= 1) <= 0) {
+          fds.delete(path);
+          fdsCache.set(path, handle.fd);
+        }
+        closed = true;
+        lock[Symbol.dispose]();
+        writeDiskCache();
+      }),
+      write(
+        fd: number,
+        data: Buffer,
+        off: 0,
+        size: number,
+        pos: number | undefined,
+        cb: (er: Error | null, bytesWritten: number, buffer: Buffer) => void,
+      ) {
+        ASSERT(size === data.byteLength);
+        ASSERT(pos != null);
+        fsCallbacks.write(
+          fd,
+          data,
+          off,
+          size,
+          pos,
+          (er, bytes, buf) => {
+            if (!er && bytes) {
+              memory.set(pos, new WeakRef(buf));
+              finalization.register(buf, [memory, pos]);
+              written.value += bytes;
+            }
+            cb(er, bytes, buf);
+          },
+        );
+      },
+    },
+  });
+  data.pipe(writer);
+
+  return writer;
+}
+
+import * as console from "@paperclover/console";
+import * as util from "node:util";
+import * as fsCallbacks from "node:fs";
+import * as fs from "#sitegen/fs";
+import * as async from "#sitegen/async";
+import * as error from "#sitegen/error";
+import * as stream from "node:stream";
+import * as crypto from "node:crypto";
+import * as http from "node:http";
+import * as https from "node:https";
+import * as paths from "./paths.ts";
+import { MediaFile } from "./models/MediaFile.ts";
+import type { ReadableStream } from "node:stream/web";
+import { Lru } from "#sitegen/lru";
+import { Path } from "#sitegen/path";

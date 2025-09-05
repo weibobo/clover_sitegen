@@ -1,5 +1,3 @@
-type Awaitable<T> = T | Promise<T>;
-
 export function virtualFiles(
   map: Record<
     string,
