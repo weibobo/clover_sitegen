@@ -93,6 +93,8 @@ export class MediaFile {
     const dimensions = this.dimensions;
     if (!dimensions) return null;
     const [width, height] = dimensions.split("x").map(Number);
+    ASSERT(width);
+    ASSERT(height);
     return { width, height };
   }
   get basename() {

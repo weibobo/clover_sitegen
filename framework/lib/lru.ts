@@ -155,8 +155,6 @@ export class Lru<K, V> extends Map<K, V> {
     this.#used -= needed - remain;
   }
 
-  hasEvictableCapacity() {}
-
   /** Unlink an entry without removing it. */
   #evict(key: K) {
     const entry = this.#order.get(key);

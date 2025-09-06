@@ -1,7 +1,7 @@
 // -- file extension rules --
 
 /** Extensions that must have EXIF/etc data stripped */
-export const extScrubExif = new Set([
+export const extsScrubExif = new Set([
   ".jpg",
   ".jpeg",
   ".png",

@@ -1,6 +1,6 @@
 {
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     utils.url = "github:numtide/flake-utils";
   };
   outputs =
@@ -15,12 +15,8 @@
             pkgs.python3 # for font subsetting
 
             # paperclover.net
-            # (pkgs.ffmpeg.override {
-            #   withOpus = true;
-            #   withSvtav1 = true;
-            #   withJxl = true;
-            #   withWebp = true;
-            # })
+            pkgs.exiftool
+            pkgs.ffmpeg-full
             pkgs.rsync
           ];
         };

@@ -213,6 +213,7 @@ function defaultGetItemText(item: unknown) {
   return itemText;
 }
 
+/** @deprecated use OnceMap2 */
 export class OnceMap<T> {
   private ongoing = new Map<string, Promise<T>>();
 
@@ -298,6 +299,134 @@ export function once<T>(fn: () => Promise<T>): () => Promise<T> {
     }
     return result;
   };
+}
+
+export class Watch<T> {
+  #value: T;
+  #observers = new Set<WatchCallback<T>>();
+  constructor(value: T) {
+    this.#value = value;
+  }
+
+  on(cb: WatchCallback<T>) {
+    this.#observers.add(cb);
+    return () => void this.#observers.delete(cb);
+  }
+  once(cb: WatchCallback<T>) {
+    const once = (n: T, p: T) => (cb(n, p), this.#observers.delete(once));
+    this.#observers.add(once);
+  }
+
+  next(): Promise<T> {
+    return new Promise((resolve) => this.once(resolve));
+  }
+
+  until(condition: (v: T) => boolean): Promise<T> {
+    if (condition(this.#value)) return Promise.resolve(this.#value);
+    return new Promise((resolve) => {
+      function check(next: T) {
+        if (condition(next)) resolve(next), release();
+      }
+      const release = this.on(check);
+    });
+  }
+
+  get value() {
+    return this.#value;
+  }
+  set value(next: T) {
+    const prev = this.#value;
+    if (prev !== next) {
+      this.#value = next;
+      this.#observers.forEach((cb) => cb(next, prev));
+    }
+  }
+}
+type WatchCallback<T> = (next: T, prev: T) => void;
+
+/**
+ * When two requests with the same args come in at the same time, the response
+ * from them is shared. After returning, the data is no longer stored.
+ */
+export class DedupeConcurrent<Args extends unknown[], Ret> {
+  pending = new Map<unknown, Promise<Ret>>();
+  constructor(
+    public fn: (...args: Args) => Promise<Ret>,
+    public keyFn: (args: Args) => unknown = JSON.stringify,
+  ) {}
+
+  isPending(...args: Args) {
+    return this.pending.has(this.keyFn(args));
+  }
+
+  /** Unbound to allow easily exporting this callback */
+  get = (...args: Args): Promise<Ret> => {
+    const k = this.keyFn(args);
+    let promise = this.pending.get(k);
+    if (promise) return promise;
+    promise = this.fn(...args);
+    this.pending.set(k, promise);
+    void promise.finally(() => void this.pending.delete(k));
+    return promise;
+  };
+}
+
+/**
+ * When two requests with the same args come, the result of the first is memoized.
+ */
+export class OnceMap2<Args extends unknown[], Ret> {
+  cache = new Map<unknown, Promise<Ret>>();
+  constructor(
+    public fn: (...args: Args) => Promise<Ret>,
+    public keyFn: (args: Args) => unknown = JSON.stringify,
+  ) {}
+
+  has(...args: Args) {
+    return this.cache.has(this.keyFn(args));
+  }
+
+  /** Unbound to allow easily exporting this callback */
+  getOrRun = (...args: Args): Promise<Ret> => {
+    const k = this.keyFn(args);
+    let promise = this.cache.get(k);
+    if (promise) return promise;
+    promise = this.fn(...args);
+    this.cache.set(k, promise);
+    return promise;
+  };
+}
+
+export class PromiseAggregator {
+  failures: unknown[] = [];
+  promises = new Set<Promise<unknown>>();
+
+  push(p: Promise<unknown>) {
+    p = p.then(
+      () => {
+        this.promises.delete(p);
+      },
+      (err) => {
+        this.failures.push(err);
+      },
+    );
+    this.promises.add(p);
+  }
+
+  async all() {
+    while (this.promises.size > 0) {
+      await Promise.all(this.promises);
+      this.promises.clear();
+    }
+    if (this.failures.length > 0) {
+      const agg = new AggregateError(this.failures);
+      this.failures = [];
+      throw agg;
+    }
+  }
+
+  [Symbol.asyncDispose]() {
+    return this.all();
+  }
 }
 
 import { Progress } from "@paperclover/console/Progress";

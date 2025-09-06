@@ -23,7 +23,7 @@ export interface SpawnOptions {
   title: string;
   ffmpeg?: string;
   progress?: Progress;
-  cwd: string;
+  cwd: Path;
 }
 
 export async function spawn(options: SpawnOptions) {
@@ -31,7 +31,7 @@ export async function spawn(options: SpawnOptions) {
   const proc = child_process.spawn(ffmpeg, [...defaultExtraOptions, ...args], {
     stdio: ["ignore", "inherit", "pipe"],
     env: { ...process.env, SVT_LOG: "2" },
-    cwd,
+    cwd: cwd.toString(),
   });
   const parser = new Parse();
   const bar = options.progress ?? new Progress({ text: title });
@@ -66,10 +66,28 @@ export async function spawn(options: SpawnOptions) {
     e.args = [ffmpeg, ...args].join(" ");
     e.code = code;
     e.signal = signal;
-    bar.error(e.message);
-    return e;
+    bar.stop();
+    throw e;
   }
   bar.success(title);
+}
+
+// this is janky
+export async function probeAudioStreams(path: Path) {
+  const { stdout } = await subprocess.spawnAndWait({
+    cmd: [
+      "ffprobe",
+      "-v",
+      "quiet",
+      "-select_streams",
+      "a",
+      "-show_entries",
+      "stream=index",
+      path.toString(),
+    ],
+    stdio: "pipe",
+  });
+  return stdout?.byteLength ?? 0 > 0;
 }
 
 export class Parse {
@@ -158,8 +176,10 @@ export class Parse {
 }
 
 import * as child_process from "node:child_process";
+import * as subprocess from "#sitegen/subprocess";
 import * as readline from "node:readline";
 import * as process from "node:process";
 import events from "node:events";
 import * as path from "node:path";
 import { Progress } from "@paperclover/console/Progress";
+import type { Path } from "#sitegen/path";

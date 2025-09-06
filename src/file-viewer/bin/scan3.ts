@@ -10,8 +10,7 @@
 // This is the third iteration of the scanner, hence its name "scan3";
 // Remember that any software you want to be maintainable and high
 // quality cannot be written with AI.
-const workDir = path.resolve(".clover/derived");
-const sotToken = UNWRAP(process.env.CLOVER_SOT_KEY);
+const sotToken = process.env.CLOVER_SOT_KEY;
 
 export async function main() {
   const start = performance.now();
@@ -32,11 +31,12 @@ export async function main() {
     async fn(absPath: string) {
       const stat = await fs.stat(absPath);
 
-      const publicPath = toPublicPath(absPath);
+      const publicPath = toPublicPath(Path.resolve(absPath));
       const mediaFile = MediaFile.getByPath(publicPath);
 
       if (stat.isDirectory()) {
-        const items = await fs.readdir(absPath);
+        const items = (await fs.readdir(absPath))
+          .filter((basename) => !skipBasename(basename));
         qList.addMany(items.map((subPath) => path.join(absPath, subPath)));
 
         if (mediaFile) {
@@ -51,7 +51,7 @@ export async function main() {
 
           qMeta.addMany(
             deleted.map((mediaFile) => ({
-              absPath: path.join(root, mediaFile.path),
+              path: Path.resolve(root, mediaFile.path),
               publicPath: mediaFile.path,
               stat: null,
               mediaFile,
@@ -68,27 +68,27 @@ export async function main() {
         stat.size !== mediaFile.size ||
         stat.mtime.getTime() !== mediaFile.date.getTime()
       ) {
-        qMeta.add({ absPath, publicPath, stat, mediaFile });
+        qMeta.add({ path: new Path(absPath), publicPath, stat, mediaFile });
         return;
       }
 
       // If the scanners changed, it may mean more processes should be run.
-      queueProcessors({ absPath, stat, mediaFile });
+      queueProcessors({ path: new Path(absPath), stat, mediaFile });
     },
     maxJobs: 24,
   });
   using qMeta = new async.Queue({
     name: "Update Metadata",
-    async fn({ absPath, publicPath, stat, mediaFile }: UpdateMetadataJob) {
+    async fn({ path, publicPath, stat, mediaFile }: UpdateMetadataJob) {
       if (!stat) {
         // File was deleted.
         await runUndoProcessors(UNWRAP(mediaFile));
         return;
       }
-      // TODO: run scrubLocationMetadata first
+      await scrubLocationMetadata(path, stat);
 
       const hash = await new Promise<string>((resolve, reject) => {
-        const reader = fs.createReadStream(absPath);
+        const reader = fs.createReadStream(path.toString());
         reader.on("error", reject);
 
         const hasher = crypto.createHash("sha1").setEncoding("hex");
@@ -121,7 +121,11 @@ export async function main() {
         dimensions: mediaFile?.dimensions ?? "",
         contents: mediaFile?.contents ?? "",
       });
-      await queueProcessors({ absPath, stat, mediaFile });
+      await queueProcessors({
+        path,
+        stat,
+        mediaFile,
+      });
     },
     getItemText: (job) =>
       job.publicPath.slice(1) + (job.stat ? "" : " (deleted)"),
@@ -130,10 +134,15 @@ export async function main() {
   using qProcess = new async.Queue({
     name: "Process Contents",
     async fn(
-      { absPath, stat, mediaFile, processor, index, after }: ProcessJob,
+      { path, stat, mediaFile, processor, index, after }: ProcessJob,
       spin,
     ) {
-      await processor.run({ absPath, stat, mediaFile, spin });
+      await processor.run({
+        path,
+        stat,
+        mediaFile,
+        spin,
+      });
       mediaFile.setProcessed(mediaFile.processed | (1 << (16 + index)));
       for (const dependantJob of after) {
         ASSERT(
@@ -155,12 +164,12 @@ export async function main() {
       .filter(Boolean)
       .map(([a, b, c]) => ({
         id: a,
-        hash: (b.charCodeAt(0) << 8) + c.charCodeAt(0),
+        hash: (UNWRAP(b).charCodeAt(0) << 8) + UNWRAP(c).charCodeAt(0),
       }));
   }
 
   async function queueProcessors({
-    absPath,
+    path,
     stat,
     mediaFile,
   }: Omit<ProcessFileArgs, "spin">) {
@@ -169,6 +178,7 @@ export async function main() {
       p.include ? p.include.has(ext) : !p.exclude?.has(ext)
     );
     if (possible.length === 0) return;
+    ASSERT(possible.length < 16, "too many bits");
 
     const hash = possible.reduce((a, b) => a ^ b.hash, 0) | 1;
     ASSERT(hash <= 0xffff, `${hash.toString(16)} has no bits above 16 set`);
@@ -209,13 +219,13 @@ export async function main() {
     for (let i = 0, { length } = possible; i < length; i += 1) {
       if ((processed & (1 << (16 + i))) === 0) {
         const job: ProcessJob = {
-          absPath,
+          path,
           stat,
           mediaFile,
-          processor: possible[i],
+          processor: UNWRAP(possible[i]),
           index: i,
           after: [],
-          needs: possible[i].depends.length,
+          needs: UNWRAP(possible[i]).depends.length,
         };
         jobs.push(job);
         if (job.needs === 0) qProcess.add(job);
@@ -257,9 +267,8 @@ export async function main() {
   await qProcess.done();
 
   // Update directory metadata
-  const dirs = MediaFile.getDirectoriesToReindex().sort(
-    (a, b) => b.path.length - a.path.length,
-  );
+  const dirs = MediaFile.getDirectoriesToReindex()
+    .sort((a, b) => b.path.length - a.path.length);
   for (const dir of dirs) {
     const children = dir.getChildren();
 
@@ -315,52 +324,54 @@ export async function main() {
   }
 
   // Sync to remote
-  if ((await fs.readdir(workDir)).length > 0) {
-    await rsync.spawn({
-      args: [
-        "--links",
-        "--recursive",
-        "--times",
-        "--partial",
-        "--progress",
-        "--remove-source-files",
-        "--delay-updates",
-        workDir + "/",
-        "clo@zenith:/mnt/storage1/clover/Documents/Config/clover_file/derived/",
-      ],
-      title: "Uploading Derived Assets",
-      cwd: process.cwd(),
-    });
-
-    await fs.removeEmptyDirectories(workDir);
-  } else {
-    console.info("No new derived assets");
-  }
+  // if (
+  //   ((await derived.workDir.ifExistsSync()?.readDir())?.length ?? 0) > 0
+  // ) {
+  //   await rsync.spawn({
+  //     args: [
+  //       "--links",
+  //       "--recursive",
+  //       "--times",
+  //       "--partial",
+  //       "--progress",
+  //       "--remove-source-files",
+  //       "--delay-updates",
+  //       derived.workDir.toString() + "/",
+  //       "clo@zenith:/mnt/storage1/clover/Documents/Config/clover_file/derived/",
+  //     ],
+  //     title: "Uploading Derived Assets",
+  //     cwd: process.cwd(),
+  //   });
+  //
+  //   await fs.removeEmptyDirectories(derived.workDir.toString());
+  // } else {
+  //   console.info("No new derived assets");
+  // }
 
   MediaFile.db.prepare("VACUUM").run();
   MediaFile.db.reload();
-  // TODO: reload prod web instance
-  await rsync.spawn({
-    args: [
-      MediaFile.db.file,
-      "clo@zenith:/mnt/storage1/clover/Documents/Config/paperclover/cache.sqlite",
-    ],
-    title: "Uploading Database",
-    cwd: process.cwd(),
-  });
-  {
-    const res = await fetch("https://db.paperclover.net/reload", {
-      method: "post",
-      headers: {
-        Authorization: sotToken,
-      },
-    });
-    if (!res.ok) {
-      console.warn(
-        `Failed to reload remote database ${res.status} ${res.statusText}`,
-      );
-    }
-  }
+
+  // await rsync.spawn({
+  //   args: [
+  //     MediaFile.db.file,
+  //     "clo@zenith:/mnt/storage1/clover/Documents/Config/paperclover/cache.sqlite",
+  //   ],
+  //   title: "Uploading Database",
+  //   cwd: process.cwd(),
+  // });
+  // if (sotToken) {
+  //   const res = await fetch("https://db.paperclover.net/reload", {
+  //     method: "post",
+  //     headers: {
+  //       Authorization: sotToken,
+  //     },
+  //   });
+  //   if (!res.ok) {
+  //     console.warn(
+  //       `Failed to reload remote database ${res.status} ${res.statusText}`,
+  //     );
+  //   }
+  // } else console.warn("Missing SOT token");
 
   console.info(
     "Updated file viewer index in \x1b[1m" +
@@ -369,14 +380,12 @@ export async function main() {
   );
 
   const { duration, count } = MediaFile.db
-    .prepare<[], { count: number; duration: number }>(
-      `
-    select
-      count(*) as count,
-      sum(duration) as duration
-    from media_files
-  `,
-    )
+    .prepare<[], { count: number; duration: number }>(`
+      select
+        count(*) as count,
+        sum(duration) as duration
+      from media_files
+    `)
     .getNonNull();
 
   console.info();
@@ -408,11 +417,12 @@ const ffmpegBin = testProgram("ffmpeg", "--help");
 
 const ffmpegOptions = ["-hide_banner", "-loglevel", "warning"];
 
+// NOTE: Never re-order the processors. Add new ones at the end.
 const procDuration: Process = {
   name: "calculate duration",
   enable: ffprobeBin !== null,
   include: rules.extsDuration,
-  async run({ absPath, mediaFile }) {
+  async run({ path, mediaFile }) {
     const { stdout } = await subprocess.exec(ffprobeBin!, [
       "-v",
       "error",
@@ -420,7 +430,7 @@ const procDuration: Process = {
       "format=duration",
       "-of",
       "default=noprint_wrappers=1:nokey=1",
-      absPath,
+      path.toString(),
     ]);
 
     const duration = parseFloat(stdout.trim());
@@ -431,19 +441,18 @@ const procDuration: Process = {
   },
 };
 
-// NOTE: Never re-order the processors. Add new ones at the end.
 const procDimensions: Process = {
   name: "calculate dimensions",
   enable: ffprobeBin != null,
   include: rules.extsDimensions,
-  async run({ absPath, mediaFile }) {
-    const ext = path.extname(absPath);
+  async run({ path, mediaFile }) {
+    const { ext } = path;
 
     let dimensions;
 
     if (ext === ".svg") {
       // Parse out of text data
-      const content = await fs.readFile(absPath, "utf8");
+      const content = await path.read("utf-8");
       const widthMatch = content.match(/width="(\d+)"/);
       const heightMatch = content.match(/height="(\d+)"/);
 
@@ -452,7 +461,7 @@ const procDimensions: Process = {
       }
     } else {
       // Use ffprobe to observe streams
-      const { stdout } = await execFile("ffprobe", [
+      const { stdout } = await subprocess.exec("ffprobe", [
         "-v",
         "error",
         "-select_streams",
@@ -461,7 +470,7 @@ const procDimensions: Process = {
         "stream=width,height",
         "-of",
         "csv=s=x:p=0",
-        absPath,
+        path.toString(),
       ]);
       if (stdout.includes("x")) {
         dimensions = stdout.trim();
@@ -475,9 +484,9 @@ const procDimensions: Process = {
 const procLoadTextContents: Process = {
   name: "load text content",
   include: rules.extsReadContents,
-  async run({ absPath, mediaFile, stat }) {
+  async run({ path, mediaFile, stat }) {
     if (stat.size > 1_000_000) return;
-    const text = await fs.readFile(absPath, "utf-8");
+    const text = await path.read("utf-8");
     mediaFile.setContents(text);
   },
 };
@@ -485,9 +494,9 @@ const procLoadTextContents: Process = {
 const procHighlightCode: Process = {
   name: "highlight source code",
   include: new Set(rules.extsCode.keys()),
-  async run({ absPath, mediaFile, stat }) {
+  async run({ path, mediaFile, stat }) {
     const language = UNWRAP(
-      rules.extsCode.get(path.extname(absPath).toLowerCase()),
+      rules.extsCode.get(path.ext.toLowerCase()),
     );
     // An issue is that .ts is an overloaded extension, shared between
     // 'transport stream' and 'typescript'.
@@ -497,7 +506,7 @@ const procHighlightCode: Process = {
     // - invalid UTF-8
     if (stat.size > 1_000_000) return;
     let code;
-    const buf = await fs.readFile(absPath);
+    const buf = await path.read();
     try {
       code = new TextDecoder("utf-8", { fatal: true }).decode(buf);
     } catch (error) {
@@ -512,9 +521,9 @@ const procHighlightCode: Process = {
 const procImageSubsets: Process = {
   name: "encode image subsets",
   include: rules.extsImage,
-  depends: ["calculate dimensions"],
+  depends: [procDimensions.name],
   version: 2,
-  async run({ absPath, mediaFile, spin }) {
+  async run({ path, mediaFile, spin }) {
     const { width, height } = UNWRAP(mediaFile.parseDimensions());
     const targetSizes = transcodeRules.imageSizes.filter((w) => w < width);
     const baseStatus = spin.text;
@@ -526,19 +535,16 @@ const procImageSubsets: Process = {
         spin.text = baseStatus + ` (${w}x${h}, ${ext.slice(1).toUpperCase()})`;
 
         stack.use(
-          await produceAsset(`${mediaFile.hash}/${size}${ext}`, async (out) => {
-            await fs.mkdir(path.dirname(out));
-            await fs.rm(out, { force: true });
-            await execFile(ffmpegBin!, [
+          await derived.produce(mediaFile, `${size}${ext}`, async (dir) => {
+            await subprocess.exec(ffmpegBin!, [
               ...ffmpegOptions,
               "-i",
-              absPath,
+              path.toString(),
               "-vf",
               `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`,
               ...args,
-              out,
+              dir.join(`${size}${ext}`).toString(),
             ]);
-            return [out];
           }),
         );
       }
@@ -546,16 +552,12 @@ const procImageSubsets: Process = {
 
     stack.move();
   },
-  async undo(mediaFile) {
-    const { width } = UNWRAP(mediaFile.parseDimensions());
-    const targetSizes = transcodeRules.imageSizes.filter((w) => w < width);
-    for (const size of targetSizes) {
-      for (const { ext } of transcodeRules.imagePresets) {
-        unproduceAsset(`${mediaFile.hash}/${size}${ext}`);
-      }
-    }
-  },
 };
+
+const videoInputArgsCache = new async.OnceMap2(
+  transcodeRules.getVideoInputArgs,
+);
+
 const qualityMap: Record<string, string> = {
   u: "ultra-high",
   h: "high",
@@ -564,91 +566,150 @@ const qualityMap: Record<string, string> = {
   d: "data-saving",
 };
 const procVideos = transcodeRules.videoFormats.map<Process>((preset) => ({
-  name: `encode ${preset.codec} ${UNWRAP(qualityMap[preset.id[1]])}`,
+  name: `encode av1 ${UNWRAP(qualityMap[UNWRAP(preset.id[1])])}`,
   include: rules.extsVideo,
   enable: ffmpegBin != null,
-  async run({ absPath, mediaFile, spin }) {
-    if ((mediaFile.duration ?? 0) < 10) return;
-    await produceAsset(`${mediaFile.hash}/${preset.id}`, async (base) => {
-      base = path.dirname(base);
-      await fs.mkdir(base);
+  depends: [procDuration.name, procDimensions.name],
+  async run({ path, mediaFile, spin }) {
+    if ((mediaFile.duration ?? 0) < 5) return;
+    await derived.produce(mediaFile, `av1-${preset.id}`, async (dir) => {
+      const input = await videoInputArgsCache.getOrRun(path);
+      const args = transcodeRules.getAv1VideoArgs(preset, input.video, dir);
 
-      let inputArgs = ["-i", absPath];
-      try {
-        const config = await fs.readJson<any>(
-          path.join(
-            path.dirname(absPath),
-            path.basename(absPath, path.extname(absPath)) + ".json",
-          ),
-        );
-        if (config.encoder && typeof config.encoder.videoSrc === "string") {
-          const { videoSrc, audioSrc, rate } = config.encoder;
-          inputArgs = [
-            ...(rate ? ["-r", String(rate)] : []),
-            "-i",
-            videoSrc,
-            ...(audioSrc ? ["-i", audioSrc] : []),
-          ];
-        }
-      } catch (err: any) {
-        if (err?.code !== "ENOENT") throw err;
-      }
+      const fakeProgress = new Progress({ text: spin.text, spinner: null });
+      fakeProgress.stop();
+      spin.format = (now: number) => fakeProgress.format(now);
+      // @ts-expect-error
+      fakeProgress.redraw = () => spin.redraw();
 
-      const args = transcodeRules.getVideoArgs(preset, base, inputArgs);
-      try {
-        const fakeProgress = new Progress({ text: spin.text, spinner: null });
-        fakeProgress.stop();
-        spin.format = (now: number) => fakeProgress.format(now);
-        // @ts-expect-error
-        fakeProgress.redraw = () => spin.redraw();
-
-        await ffmpeg.spawn({
-          ffmpeg: ffmpegBin!,
-          title: fakeProgress.text,
-          progress: fakeProgress,
-          args,
-          cwd: base,
-        });
-        return await collectFiles();
-      } catch (err) {
-        for (const file of await collectFiles()) {
-          try {
-            fs.rm(file);
-          } catch {}
-        }
-        throw err;
-      }
-
-      async function collectFiles(): Promise<string[]> {
-        return (await fs.readdir(base))
-          .filter((basename) => basename.startsWith(preset.id))
-          .map((basename) => path.join(base, basename));
-      }
+      await ffmpeg.spawn({
+        ffmpeg: ffmpegBin!,
+        title: fakeProgress.text,
+        progress: fakeProgress,
+        args,
+        cwd: dir,
+      });
     });
   },
 }));
+const procVideoAudios = transcodeRules.audioFormats.map<Process>((preset) => ({
+  name: `encode opus ${UNWRAP(qualityMap[UNWRAP(preset.id)])}`,
+  include: rules.extsVideo,
+  enable: ffmpegBin != null,
+  depends: [procDuration.name, procDimensions.name],
+  async run({ path, mediaFile, spin }) {
+    if ((mediaFile.duration ?? 0) < 5) return;
+    await derived.produce(mediaFile, `opus-${preset.id}`, async (dir) => {
+      const input = await videoInputArgsCache.getOrRun(path);
+      if (!input.audio) return;
+      const args = transcodeRules.getOpusAudioArgs(preset, input.audio, dir);
+
+      const fakeProgress = new Progress({ text: spin.text, spinner: null });
+      fakeProgress.stop();
+      spin.format = (now: number) => fakeProgress.format(now);
+      // @ts-expect-error
+      fakeProgress.redraw = () => spin.redraw();
+
+      await ffmpeg.spawn({
+        ffmpeg: ffmpegBin!,
+        title: fakeProgress.text,
+        progress: fakeProgress,
+        args,
+        cwd: dir,
+      });
+    });
+  },
+}));
+const procDash: Process = {
+  name: `encode mpeg-dash`,
+  include: rules.extsVideo,
+  enable: ffmpegBin != null,
+  depends: [...procVideos, ...procVideoAudios].map((x) => x.name),
+  async run({ path, mediaFile, spin }) {
+    if ((mediaFile.duration ?? 0) < 5) return;
+    await derived.produce(mediaFile, `dash-av1`, async (dir) => {
+      const input = await videoInputArgsCache.getOrRun(path);
+      const videos = transcodeRules.videoFormats.map(
+        (preset) =>
+          UNWRAP(dir.parent).join(
+            `av1-${preset.id}`,
+            transcodeRules.av1FileName,
+          ),
+      );
+      const audios = input.audio
+        ? transcodeRules.videoFormats.map(
+          (preset) =>
+            UNWRAP(dir.parent).join(
+              `av1-${preset.id}`,
+              transcodeRules.av1FileName,
+            ),
+        )
+        : [];
+      const args = transcodeRules.getMpegDashArgs(videos, audios, dir);
+
+      await dir.join("d").makeDir();
+
+      const fakeProgress = new Progress({ text: spin.text, spinner: null });
+      fakeProgress.stop();
+      spin.format = (now: number) => fakeProgress.format(now);
+      // @ts-expect-error
+      fakeProgress.redraw = () => spin.redraw();
+
+      await ffmpeg.spawn({
+        ffmpeg: ffmpegBin!,
+        title: fakeProgress.text,
+        progress: fakeProgress,
+        args,
+        cwd: dir,
+      });
+    });
+  },
+};
+const procH264Hls: Process = {
+  name: `encode h.264 hls`,
+  include: rules.extsVideo,
+  enable: ffmpegBin != null,
+  depends: [procDuration.name, procDimensions.name],
+  async run({ path, mediaFile, spin }) {
+    if ((mediaFile.duration ?? 0) < 5) return;
+    await derived.produce(mediaFile, `hls`, async (dir) => {
+      const input = await videoInputArgsCache.getOrRun(path);
+      const args = transcodeRules.getH264HlsArgs(input, dir);
+
+      const fakeProgress = new Progress({ text: spin.text, spinner: null });
+      fakeProgress.stop();
+      spin.format = (now: number) => fakeProgress.format(now);
+      // @ts-expect-error
+      fakeProgress.redraw = () => spin.redraw();
+
+      await ffmpeg.spawn({
+        ffmpeg: ffmpegBin!,
+        title: fakeProgress.text,
+        progress: fakeProgress,
+        args,
+        cwd: dir,
+      });
+    });
+  },
+};
 
 const procCompression = [
   { name: "gzip", fn: () => zlib.createGzip({ level: 9 }) },
   { name: "zstd", fn: () => zlib.createZstdCompress() },
-].map(
-  ({ name, fn }) =>
-    ({
-      name: `compress ${name}`,
-      exclude: rules.extsPreCompressed,
-      async run({ absPath, mediaFile }) {
-        if ((mediaFile.size ?? 0) < 10) return;
-        await produceAsset(`${mediaFile.hash}/${name}`, async (base) => {
-          fs.mkdirSync(path.dirname(base));
-          await stream.promises.pipeline(
-            fs.createReadStream(absPath),
-            fn(),
-            fs.createWriteStream(base),
-          );
-          return [base];
-        });
-      },
-    }) satisfies Process as Process,
+].map<Process>(
+  ({ name, fn }) => ({
+    name: `compress ${name}`,
+    exclude: rules.extsPreCompressed,
+    async run({ path, mediaFile }) {
+      await derived.produce(mediaFile, name, async (dir) => {
+        await stream.promises.pipeline(
+          fs.createReadStream(path.toString()),
+          fn(),
+          fs.createWriteStream(dir.join(name).toString()),
+        );
+      });
+    },
+  }),
 );
 
 const processors = [
@@ -658,7 +719,10 @@ const processors = [
   procHighlightCode,
   procImageSubsets,
   ...procVideos,
+  ...procVideoAudios,
+  procDash,
   ...procCompression,
+  procH264Hls,
 ].map((process, id, all) => {
   const strIndex = (id: number) => String.fromCharCode("a".charCodeAt(0) + id);
   return {
@@ -688,53 +752,22 @@ function resizeDimensions(w: number, h: number, desiredWidth: number) {
   return { w: desiredWidth, h: Math.floor((h / w) * desiredWidth) };
 }
 
-async function produceAsset(
-  key: string,
-  builder: (prefix: string) => Promise<string[]>,
-) {
-  const asset = AssetRef.putOrIncrement(key);
-  try {
-    if (asset.refs === 1) {
-      const paths = await builder(path.join(workDir, key));
-      asset.addFiles(
-        paths.map((file) => path.relative(workDir, file).replaceAll("\\", "/")),
-      );
-    }
-    return {
-      [Symbol.dispose]: () => asset.unref(),
-    };
-  } catch (err: any) {
-    if (err && typeof err === "object") err.assetKey = key;
-    asset.unref();
-    throw err;
-  }
-}
-
-async function unproduceAsset(key: string) {
-  const ref = AssetRef.get(key);
-  if (ref) {
-    ref.unref();
-    console.warn(`TODO: unref ${key}`);
-    // TODO: remove associated files from target
-  }
-}
-
 interface UpdateMetadataJob {
-  absPath: string;
+  path: Path;
   publicPath: string;
   stat: fs.Stats | null;
   mediaFile: MediaFile | null;
 }
 
 interface ProcessFileArgs {
-  absPath: string;
+  path: Path;
   stat: fs.Stats;
   mediaFile: MediaFile;
   spin: Spinner;
 }
 
 interface ProcessJob {
-  absPath: string;
+  path: Path;
   stat: fs.Stats;
   mediaFile: MediaFile;
   processor: (typeof processors)[0];
@@ -743,10 +776,10 @@ interface ProcessJob {
   needs: number;
 }
 
-export function skipBasename(basename: string): boolean {
+function skipBasename(basename: string): boolean {
   // dot files must be incrementally tracked
-  if (basename === ".dirsort") return true;
-  if (basename === ".friends") return true;
+  if (basename === ".dirsort") return false;
+  if (basename === ".friends") return false;
 
   return (
     basename.startsWith(".") ||
@@ -758,13 +791,12 @@ export function skipBasename(basename: string): boolean {
   );
 }
 
-export function toPublicPath(absPath: string) {
-  ASSERT(path.isAbsolute(absPath), "non-absolute " + absPath);
-  if (absPath === root) return "/";
-  return "/" + path.relative(root, absPath).replaceAll("\\", "/");
+function toPublicPath(diskPath: Path) {
+  if (diskPath.toString() === root) return "/";
+  return "/" + path.relative(root, diskPath.toString()).replaceAll("\\", "/");
 }
 
-export function testProgram(name: string, helpArgument: string) {
+function testProgram(name: string, helpArgument: string) {
   try {
     child_process.spawnSync(name, [helpArgument]);
     return name;
@@ -774,6 +806,118 @@ export function testProgram(name: string, helpArgument: string) {
   return null;
 }
 
+// Helper function to check and remove location metadata
+async function scrubLocationMetadata(
+  path: Path,
+  stats: fs.Stats,
+): Promise<boolean> {
+  const ext = path.ext.toLowerCase();
+  if (!rules.extsScrubExif.has(ext)) return false;
+
+  let hasLocation = false;
+  let args: string[] = [];
+
+  // Check for location metadata based on file type
+  const tempOutput = UNWRAP(path.parent).join(`.tmp.${path.base}`);
+  switch (ext) {
+    case ".jpg":
+    case ".jpeg":
+    case ".png":
+      const { stdout: gpsCheck } = await subprocess.exec("exiftool", [
+        "-gps:all",
+        path.toString(),
+      ]);
+      hasLocation = gpsCheck.trim().length > 0;
+      args = ["-gps:all=", path.toString(), "-o", tempOutput.toString()];
+      break;
+    case ".mov":
+    case ".mp4":
+      const { stdout: videoCheck } = await subprocess.exec("exiftool", [
+        "-ee",
+        "-G3",
+        "-s",
+        path.toString(),
+      ]);
+      hasLocation = videoCheck.includes("GPS") ||
+        videoCheck.includes("Location");
+      args = [
+        "-gps:all=",
+        "-xmp:all=",
+        path.toString(),
+        "-o",
+        tempOutput.toString(),
+      ];
+      break;
+    case ".m4a":
+      const { stdout: m4aCheck } = await subprocess.exec("exiftool", [
+        "-ee",
+        "-G3",
+        "-s",
+        path.toString(),
+      ]);
+      hasLocation = m4aCheck.includes("GPS") ||
+        m4aCheck.includes("Location") ||
+        m4aCheck.includes("Filename") ||
+        m4aCheck.includes("Title");
+
+      if (hasLocation) {
+        args = [
+          "-gps:all=",
+          "-location:all=",
+          "-filename:all=",
+          "-title=",
+          "-m4a:all=",
+          path.toString(),
+          "-o",
+          tempOutput.toString(),
+        ];
+      }
+      break;
+  }
+
+  const accessTime = stats.atime;
+  const modTime = stats.mtime;
+
+  let backup: Path | null = null;
+  try {
+    if (hasLocation) {
+      // Prepare a backup
+      const tmp = UNWRAP(path.parent).join(`.tmp.backup.${path.base}`);
+      await fsp.copyFile(path.toString(), tmp.toString());
+      await fsp.utimes(tmp.toString(), accessTime, modTime);
+      backup = tmp;
+
+      // Remove metadata
+      await subprocess.exec("exiftool", args);
+      if (!tempOutput.ifExistsSync()) {
+        throw new Error(`Failed to create output file: ${tempOutput}`);
+      }
+
+      // Restore original timestamps
+      await fsp.rename(tempOutput.toString(), path);
+      await fsp.utimes(path.toString(), accessTime, modTime);
+
+      // Backup is no longer needed
+      await fsp.unlink(backup.toString());
+
+      console.info(
+        `Scrubbed location metadata in ${path.relative(Path.resolve(root))}`,
+      );
+      return true;
+    }
+  } catch (error) {
+    if (backup) {
+      await fsp.rename(backup.toString(), path.toString());
+    }
+    if (fs.existsSync(tempOutput.toString())) {
+      await fsp.unlink(tempOutput.toString());
+    }
+    throw error;
+  }
+
+  return false;
+}
+
 const monthMilliseconds = 30 * 24 * 60 * 60 * 1000;
 
 import { Progress } from "@paperclover/console/Progress";
@@ -781,15 +925,16 @@ import { Spinner } from "@paperclover/console/Spinner";
 import * as async from "#sitegen/async";
 import * as fs from "#sitegen/fs";
 import * as subprocess from "#sitegen/subprocess";
+import { Path } from "#sitegen/path";
 
-import * as path from "node:path";
-import * as zlib from "node:zlib";
 import * as child_process from "node:child_process";
 import * as crypto from "node:crypto";
+import * as fsp from "node:fs/promises";
+import * as path from "node:path";
 import * as stream from "node:stream";
+import * as zlib from "node:zlib";
 
 import { MediaFile, MediaFileKind } from "@/file-viewer/models/MediaFile.ts";
-import { AssetRef } from "@/file-viewer/models/AssetRef.ts";
 import { FilePermissions } from "@/file-viewer/models/FilePermissions.ts";
 import {
   formatDate,
@@ -800,5 +945,7 @@ import * as rules from "@/file-viewer/rules.ts";
 import * as highlight from "@/file-viewer/highlight.ts";
 import * as ffmpeg from "@/file-viewer/ffmpeg.ts";
 import * as rsync from "@/file-viewer/rsync.ts";
+import * as derived from "@/file-viewer/models/derived.ts";
 import * as transcodeRules from "@/file-viewer/transcode-rules.ts";
+
 import { rawFileRoot as root } from "../paths.ts";
