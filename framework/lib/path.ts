@@ -2,19 +2,25 @@ const unique = new Map<string, WeakRef<Path>>();
 const final = new FinalizationRegistry((raw: string) => unique.delete(raw));
 
 export class Path {
-  raw: string;
+  private raw: string;
 
-  static from(...parts: (string | Path)[]) {
-    return new Path(...parts.map((x) => x instanceof Path ? x.raw : x));
+  static resolve(base: Path | string, ...more: string[]): Path {
+    if (more.length === 0) {
+      if (typeof base === "string") {
+        return new Path(path.resolve(base));
+      }
+      return base;
+    }
+    return new Path(path.resolve(
+      typeof base === "string" ? base : base.raw,
+      ...more,
+    ));
   }
 
   /** For convenience, paths are deduplicated. */
-  constructor(...parts: string[]) {
-    const raw = this.raw =
-      parts.length === 1 && parts[0] && path.isAbsolute(parts[0])
-        ? parts[0]
-        : path.resolve(...parts);
-    const existing = unique.get(raw)?.deref();
+  constructor(raw: string) {
+    ASSERT(path.isAbsolute(raw));
+    const existing = unique.get(this.raw = raw)?.deref();
     if (existing) return existing;
     unique.set(raw, new WeakRef(this));
     final.register(this, raw);
@@ -31,8 +37,8 @@ export class Path {
     return new Path(parent);
   }
 
-  get relative() {
-    return path.relative(".", this.raw);
+  relative(from: Path | "." = ".") {
+    return path.relative(from.toString(), this.raw);
   }
 
   get ext() {
@@ -47,12 +53,129 @@ export class Path {
     return path.basename(this.raw, this.ext);
   }
 
-  join(subPath: string, ...more: string[]) {
-    return new Path(this.raw, subPath, ...more);
+  replaceExt(ext: string) {
+    if (ext.length > 0 && ext[0] !== ".") ext = `.${ext}`;
+    const { ext: previous } = this;
+    return new Path(this.raw.slice(0, previous.length) + ext);
   }
 
+  // -- filesystem --
+
+  join(subPath: string, ...more: string[]) {
+    return new Path(path.join(this.raw, subPath, ...more));
+  }
+
+  /** @deprecated ifExistsSync */
   existsSync() {
     return fs.existsSync(this.raw);
+  }
+
+  /**
+   * Be aware that checking for a file's existence before performing an action
+   * can always be a race condition. Prefer reading the file directly and
+   * handling the ENOENT error.
+   */
+  ifExistsSync() {
+    return fs.existsSync(this.raw) ? this : null;
+  }
+
+  async delete(o?: RmOptions) {
+    await fs.rm(this.raw, o);
+  }
+
+  deleteSync(o?: RmOptions) {
+    fs.rmSync(this.raw, o);
+  }
+
+  async stat() {
+    return await fs.stat(this.raw);
+  }
+
+  statSync() {
+    return fs.statSync(this.raw);
+  }
+
+  async makeDir() {
+    return await fs.mkdir(this.raw);
+  }
+
+  makeDirSync() {
+    return fs.mkdirSync(this.raw);
+  }
+
+  async makeOrEmptyDir() {
+    // TODO: remove contents instead of node
+    await fs.rm(this.raw, { force: true, recursive: true });
+    return await fs.mkdir(this.raw);
+  }
+
+  makeOrEmptyDirSync() {
+    // TODO: remove contents instead of node
+    fs.rmSync(this.raw, { force: true, recursive: true });
+    return fs.mkdirSync(this.raw);
+  }
+
+  readIfExistsSync(encoding?: "buffer"): Buffer | null;
+  readIfExistsSync<T = unknown>(encoding: "json"): T | null;
+  readIfExistsSync(encoding: "utf-8"): string | null;
+  readIfExistsSync(encoding?: "utf-8" | "buffer" | "json"): unknown;
+  readIfExistsSync(encoding?: "utf-8" | "buffer" | "json"): unknown {
+    try {
+      return this.readSync(encoding);
+    } catch (err) {
+      if (error.code(err) === "ENOENT") return null;
+      throw err;
+    }
+  }
+
+  readSync(encoding?: "buffer"): Buffer;
+  readSync<T = unknown>(encoding: "json"): T;
+  readSync(encoding: "utf-8"): string;
+  readSync(encoding?: "utf-8" | "buffer" | "json"): unknown;
+  readSync(encoding?: "utf-8" | "buffer" | "json"): unknown {
+    if (encoding === "json") {
+      return JSON.parse(fs.readFileSync(this.raw, "utf-8"));
+    }
+    return fs.readFileSync(this.raw, encoding === "buffer" ? {} : { encoding });
+  }
+
+  async readIfExists(encoding?: "buffer"): Promise<Buffer | null>;
+  async readIfExists<T = unknown>(encoding: "json"): Promise<T | null>;
+  async readIfExists(encoding: "utf-8"): Promise<string | null>;
+  async readIfExists(
+    encoding?: "utf-8" | "buffer" | "json",
+  ): Promise<unknown>;
+  async readIfExists(
+    encoding?: "utf-8" | "buffer" | "json",
+  ): Promise<unknown> {
+    try {
+      return await this.read(encoding);
+    } catch (err) {
+      if (error.code(err) === "ENOENT") return null;
+      throw err;
+    }
+  }
+
+  async read(encoding?: "buffer"): Promise<Buffer>;
+  async read<T = unknown>(encoding: "json"): Promise<T>;
+  async read(encoding: "utf-8"): Promise<string>;
+  async read(encoding?: "utf-8" | "buffer" | "json"): Promise<unknown>;
+  async read(encoding?: "utf-8" | "buffer" | "json"): Promise<unknown> {
+    if (encoding === "json") {
+      return JSON.parse(await fs.readFile(this.raw, "utf-8"));
+    }
+    return await fs.readFile(
+      this.raw,
+      encoding === "buffer" ? {} : { encoding },
+    );
+  }
+
+  readDirSync(): Array<Path> {
+    return fs.readdirSync(this.raw).map((sub) => this.join(sub));
+  }
+
+  async readDir(): Promise<Array<Path>> {
+    return (await fs.readdir(this.raw)).map((sub) => this.join(sub));
   }
 
   static sep = path.sep;
@@ -69,3 +192,5 @@ export class Path {
 import * as path from "node:path";
 import * as fs from "./fs.ts";
 import * as util from "node:util";
+import * as error from "./error.ts";
+import type { RmOptions } from "node:fs";

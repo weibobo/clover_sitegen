@@ -1,38 +1,27 @@
-type VideoEncodePreset = {
+interface Av1Preset {
   id: string;
-  codec: "av1";
   preset: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   mbitMax?: number;
   crf: number;
   maxHeight?: number;
-  audioKbit?: number;
   depth?: 8 | 10;
-} | {
+}
+interface OpusPreset {
   id: string;
-  codec: "vp9";
-  crf: number;
-  mbitMax?: number;
-  maxHeight?: number;
-  audioKbit?: number;
-};
+  audioKbit: number;
+}
 
-export const videoFormats = [
+export const videoFormats: Av1Preset[] = [
   {
     id: "au", // AV1 Ultra-High
-    codec: "av1",
     preset: 1,
     crf: 28,
     depth: 10,
-  },
-  {
-    id: "vu", // VP9 Ultra-High
-    codec: "vp9",
-    crf: 30,
+    mbitMax: 30,
   },
   {
     id: "ah", // AV1 High
     preset: 2,
-    codec: "av1",
     mbitMax: 5,
     crf: 35,
     depth: 10,
@@ -40,49 +29,30 @@ export const videoFormats = [
   {
     id: "am", // AV1 Medium
     preset: 2,
-    codec: "av1",
     mbitMax: 2,
     crf: 40,
     maxHeight: 900,
   },
   {
-    id: "vm", // VP9 Medium
-    codec: "vp9",
-    crf: 35,
-    mbitMax: 4,
-    maxHeight: 1080,
-  },
-  {
     id: "al", // AV1 Low
     preset: 2,
-    codec: "av1",
     mbitMax: 1.25,
     crf: 40,
     maxHeight: 600,
   },
   {
-    id: "vl", // VP9 Low
-    codec: "vp9",
-    crf: 45,
-    mbitMax: 2,
-    maxHeight: 600,
-  },
-  {
     id: "ad", // AV1 Data-saving
-    codec: "av1",
     preset: 1,
     mbitMax: 0.5,
-    crf: 10,
+    crf: 10, // highest quality clamping to 0.5
     maxHeight: 360,
   },
-  {
-    id: "vl", // VP9 Low
-    codec: "vp9",
-    crf: 10,
-    mbitMax: 0.75,
-    maxHeight: 360,
-  },
-] satisfies VideoEncodePreset[] as VideoEncodePreset[];
+];
+export const audioFormats: OpusPreset[] = [
+  { id: "h", audioKbit: 192 },
+  { id: "m", audioKbit: 128 },
+  { id: "d", audioKbit: 64 },
+];
 
 export const imageSizes = [64, 128, 256, 512, 1024, 2048];
 export const imagePresets = [
@@ -127,53 +97,208 @@ export const imagePresets = [
   },
 ];
 
-export function getVideoArgs(
-  preset: VideoEncodePreset,
-  outbase: string,
-  input: string[],
+export async function getVideoInputArgs(path: Path): Promise<InputArgs> {
+  const config = await path.replaceExt(".json").readIfExists<any>("json");
+  if (config) {
+    if (config.encoder && typeof config.encoder.videoSrc === "string") {
+      const { videoSrc, audioSrc, rate } = config.encoder;
+      return {
+        both: [
+          ...(rate ? ["-r", String(rate)] : []),
+          "-i",
+          String(videoSrc),
+          ...audioSrc ? ["-i", path.toString()] : [],
+        ],
+        video: [
+          ...(rate ? ["-r", String(rate)] : []),
+          "-i",
+          String(videoSrc),
+        ],
+        audio: audioSrc
+          ? ["-i", String(audioSrc)]
+          : (await ffmpeg.probeAudioStreams(path))
+          ? ["-i", path.toString()]
+          : null,
+      };
+    }
+  }
+  return {
+    both: ["-i", path.toString()],
+    video: ["-i", path.toString()],
+    audio: (await ffmpeg.probeAudioStreams(path))
+      ? ["-i", path.toString()]
+      : null,
+  };
+}
+
+export interface InputArgs {
+  video: string[];
+  both: string[];
+  audio: string[] | null;
+}
+
+export const opusFileName = "tmp.opus.webm";
+export const av1FileName = "tmp.av1.mp4";
+
+export function getAv1VideoArgs(
+  av1: Av1Preset,
+  videoInputArgs: string[],
+  outDir: Path,
 ) {
-  const cmd = [...input];
+  const { preset, mbitMax, crf, maxHeight, depth } = av1;
+  const cmd = [...videoInputArgs];
 
-  if (preset.codec === "av1") {
-    cmd.push("-c:v", "libsvtav1");
-    cmd.push(
-      "-svtav1-params",
-      [
-        `preset=${preset.preset}`,
-        "keyint=2s",
-        preset.depth && `input-depth=${preset.depth}`, // EncoderBitDepth
-        `crf=${preset.crf}`, // ConstantRateFactor
-        preset.mbitMax && `mbr=${preset.mbitMax}m`, // MaxBitRate
-        "tune=1", // Tune, PSNR
-        "enable-overlays=1", // EnableOverlays
-        "fast-decode=1", // FastDecode
-        "scm=2", // ScreenContentMode, adaptive
-      ].filter(Boolean).join(":"),
-    );
-  } else if (preset.codec === "vp9") {
-    // Not much research has gone into this, since it is only going to be used on old Safari browsers.
-    cmd.push("-c:v", "libvpx-vp9");
-    cmd.push("-crf", String(preset.crf));
-    cmd.push("-b:v", preset.mbitMax ? `${preset.mbitMax * 1000}k` : "0");
-  } else preset satisfies never;
-
-  if (preset.maxHeight != null) {
-    cmd.push("-vf", `scale=-2:min(${preset.maxHeight}\\,ih)`);
+  cmd.push("-c:v", "libsvtav1");
+  cmd.push(
+    "-svtav1-params",
+    [
+      `preset=${preset}`,
+      "keyint=2s",
+      depth && `input-depth=${depth}`, // EncoderBitDepth
+      `crf=${crf}`, // ConstantRateFactor
+      mbitMax && `mbr=${mbitMax}m`, // MaxBitRate
+      "tune=1", // Tune, PSNR
+      "enable-overlays=1", // EnableOverlays
+      "fast-decode=1", // FastDecode
+      "scm=2", // ScreenContentMode, adaptive
+    ].filter(Boolean).join(":"),
+  );
+  if (maxHeight != null) {
+    cmd.push("-vf", `scale=-2:min(${maxHeight}\\,ih)`);
   }
 
-  cmd.push("-c:a", "libopus");
-  cmd.push("-b:a", (preset.audioKbit ?? 192) + "k");
-
   cmd.push("-y");
-  cmd.push("-f", "hls");
-  cmd.push("-hls_list_size", "0");
-  cmd.push("-hls_segment_type", "fmp4");
-  cmd.push("-hls_time", "2");
-  cmd.push("-hls_allow_cache", "1");
-  cmd.push("-hls_fmp4_init_filename", preset.id + ".mp4");
-  cmd.push(path.join(outbase, preset.id + ".m3u8"));
+  cmd.push(outDir.join(av1FileName).toString());
 
   return cmd;
 }
 
-import * as path from "node:path";
+export function getOpusAudioArgs(
+  opus: OpusPreset,
+  audioInputArgs: string[],
+  outDir: Path,
+) {
+  const { audioKbit } = opus;
+  const cmd = [...audioInputArgs];
+
+  cmd.push("-c:a", "libopus");
+  cmd.push("-b:a", audioKbit + "k");
+
+  cmd.push("-y");
+  cmd.push(outDir.join(opusFileName).toString());
+
+  return cmd;
+}
+
+export function getMpegDashArgs(
+  videos: Array<Path>,
+  audios: Array<Path>,
+  outDir: Path,
+) {
+  const cmd = [];
+
+  // inputs
+  videos.forEach((file) => cmd.push("-i", file.toString()));
+  audios.forEach((file) => cmd.push("-i", file.toString()));
+
+  // map streams
+  videos.forEach((_, i) => {
+    cmd.push("-map", `${i}:0`);
+  });
+  audios.forEach((_, i) => {
+    cmd.push("-map", `${videos.length + i}:0`);
+  });
+
+  // copy codecs
+  cmd.push("-c", "copy");
+
+  cmd.push("-f", "dash");
+  cmd.push("-seg_duration", "4");
+  cmd.push("-init_seg_name", "d/$RepresentationID$.init.$ext$");
+  cmd.push("-media_seg_name", "d/$RepresentationID$.$Number$.$ext$");
+  cmd.push("-use_timeline", "1");
+  cmd.push("-use_template", "1");
+
+  // build adaptation sets string
+  const videoIndices = videos.map((_, i) => i).join(",");
+  const audioIndices = audios.map((_, i) => videos.length + i).join(",");
+  cmd.push(
+    "-adaptation_sets",
+    `id=0,streams=${videoIndices} id=1,streams=${audioIndices}`,
+  );
+
+  cmd.push("-y");
+  cmd.push(outDir.join("dash.mpd").toString());
+
+  return cmd;
+}
+
+interface HlsPreset {
+  id: string;
+  videoBitrate: string;
+  audioBitrate: string;
+  maxHeight: number;
+}
+
+const hlsPresets: HlsPreset[] = [
+  { id: "0", videoBitrate: "3000k", audioBitrate: "192k", maxHeight: 1080 },
+  { id: "1", videoBitrate: "1200k", audioBitrate: "128k", maxHeight: 720 },
+  { id: "2", videoBitrate: "400k", audioBitrate: "96k", maxHeight: 580 },
+];
+
+export function getH264HlsArgs(
+  inputArgs: InputArgs,
+  outDir: Path,
+) {
+  const cmd = [...inputArgs.both];
+
+  // map streams
+  hlsPresets.forEach(() => {
+    cmd.push("-map", "0:v:0");
+    if (inputArgs.audio) {
+      cmd.push("-map", "0:a:0");
+    }
+  });
+
+  // encode each variant
+  hlsPresets.forEach((preset, i) => {
+    if (inputArgs.audio) {
+      const vIdx = i * 2;
+      const aIdx = i * 2 + 1;
+      cmd.push(`-c:v:${vIdx}`, "libx264");
+      cmd.push(`-b:v:${vIdx}`, preset.videoBitrate);
+      cmd.push(`-c:a:${aIdx}`, "aac");
+      cmd.push(`-b:a:${aIdx}`, preset.audioBitrate);
+      cmd.push(`-filter:v:${vIdx}`, `scale=-2:min(${preset.maxHeight}\\,ih)`);
+    } else {
+      cmd.push(`-c:v:${i}`, "libx264");
+      cmd.push(`-b:v:${i}`, preset.videoBitrate);
+      cmd.push(`-filter:v:${i}`, `scale=-2:min(${preset.maxHeight}\\,ih)`);
+    }
+  });
+
+  cmd.push("-f", "hls");
+  cmd.push("-hls_time", "2");
+  cmd.push("-hls_list_size", "0");
+  cmd.push("-hls_segment_type", "fmp4");
+  cmd.push("-hls_allow_cache", "1");
+
+  if (inputArgs.audio) {
+    cmd.push(
+      "-var_stream_map",
+      hlsPresets.map((_, i) => `v:${i * 2},a:${i * 2 + 1}`).join(" "),
+    );
+  } else {
+    cmd.push("-var_stream_map", hlsPresets.map((_, i) => `v:${i}`).join(" "));
+  }
+
+  cmd.push("-master_pl_name", "master.m3u8");
+  cmd.push("-hls_segment_filename", "hls.%v.%03d.ts");
+
+  cmd.push("-y");
+  cmd.push(outDir.join("hls.%v.m3u8").toString());
+
+  return cmd;
+}
+import type { Path } from "#sitegen/path";
+import * as ffmpeg from "./ffmpeg.ts";
