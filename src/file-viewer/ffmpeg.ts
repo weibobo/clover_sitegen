@@ -20,21 +20,21 @@ export const defaultExtraOptions = [
 
 export interface SpawnOptions {
   args: string[];
-  title: string;
   ffmpeg?: string;
-  progress?: Progress;
+  progress: progress.Node;
   cwd: Path;
 }
 
 export async function spawn(options: SpawnOptions) {
-  const { ffmpeg = "ffmpeg", args, title, cwd } = options;
+  const { ffmpeg = "ffmpeg", args, cwd } = options;
+  using node = options.progress;
+  const title = node.text;
   const proc = child_process.spawn(ffmpeg, [...defaultExtraOptions, ...args], {
     stdio: ["ignore", "inherit", "pipe"],
     env: { ...process.env, SVT_LOG: "2" },
     cwd: cwd.toString(),
   });
   const parser = new Parse();
-  const bar = options.progress ?? new Progress({ text: title });
   let running = true;
   const splitter = readline.createInterface({ input: proc.stderr });
   splitter.on("line", (line) => {
@@ -42,20 +42,18 @@ export async function spawn(options: SpawnOptions) {
     if (result.kind === "ignore") {
       return;
     } else if (result.kind === "log") {
-      console[result.level](result.message);
+      node.log[result.level](result.message);
     } else if (result.kind === "progress") {
       if (!running) return;
       const { frame, totalFrames, fps, speed } = result;
-      bar.value = frame;
-      bar.total = totalFrames;
+      node.value = frame;
+      node.estimate = totalFrames;
       const extras = [
         `${fps} fps`,
         speed,
         parser.hlsFile,
       ].filter(Boolean).join(", ");
-      bar.text = `${title} ${frame}/${totalFrames} ${
-        extras.length > 0 ? `(${extras})` : ""
-      }`;
+      node.text = `${title}${extras.length > 0 ? ` (${extras})` : ""}`;
     } else result satisfies never;
   });
   const [code, signal] = await events.once(proc, "close");
@@ -66,10 +64,8 @@ export async function spawn(options: SpawnOptions) {
     e.args = [ffmpeg, ...args].join(" ");
     e.code = code;
     e.signal = signal;
-    bar.stop();
     throw e;
   }
-  bar.success(title);
 }
 
 // this is janky
@@ -181,5 +177,5 @@ import * as readline from "node:readline";
 import * as process from "node:process";
 import events from "node:events";
 import * as path from "node:path";
-import { Progress } from "@paperclover/console/Progress";
+import * as progress from "../../lib/term/progress.ts";
 import type { Path } from "#sitegen/path";

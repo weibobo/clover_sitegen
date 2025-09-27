@@ -370,7 +370,8 @@ const setProcessorsQuery = db.prepare<[{
   processors: string;
 }]>(/* SQL */ `
   update media_files set
-    processed = $processed
+    processed = $processed,
+    processors = $processors
   where id = $id;
 `);
 const setDurationQuery = db.prepare<[{
