@@ -9,6 +9,7 @@ interface QueueOptions<T, R> {
 }
 
 // Process multiple items in parallel, queue up as many.
+/** @deprecated */
 export class Queue<T, R> {
   #name: string;
   #fn: (item: T, spin: Spinner) => Promise<R>;
