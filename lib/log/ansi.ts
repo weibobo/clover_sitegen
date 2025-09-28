@@ -1,5 +1,9 @@
 export const reset: string = `\x1b[0m`;
 
+export const bold: string = `\x1b[1m`;
+export const dim: string = `\x1b[2m`;
+export const resetWeight: string = `\x1b[22m`;
+
 export const fgReset: string = `\x1b[39m`;
 export const fgBlack: string = `\x1b[30m`;
 export const fgRed: string = `\x1b[31m`;
@@ -69,8 +73,15 @@ export function style(code: string, text: string): string {
   code = mergeStyles(code);
   const fg = /[\[;][39]/.test(code);
   const bg = /[\[;](?:4|10)/.test(code);
+  const bold = /[\[;](?:1)[;m]/.test(code);
+  const dim = /[\[;](?:2)[;m]/.test(code);
   return code + text +
-    mergeStyles((fg ? fgReset : "") + (bg ? bgReset : ""));
+    mergeStyles(
+      (fg ? fgReset : "") +
+        (bg ? bgReset : "") +
+        (bold ? resetWeight : "") +
+        (dim ? resetWeight : ""),
+    );
 }
 
 /**
@@ -103,7 +114,7 @@ export function debugAnsi(text: string): string {
     "fgBlue", "fgMagenta", "fgCyan", "fgWhite", "fgBrightBlack", "fgBrightRed",
     "fgBrightGreen", "fgBrightYellow", "fgBrightBlue", "fgBrightMagenta",
     "fgBrightCyan", "fgBrightWhite", "clearToEndOfLine", "clearToStartOfLine",
-    "clearFullLine", "syncStart", "syncEnd"
+    "clearFullLine", "syncStart", "syncEnd", "bold", "dim", "resetWeight"
   ];
   for (const key of verbaitim) {
     text = text.replaceAll(

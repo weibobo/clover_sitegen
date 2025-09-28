@@ -85,7 +85,12 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
     let next = Infinity;
     if (widgets[0]) {
       for (let w = 0, { length } = widgets; w < length; w += 1) {
-        const outText = UNWRAP(widgets[w]).format(lastFlush, false);
+        const outText = UNWRAP(widgets[w]).format({
+          now: lastFlush,
+          columns,
+          rows,
+          colors: true,
+        });
         if (!outText) {
           widgets.splice(w, 1);
           UNWRAP(internals.splice(w, 1)[0]).unsub?.();
@@ -287,11 +292,16 @@ export function logger(env: LoggerOptions): log.Scope {
   const logFn = "writeLog" in log
     ? log.writeLog
     : ((prefix: string, level: Level, ...args: unknown[]) => {
-      log.writeLine(
-        (prefix
-          ? prefix + (level > 0 ? levels[level] + colon : "")
-          : (levels[level] + colon)) + util.format(...args),
-      );
+      if (args.length === 0) return log.writeLine("");
+      const start = prefix
+        ? prefix + (level > 0 ? levels[level] + colon : "")
+        : (levels[level] + colon);
+      // TODO: make a more general "inspect" function
+      if (args[0] instanceof Error) {
+        log.writeLine(start + stack.format(args[0], colors));
+      } else {
+        log.writeLine(start + util.format(...args));
+      }
     });
 
   function scoped(name: string): log.Scope {
@@ -318,6 +328,7 @@ type Level = 0 | 1 | 2;
 import * as ansi from "lib/log/ansi.ts";
 import * as string from "lib/string.ts";
 import * as ts from "lib/ts.ts";
+import * as stack from "lib/log/stack.ts";
 import * as util from "node:util";
 import { UNWRAP } from "lib/assert.ts";
 import type * as log from "../log.ts";
