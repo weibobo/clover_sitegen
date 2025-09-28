@@ -85,10 +85,10 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
     let next = Infinity;
     if (widgets[0]) {
       for (let w = 0, { length } = widgets; w < length; w += 1) {
-        const outText = widgets[w].format(lastFlush, false);
+        const outText = UNWRAP(widgets[w]).format(lastFlush, false);
         if (!outText) {
           widgets.splice(w, 1);
-          internals.splice(w, 1)[0].unsub?.();
+          UNWRAP(internals.splice(w, 1)[0]).unsub?.();
           w -= 1;
           length -= 1;
           continue;
@@ -100,7 +100,7 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
           ...lines.map((line) => string.trimToWidth(line, columns - 1)),
         );
 
-        next = Math.min(next, internals[w].frameTime);
+        next = Math.min(next, UNWRAP(internals[w]).frameTime);
       }
 
       newWidgetLines = newWidgetLines.slice(0, rows - 1);
@@ -137,31 +137,32 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
         lines.length,
         string.countNewlines(buffer),
       );
-      let clearLinesBottom = Math.min(
-        lines.length - clearLinesTop,
-        Math.max(0, lines.length - (newWidgetLines?.length ?? 0)),
-      );
+      const oldLines = lines.slice(clearLinesTop);
       writeInteractive(
         ansi.syncStart + ansi.startOfLine +
-          // clear the bottom lines
-          (clearLinesBottom
-            ? ansi.cursorUp(1) +
-              (ansi.clearToEndOfLine + ansi.cursorUp(1))
-                .repeat(clearLinesBottom)
-            : "") +
           // skip up the shared widget space
-          ansi.cursorUp(lines.length - clearLinesBottom) +
+          ansi.cursorUp(lines.length - clearLinesTop + 1) +
           // clear the lines to contain `buffer`
-          (ansi.clearFullLine + ansi.startOfNextLine)
-            .repeat(clearLinesTop) +
-          ansi.cursorUp(clearLinesTop),
+          ansi.clearFullLine +
+          (ansi.cursorUp(1) + ansi.clearFullLine)
+            .repeat(clearLinesTop - 1),
       );
       // then write output lines on standard out
       writeOutput(buffer);
       writeInteractive(
         // the widget text
-        newWidgetLines.join("\n") + "\n" +
-          ansi.syncEnd,
+        newWidgetLines.map((newLine, i) =>
+          (newLine.includes("\x1b") && !newLine.endsWith(ansi.reset)
+            ? newLine + ansi.reset
+            : newLine) +
+          // clear rest of line if needed
+          (oldLines[i] &&
+              string.widthInTerminal(oldLines[i]) >
+                string.widthInTerminal(newLine)
+            ? ansi.clearToEndOfLine
+            : "") +
+          "\n"
+        ).join("") + ansi.syncEnd,
       );
     } else {
       const clearLinesBottom = Math.min(
@@ -178,11 +179,17 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
           // skip up the widget space
           ansi.cursorUp(lines.length - clearLinesBottom) +
           // the widget text
-          newWidgetLines.map((x) =>
-            (x.includes("\x1b") && !x.endsWith(ansi.reset)
-              ? x + ansi.reset
-              : x) +
-            ansi.clearToEndOfLine + "\n"
+          newWidgetLines.map((newLine, i) =>
+            (newLine.includes("\x1b") && !newLine.endsWith(ansi.reset)
+              ? newLine + ansi.reset
+              : newLine) +
+            // clear rest of line if needed
+            (lines[i] &&
+                string.widthInTerminal(lines[i]) >
+                  string.widthInTerminal(newLine)
+              ? ansi.clearToEndOfLine
+              : "") +
+            "\n"
           ).join("") +
           ansi.syncEnd,
       );
@@ -247,7 +254,7 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
       return ts.defer(() => {
         const i = widgets.indexOf(w);
         widgets.splice(i, 1);
-        internals.splice(i, 1)[0].unsub?.();
+        UNWRAP(internals.splice(i, 1)[0]).unsub?.();
         redrawSoon(0);
       });
     },
@@ -308,8 +315,9 @@ export function logger(env: LoggerOptions): log.Scope {
 
 type Level = 0 | 1 | 2;
 
-import * as ansi from "./ansi.ts";
-import * as string from "../string.ts";
-import * as ts from "../ts.ts";
+import * as ansi from "lib/log/ansi.ts";
+import * as string from "lib/string.ts";
+import * as ts from "lib/ts.ts";
 import * as util from "node:util";
+import { UNWRAP } from "lib/assert.ts";
 import type * as log from "../log.ts";
