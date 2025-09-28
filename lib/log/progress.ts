@@ -1,10 +1,15 @@
 // This file is under heavy construction.
+// - I am happy with the overall design
+//   - Will rename things
+//   - Will be re-working the entire module to have a headless
+//     core, but still leaving the top level `start` function.
+// - There are an overwhelming amount of bugs
 //
 // A progress tree based on my past uses with clover console v3 and the Zig
 // Progress API. Pass `Progress` to functions which should track progress,
 // calling `.start()` to create child items. Or, multiple top-level progress
 // bars can be created with the singleton's `start()` function.
-import * as self from "./progress.ts";
+import * as self from "lib/log/progress.ts";
 self satisfies Ref; // prove you can use the namespace import as a `Progress`
 
 /**
@@ -12,12 +17,7 @@ self satisfies Ref; // prove you can use the namespace import as a `Progress`
  * when given an estimate, a progress bar is rendered.
  */
 export function start(text: string, opts?: StartOptions): Node {
-  const [state, node] = newNode(text, opts);
-  globalState.push(state);
-  state.signal = topLevelSignaler;
-  if (rerender) rerender();
-  else log.startWidget(globalWidget);
-  return node;
+  return global.start(text, opts);
 }
 
 export interface Ref {
@@ -58,10 +58,6 @@ export interface Node extends Ref {
 
   /** end this Node or RootNode. ending collapses children */
   end(): void;
-  // /** signal that there will be a failure without ending the node */
-  // pendingFail(): void;
-  // /** end this node with a failure */
-  // endFail(): void;
 
   [Symbol.dispose](): void;
 }
@@ -70,30 +66,18 @@ export interface StartOptions {
   estimate?: number | undefined | null;
 }
 
-/** a node that satisfies the api */
-const nullNode: Node =
-  (function start(text: string, { estimate }: StartOptions = {}): Node {
-    return {
-      start,
-      text,
-      value: 0,
-      estimate: estimate ?? 0,
-      showEstimate: true,
-      passive: false,
-      maxHeight: null,
-      sortChildren: null,
-      inc() {
-        this.value += 1;
-      },
-      log: log.scoped(""),
-      end() {},
-      [Symbol.dispose]() {},
-    };
+/** a valid `Node` without any output */
+const nullNode: Node = /* @__PURE__ */
+  (function start(text: string, opts?: StartOptions): Node {
+    const node = newNode(text, opts)[1];
+    node.start = start;
+    node.log = log.scoped("");
+    return node;
   })("root");
 
 export { nullNode as null };
 
-type SortNode =
+export type SortNode =
   & Pick<
     Node,
     | "text"
@@ -105,16 +89,23 @@ type SortNode =
   >
   & { children: SortNode[] };
 
-type Signal = "draw" | "end" | "endFail" | "pendingFail";
-interface State extends SortNode {
+export interface Internal extends SortNode {
   logs: string[];
-  children: State[];
-  parent: State | null;
-  signal(signal: Signal): void;
+  children: Internal[];
+  parent: Internal | null;
+  signal(msg: Signal): void;
 }
 
-function newNode(text: string, { estimate }: StartOptions = {}): [State, Node] {
-  const state: State = {
+type Signal =
+  | "draw"
+  | { type: "end"; title: string; logs: string[] }
+  | { type: "line"; line: string };
+
+function newNode(
+  text: string,
+  { estimate }: StartOptions = {},
+): [Internal, Node] {
+  const state: Internal = {
     text,
     value: 0,
     estimate: estimate ?? 0,
@@ -128,13 +119,20 @@ function newNode(text: string, { estimate }: StartOptions = {}): [State, Node] {
       throw new Error("no signaler");
     },
   };
+  let detached = false;
   function end() {
+    if (detached) return;
     if (!state.parent) return;
     const i = state.parent.children.indexOf(state);
     if (i === -1) return;
-    state.signal("draw");
+    let title = state.text;
+    let p: Internal | null = state;
+    while (p = p.parent) title = p.text + " / " + title;
+    state.signal({ type: "end", title, logs: state.logs });
+    state.logs = [];
     state.parent.children.splice(i, 1);
     state.parent = null;
+    detached = true;
   }
   function mutate() {
     const { parent } = state;
@@ -144,6 +142,7 @@ function newNode(text: string, { estimate }: StartOptions = {}): [State, Node] {
   const scope = headless.logger({
     log: {
       writeLine(line) {
+        if (detached) return state.signal({ type: "line", line });
         state.logs.push(...line.split("\n"));
         state.signal("draw");
       },
@@ -226,6 +225,27 @@ function newNode(text: string, { estimate }: StartOptions = {}): [State, Node] {
   return [state, binding];
 }
 
+function format(now: number, list: Internal[]) {
+  let out = "";
+  for (const top of list) {
+    if (top.passive && top.children.length === 0) continue;
+    out += renderMainLine(top, now, 0) + "\n";
+    out += renderChildren(top, now, []);
+  }
+  return out.trimEnd();
+}
+
+/** These functions are used to test `lib/log/progress` */
+export const internals = {
+  node(text: string, props: Partial<Internal>, children: Internal[]): Internal {
+    const [node] = newNode(text);
+    Object.assign(node, props);
+    node.children.push(...children);
+    return node;
+  },
+  format,
+};
+
 const spinnerFps = 12.5;
 
 const box = {
@@ -238,31 +258,7 @@ const fullBar = "█";
 const spinner = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
   .map((frame) => ansi.style(ansi.fgBlue, frame));
 
-let rerender: (() => void) | null = null;
-let globalTimer: ts.Interval | null = null;
-const globalWidget: log.Widget = {
-  format(now) {
-    let out = "";
-    for (const top of globalState) {
-      if (top.passive && top.children.length === 0) continue;
-      out += renderMainLine(top, now, 0) + "\n";
-      out += renderChildren(top, now, []);
-    }
-    return out.trimEnd();
-  },
-  onChange(cb) {
-    //const globalTimer = setInterval(cb, 1000 / spinnerFps);
-    //if ("unref" in globalTimer) (globalTimer.unref as () => void)();
-    rerender = cb;
-    return () => {
-      globalTimer != null && clearInterval(globalTimer);
-      rerender = null;
-    };
-  },
-};
-const globalState: State[] = [];
-
-function renderMainLine(state: State, now: number, depth: number) {
+function renderMainLine(state: Internal, now: number, depth: number) {
   if (state.estimate && state.showEstimate) {
     return ansi.style(
       ansi.bgBrightBlack + ansi.fgBlue,
@@ -278,14 +274,14 @@ function renderMainLine(state: State, now: number, depth: number) {
     (state.value > 0 ? `[${state.value}] ` : "") + state.text;
 }
 
-function renderChildren(state: State, now: number, depth: boolean[]) {
+function renderChildren(state: Internal, now: number, depth: boolean[]) {
   let maxHeight = 25; // TODO:
   let truncated = 0;
   let out = "";
   const { children } = state;
   if (children.length === 0) return "";
   for (let i = 0, { length } = children; i < length; i += 1) {
-    const child = children[i];
+    const child = UNWRAP(children[i]);
     if (child.passive && child.children.length === 0) continue;
     let item = "";
     const left = depth.map((x) => x ? box.line : "   ").join("");
@@ -333,14 +329,55 @@ export function getUnicodeBar(progress: number, width: number) {
   return fill + partChar + empty;
 }
 
-function topLevelSignaler(this: State, signal: Signal) {
-  if (signal === "draw") {
-    rerender?.();
+/** Run a progress tree without a dependency on a TTY */
+export class Headless {
+  constructor(
+    /**
+     * `startWidget` is only ever called from `start`
+     * `writeLine` is used for logs from completed nodes
+     */
+    public env: Pick<headless.WidgetHost, "writeLine" | "startWidget">,
+  ) {}
+
+  active: Internal[] = [];
+
+  start(text: string, opts?: StartOptions): Node {
+    const [state, node] = newNode(text, opts);
+    this.active.push(state);
+    state.signal = this.#signal;
+    const rerender = this.#rerender;
+    if (rerender) rerender();
+    else log.startWidget(this.widget);
+    return node;
   }
+
+  widget: log.Widget = {
+    format: (now) => format(now, this.active),
+    onChange: (
+      rerender,
+    ) => (this.#rerender = rerender, () => this.#rerender = null),
+  };
+
+  #rerender?: (() => void) | null;
+  #signal = (msg: Signal) => {
+    if (msg === "draw") this.#rerender?.();
+    else if (msg.type === "line") this.env.writeLine(msg.line);
+    else if (msg.type === "end") {
+      if (msg.logs.length === 0) return;
+      const { logs } = msg;
+      const count = `${logs.length} line${logs.length === 1 ? "" : "s"}`;
+      const header = `[${count} from ${msg.title}]`;
+      this.env.writeLine(ansi.style(ansi.fgBrightBlack, header));
+      this.env.writeLine(msg.logs.join("\n"));
+    }
+  };
 }
 
-import * as ts from "../ts.ts";
-import * as log from "../log.ts";
-import * as headless from "../log/headless.ts";
-import * as ansi from "./ansi.ts";
-import * as string from "../string.ts";
+const global = /** @__PURE__ */ new Headless(log);
+
+import * as process from "node:process";
+import * as log from "lib/log.ts";
+import * as headless from "lib/log/headless.ts";
+import * as ansi from "lib/log/ansi.ts";
+import * as string from "lib/string.ts";
+import { UNWRAP } from "lib/assert.ts";

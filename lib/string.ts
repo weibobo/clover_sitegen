@@ -1,5 +1,5 @@
 // TODO: this function is not benchmarked
-export function countNewlines(str: string) {
+export function countNewlines(str: string): number {
   let count = 0;
   for (let i = 0, { length } = str; i < length; i += 1) {
     if (str[i] === "\n") count += 1;
@@ -7,7 +7,7 @@ export function countNewlines(str: string) {
   return count;
 }
 
-export function widthInTerminal(str: string) {
+export function widthInTerminal(str: string): number {
   let width = 0;
   if (str.includes("\x1b")) str = str.replace(ansiEscapes, "");
   for (let i = 0, { length } = str; i < length; i += 1) {
@@ -32,7 +32,7 @@ export function widthInTerminal(str: string) {
   return width;
 }
 
-export function trimToWidth(str: string, columns: number) {
+export function trimToWidth(str: string, columns: number): string {
   let width = 0;
   let ansi = false;
   for (let i = 0, { length } = str; i < length; i += 1) {
@@ -57,7 +57,7 @@ export function trimToWidth(str: string, columns: number) {
     str = str.slice(i);
     const segments = segmenter.segment(str);
     {
-      const { segment } = segments.containing(0);
+      const { segment } = UNWRAP(segments.containing(0));
       width += segmentWidth(segment);
       if (width > columns) return ansi ? out + "\x1b[0m" : out;
       out += segment;
@@ -73,7 +73,7 @@ export function trimToWidth(str: string, columns: number) {
           continue;
         }
       }
-      const { segment } = segments.containing(i);
+      const { segment } = UNWRAP(segments.containing(i));
       width += segmentWidth(segment);
       if (width > columns) return ansi ? out + "\x1b[0m" : out;
       out += segment;
@@ -154,3 +154,5 @@ function segmentWidth(segment: string) {
     list.includes(x)
   );
 }
+
+import { UNWRAP } from "lib/assert.ts";

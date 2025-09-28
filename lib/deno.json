@@ -9,5 +9,8 @@
     "./queue": "./queue.ts",
     "./string": "./string.ts",
     "./ts": "./ts.ts"
+  },
+  "imports": {
+    "lib/": "./"
   }
 }
