@@ -3,8 +3,11 @@
   "version": "1.0.0",
   "license": "MIT",
   "exports": {
-    "./term": "./term.ts",
-    "./term/ansi": "./term/ansi.ts",
-    "./term/headless": "./term/headless.ts"
+    "./log": "./log.ts",
+    "./log/ansi": "./log/ansi.ts",
+    "./log/headless": "./log/headless.ts",
+    "./queue": "./queue.ts",
+    "./string": "./string.ts",
+    "./ts": "./ts.ts"
   }
 }

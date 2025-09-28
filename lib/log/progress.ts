@@ -340,7 +340,7 @@ function topLevelSignaler(this: State, signal: Signal) {
 }
 
 import * as ts from "../ts.ts";
-import * as log from "../term.ts";
-import * as headless from "../term/headless.ts";
+import * as log from "../log.ts";
+import * as headless from "../log/headless.ts";
 import * as ansi from "./ansi.ts";
 import * as string from "../string.ts";

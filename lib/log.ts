@@ -98,5 +98,5 @@ const globalLog = /* @__PURE__ */ headless.logger({
 });
 
 import process from "node:process";
-import * as headless from "./term/headless.ts";
+import * as headless from "./log/headless.ts";
 import * as ts from "./ts.ts";

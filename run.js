@@ -41,17 +41,17 @@ try {
 // Init hooks
 const hot = await import("./framework/hot.ts");
 
-const console = hot.load("@paperclover/console");
-globalThis.console["log"] = console.info;
-globalThis.console.info = console.info;
-globalThis.console.warn = console.warn;
-globalThis.console.error = console.error;
-globalThis.console.debug = console.scoped("dbg");
+const log = hot.load("./lib/log.ts");
+console.info = log.info;
+console.warn = log.warn;
+console.error = log.error;
+console.debug = log.scoped("debug");
+console.log = console.debug;
 
 // Load with hooks
 if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
   if (process.argv.length == 2) {
-    console.error("usage: node run <script> [...args]");
+    log.error("usage: node run <script> [...args]");
     process.exit(1);
   }
   let found;
@@ -64,7 +64,7 @@ if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
     }
   }
   if (!found) {
-    console.error("Cannot find script: " + process.argv[2]);
+    log.error("Cannot find script: " + process.argv[2]);
     process.exit(1);
   }
   process.argv = [process.argv[0], ...process.argv.slice(2)];
@@ -80,7 +80,7 @@ if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
         },
         ({ address, port }) => {
           if (address === "::") address = "::1";
-          console.info(
+          log.info(
             url.format({
               protocol,
               hostname: address,
@@ -90,13 +90,13 @@ if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
         },
       );
     } else {
-      console.warn(
+      log.warn(
         hot.load("path").relative(".", found),
         'does not export a "main" function',
       );
     }
   } catch (e) {
-    console.error(util.inspect(e));
+    log.error(e);
   }
 }
 
