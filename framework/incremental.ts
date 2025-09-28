@@ -18,6 +18,8 @@ export interface Ref<T> {
   /** This method is compatible with `await` syntax */
   then(resolve: (value: T) => void, reject: (error: unknown) => void): void;
   get value(): T | null;
+  /** The progress node passed into the input */
+  progress: progress.Node | progress.Ref;
 }
 type Job<I = any, O = any> = (io: Io, input: I) => Promise<O>;
 
@@ -29,9 +31,13 @@ type Job<I = any, O = any> = (io: Io, input: I) => Promise<O>;
  *
  * Work items are lazy, only started when `Ref` is awaited or `io.readWork`ed.
  */
-export function work<O>(job: Job<void, O>): Ref<O>;
-export function work<I, O>(job: Job<I, O>, input: I): Ref<O>;
-export function work<I, O>(job: Job<I, O>, input: I = null as I): Ref<O> {
+export function work<O>(p: progress.Ref, job: Job<void, O>): Ref<O>;
+export function work<I, O>(p: progress.Ref, job: Job<I, O>, input: I): Ref<O>;
+export function work<I, O>(
+  p: progress.Ref,
+  job: Job<I, O>,
+  input?: I,
+): Ref<O> {
   const source = JSON.stringify(UNWRAP(util.getCallSites(2)[1]));
   const keySource = [source, util.inspect(input)].join(":");
   const key = crypto.createHash("sha1").update(keySource).digest("base64url");
@@ -45,15 +51,21 @@ export function work<I, O>(job: Job<I, O>, input: I = null as I): Ref<O> {
 
   const prev = works.get(key) as Work<O> | null;
   if (prev) {
-    return { key, then: (done) => done(prev.value), value: prev.value };
+    return {
+      key,
+      then: (done) => done(prev.value),
+      value: prev.value,
+      progress: p,
+    };
   }
 
   async function perform() {
-    const io = new Io(key);
+    const io = new Io(key, p);
     jobs += 1;
     newKeys += 1;
+    await timers.setTimeout(200);
     try {
-      const value = await job(io, input);
+      const value = await job(io, input as I);
       validateSerializable(value, "");
       const { reads, writes } = io;
       works.set(key, { value, affects: [], reads, writes });
@@ -82,27 +94,24 @@ export function work<I, O>(job: Job<I, O>, input: I = null as I): Ref<O> {
     get value() {
       return (works.get(this.key)?.value as O) ?? null;
     },
+    progress: p,
   };
 }
 
-export async function compile<T>(compiler: () => Promise<T>) {
+export async function compile<T>(
+  compiler: (node: progress.Ref) => Promise<T>,
+  p: progress.Ref = progress,
+) {
   ASSERT(!running, `Cannot run twice at the same time.`);
+  const node = p.start("sitegen!");
   try {
     running = true;
     ASSERT(jobs === 0);
     const start = performance.now();
-    const timerSpinner = new Spinner({
-      text: () =>
-        `sitegen! [${((performance.now() - start) / 1000).toFixed(1)}s]`,
-      fps: 10,
-    });
-    using _endTimerSpinner = { [Symbol.dispose]: () => timerSpinner.stop() };
 
-    const value = await compiler();
+    const value = await compiler(node);
     ASSERT(jobs === 0);
-    timerSpinner.text = "incremental flush";
-    await flush(start);
-    timerSpinner.stop();
+    await flush(node, start);
     return {
       value,
       watchFiles: new Set(files.keys()),
@@ -112,6 +121,7 @@ export async function compile<T>(compiler: () => Promise<T>) {
       newAssets: !Array.from(seenWrites).some((x) => x.startsWith("a:")),
     };
   } finally {
+    node.end();
     running = false;
     newKeys = 0;
     seenWrites.clear();
@@ -119,7 +129,8 @@ export async function compile<T>(compiler: () => Promise<T>) {
   }
 }
 
-export async function flush(start: number) {
+export async function flush(progress: progress.Node, start: number) {
+  using _ = progress.start("incremental flush");
   // Trim
   const detachedFiles = new Set<string>();
   const referencedAssets = new Set<string>();
@@ -163,11 +174,11 @@ export async function flush(start: number) {
   const serialized = msgpackr.pack(serialize());
   await fs.writeMkdir(".clover/incr.state", serialized);
   const time = (performance.now() - start).toFixed(0);
-  console.success(`sitegen! in ${time} ms`);
-  console.writeLine(`  - ${works.size} keys (${works.size - newKeys} cached)`);
-  console.writeLine(`  - ${assets.size} static assets`);
-  console.writeLine(
-    `  - dist: ${formatSize(dist)},` +
+  progress.log.info(
+    `sitegen! in ${time} ms\n` +
+      ` - ${works.size} keys (${works.size - newKeys} cached)\n` +
+      ` - ${assets.size} static assets\n` +
+      ` - dist: ${formatSize(dist)},` +
       ` incremental: ${formatSize(serialized.byteLength)}`,
   );
 }
@@ -453,9 +464,13 @@ export function getAssetManifest() {
  * - Outputs written with Io are deleted when abandoned.
  */
 export class Io {
-  constructor(public key: string) {}
+  constructor(public key: string, private node: progress.Ref) {}
   reads: Reads = { files: new Set(), works: new Set() };
   writes: Writes = { files: new Set(), assets: new Map() };
+
+  start(text: string, options?: progress.StartOptions) {
+    return this.node.start(text, options);
+  }
 
   #trackFs(file: string) {
     const resolved = toAbs(file);
@@ -720,8 +735,7 @@ import * as util from "node:util";
 import * as crypto from "node:crypto";
 import * as zlib from "node:zlib";
 
-import * as console from "@paperclover/console";
-import { Spinner } from "@paperclover/console/Spinner";
+import * as progress from "../lib/log/progress.ts";
 import { formatSize } from "@/file-viewer/format.ts";
 
 import * as msgpackr from "msgpackr";

@@ -22,6 +22,7 @@ export async function main() {
   const walkQueue = new queue.PriorityQueue(10);
 
   const dirsNode = progress.start("Walk Tree", { estimate: 1 });
+  dirsNode.passive = true;
   const fileNode = progress.start("Process File", { estimate: 0 });
   fileNode.sortChildren = (a, b) => {
     const ac = a.children.length > 0 ? 1 : 0;
@@ -260,7 +261,11 @@ export async function main() {
   }
 
   // Add the root & recursively iterate!
-  scanDirectory(Path.resolve(root));
+  const rootPath = Path.resolve(root);
+  if (!rootPath.ifExistsSync()) {
+    throw new Error(`file store ${rootPath} is not mounted`);
+  }
+  scanDirectory(rootPath);
   // await qList.done();
   // await qMeta.done();
   // await qProcess.done();

@@ -220,12 +220,17 @@ export function getMpegDashArgs(
   cmd.push("-use_template", "1");
 
   // build adaptation sets string
-  const videoIndices = videos.map((_, i) => i).join(",");
-  const audioIndices = audios.map((_, i) => videos.length + i).join(",");
-  cmd.push(
-    "-adaptation_sets",
-    `id=0,streams=${videoIndices} id=1,streams=${audioIndices}`,
-  );
+  const videoAdaptationSets = videos.map((_, i) => `id=${i},streams=${i}`)
+    .join(" ");
+  let adaptationSets = videoAdaptationSets;
+
+  if (audios.length > 0) {
+    const audioId = videos.length;
+    const audioIndices = audios.map((_, i) => videos.length + i).join(",");
+    adaptationSets += ` id=${audioId},streams=${audioIndices}`;
+  }
+
+  cmd.push("-adaptation_sets", adaptationSets);
 
   cmd.push("-y");
   cmd.push(outDir.join("dash.mpd").toString());

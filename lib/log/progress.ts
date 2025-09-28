@@ -233,7 +233,7 @@ function newNode(
 function formatProgress(now: number, list: Internal[]): string {
   let out = "";
   for (const top of list) {
-    if (top.passive && top.children.length === 0) continue;
+    if (top.passive && !hasChildren(top)) continue;
     out += renderMainLine(top, now, 0) + "\n";
     out += renderChildren(top, now, []);
   }
@@ -283,15 +283,19 @@ function renderMainLine(state: Internal, now: number, depth: number) {
     (state.value > 0 ? `[${state.value}] ` : "") + state.text;
 }
 
+function hasChildren(states: Internal): boolean {
+  return states.children.some((x) => !x.passive || hasChildren(x));
+}
+
 function renderChildren(state: Internal, now: number, depth: boolean[]) {
-  let maxHeight = 25; // TODO:
+  let maxHeight = 50; // TODO:
   let truncated = 0;
   let out = "";
-  const { children } = state;
+  let { children } = state;
+  children = children.filter((x) => !x.passive || hasChildren(x));
   if (children.length === 0) return "";
   for (let i = 0, { length } = children; i < length; i += 1) {
     const child = UNWRAP(children[i]);
-    if (child.passive && child.children.length === 0) continue;
     let item = "";
     const left = depth.map((x) => x ? box.line : "   ").join("");
     item += left + (i === length - 1 && !truncated ? box.langle : box.tee);

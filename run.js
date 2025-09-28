@@ -53,8 +53,6 @@ process.on("uncaughtException", (error) => {
   process.exit(1);
 });
 
-hot.load("node:fs").readFileSync(undefined);
-
 // Load with hooks
 if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
   if (process.argv.length == 2) {

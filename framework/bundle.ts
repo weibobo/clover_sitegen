@@ -41,6 +41,8 @@ export async function bundleClientJavaScript(
     markoViaBuildCache(),
   ];
 
+  using _ = io.start(`bundle ${entryPoints.length} files`);
+
   const bundle = await esbuild
     .build({
       assetNames: "/asset/[hash]",
@@ -108,6 +110,7 @@ export async function bundleClientJavaScript(
 
 export type ServerPlatform = "node" | "passthru";
 export interface ServerSideOptions {
+  progress: progress.Ref;
   entries: string[];
   viewItems: sg.FileItem[];
   viewRefs: incr.Ref<PageOrView>[];
@@ -117,6 +120,7 @@ export interface ServerSideOptions {
   metaTemplate: meta.Template;
 }
 export async function bundleServerJavaScript({
+  progress,
   viewItems,
   viewRefs,
   styleMap,
@@ -143,6 +147,7 @@ export async function bundleServerJavaScript({
   }
 
   const wViewSource = incr.work(
+    progress,
     async (
       _,
       { viewItems, regenKeys, regenTtls }: {
@@ -188,6 +193,7 @@ export async function bundleServerJavaScript({
   );
 
   await incr.work(
+    progress,
     async (io, { regenKeys, viewItems }) => {
       io.writeFile(
         "../ts/view.d.ts",
@@ -212,8 +218,11 @@ export async function bundleServerJavaScript({
     { regenKeys: Object.keys(regenKeys), viewItems },
   );
 
-  const wBundles = entries.map((entry) =>
-    incr.work(async (io, entry) => {
+  const wBundles = entries.map((entry) => {
+    const node = progress.start(incr.toRel(entry), { passive: true });
+    return incr.work(node, async (io, entry) => {
+      using _ = io.start("esbuild");
+
       const pkg = await io.readJson<{
         dependencies: Record<string, string>;
       }>("package.json");
@@ -313,12 +322,14 @@ export async function bundleServerJavaScript({
         }
       }
       return fileWithMagicWord;
-    }, entry)
-  );
+    }, entry);
+  });
 
   const wProcessed = wBundles.map(async (wBundle) => {
     if (!(await wBundle)) return;
-    await incr.work(async (io) => {
+    await incr.work(wBundle.progress, async (io) => {
+      using _ = io.start("postprocess");
+
       // Only the reachable resources need to be read and inserted into the bundle.
       // This is what Map<string, incr.Ref> is for
       const { basename, bytes, magicWord } = UNWRAP(await io.readWork(wBundle));
@@ -380,3 +391,4 @@ import * as sg from "#sitegen";
 import type { PageOrView } from "./generate.ts";
 import type * as view from "#sitegen/view";
 import * as meta from "#sitegen/meta";
+import * as progress from "lib/log/progress.ts";

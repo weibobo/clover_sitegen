@@ -126,7 +126,7 @@ app.get("/file/*", async (c, next) => {
     rangeHeader = null;
   }
 
-  const found = await cache.read(filePath
+  const found = await cache.read(filePath);
   // foundFile = await cache.read(filePath, encoding, {
   //   start: rangeHeader ? rangeHeader[0] : 0,
   //   end: rangeHeader ? rangeHeader[1] : Infinity,

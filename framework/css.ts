@@ -62,6 +62,7 @@ export async function bundleCssFiles(
     dev: boolean;
   },
 ) {
+  using _ = io.start(styleKey(cssImports, theme));
   cssImports = await Promise.all(
     cssImports.map((file) => io.trackFile("src/" + file)),
   );
