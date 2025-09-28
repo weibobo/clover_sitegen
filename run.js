@@ -46,7 +46,14 @@ console.info = log.info;
 console.warn = log.warn;
 console.error = log.error;
 console.debug = log.scoped("debug");
-console.log = console.debug;
+console["log"] = console.debug;
+
+process.on("uncaughtException", (error) => {
+  console.error(error);
+  process.exit(1);
+});
+
+hot.load("node:fs").readFileSync(undefined);
 
 // Load with hooks
 if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
