@@ -19,10 +19,10 @@ the public api is simply all of the code. an overview:
 <!-- - `testing` -->
 
 - `string`
-- `term` - logging, terminal, interactive widgets
-- `term/ansi` - cursor and color constants
-- `term/headless` - use `term` and `term/progress` without a pty
-- `term/progress` - progress bar, spinner, and tree
+- `log` - logging, terminal i/o, interactive widgets
+- `log/ansi` - cursor and color constants
+- `log/headless` - use `log` and `log/progress` without a tty
+- `log/progress` - progress bar, spinner, and tree
 - `ts` typescript types and general purpose code
 
 these libraries are published as is, **without versioning or maintainance

@@ -177,5 +177,5 @@ import * as readline from "node:readline";
 import * as process from "node:process";
 import events from "node:events";
 import * as path from "node:path";
-import * as progress from "../../lib/term/progress.ts";
+import * as progress from "../../lib/log/progress.ts";
 import type { Path } from "#sitegen/path";

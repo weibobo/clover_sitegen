@@ -42,7 +42,7 @@ export interface WidgetHost {
    * of the log. this can be used to implement status bars, progress
    * indicators, and other human i/o. only `format` is required.
    */
-  startWidget(widget: term.Widget): ts.Dispose;
+  startWidget(widget: log.Widget): ts.Dispose;
   /** stop all widgets and remove all timers. */
   cancel(): void;
 }
@@ -64,7 +64,7 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
   let redrawTime = 0;
   let lastFlush = 0;
   let buffer = "";
-  const widgets: term.Widget[] = [];
+  const widgets: log.Widget[] = [];
   const internals: WidgetState[] = [];
   let lines: string[] = [];
 
@@ -265,7 +265,7 @@ export interface LoggerOptions {
   colors: boolean;
 }
 
-export function logger(env: LoggerOptions): term.Scope {
+export function logger(env: LoggerOptions): log.Scope {
   const { colors, log } = env;
   const levels = colors
     ? [
@@ -285,18 +285,18 @@ export function logger(env: LoggerOptions): term.Scope {
       );
     });
 
-  function scoped(name: string): term.Scope {
+  function scoped(name: string): log.Scope {
     const formatted = name ? name + colon : name;
-    const fn = logFn.bind(null, formatted, 0) as Partial<term.Scope>;
-    fn.info = fn as term.Scope["info"];
+    const fn = logFn.bind(null, formatted, 0) as Partial<log.Scope>;
+    fn.info = fn as log.Scope["info"];
     fn.warn = logFn.bind(null, formatted, 1);
     fn.error = logFn.bind(null, formatted, 2);
     fn.scoped = createSubScope;
     Object.defineProperty(fn, "name", { value: name });
-    return fn as term.Scope;
+    return fn as log.Scope;
   }
 
-  function createSubScope(this: term.Scope, name: string) {
+  function createSubScope(this: log.Scope, name: string) {
     const { name: parent } = this;
     return scoped(parent ? parent + "/" + name : name);
   }
@@ -310,4 +310,4 @@ import * as ansi from "./ansi.ts";
 import * as string from "../string.ts";
 import * as ts from "../ts.ts";
 import * as util from "node:util";
-import type * as term from "../term.ts";
+import type * as log from "../log.ts";

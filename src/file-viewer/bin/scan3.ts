@@ -14,7 +14,7 @@ const sotToken = process.env.CLOVER_SOT_KEY;
 
 export async function main() {
   const start = performance.now();
-  using _ = term.startWidget({
+  using _ = log.startWidget({
     format: (now) =>
       `paper clover's scan3 [${((now - start) / 1000).toFixed(1)}s]`,
   });
@@ -909,8 +909,8 @@ import * as fs from "#sitegen/fs";
 import * as subprocess from "#sitegen/subprocess";
 import { Path } from "#sitegen/path";
 import * as queue from "../../../lib/queue.ts";
-import * as term from "../../../lib/term.ts";
-import * as progress from "../../../lib/term/progress.ts";
+import * as log from "../../../lib/log.ts";
+import * as progress from "../../../lib/log/progress.ts";
 import * as ts from "../../../lib/ts.ts";
 
 import * as child_process from "node:child_process";
