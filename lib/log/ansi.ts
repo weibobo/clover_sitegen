@@ -49,7 +49,7 @@ export function bgRgb(r: number, g: number, b: number): string {
 }
 
 // cursor management
-export function cursorUp(n: number) {
+export function cursorUp(n: number): string {
   return n ? `\x1b[${n}A` : "";
 }
 export const startOfLine: string = "\r";
@@ -77,7 +77,7 @@ export function style(code: string, text: string): string {
  * Given a string of multiple style ansi codes, combines all of them.
  * Must be used on a string of only ansi style codes.
  */
-export function mergeStyles(code: string) {
+export function mergeStyles(code: string): string {
   let styles = [];
   while (code.length) {
     if (!code.startsWith("\x1b[")) {

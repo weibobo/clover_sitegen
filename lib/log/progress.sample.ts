@@ -25,6 +25,8 @@ for (let i = 0; i < 10; i += 1) {
         x = subNodes[2]!.start("other task");
         y = x.start("deeply nested");
         z = y.start("job");
+        z.log.info("with inline logs");
+        z.log.warn("with inline logs");
       }
       if (i == 8) z?.end();
       if (i === 6) w = y!.start("magic");

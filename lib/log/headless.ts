@@ -1,4 +1,6 @@
 // This file is under heavy construction.
+// - I am happy with the overall API, likely no changes.
+// - There are certainly a lot of bugs.
 //
 // Rendering for 'lib/term' is done by specifying all system APIs up front in
 // an interface and creating an instance of the widget host. The main file

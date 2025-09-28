@@ -136,7 +136,7 @@ export class PriorityQueue {
       });
   }
 
-  canRun({ cores }: Internal) {
+  canRun({ cores }: Internal): boolean {
     const { coresRemain, concurrency } = this;
     return coresRemain >= cores ||
       (cores > concurrency && coresRemain === concurrency);
@@ -166,3 +166,5 @@ function insertSorted<T extends { priority: number }>(arr: T[], item: T) {
 }
 
 const global = new PriorityQueue(navigator.hardwareConcurrency);
+
+import { UNWRAP } from "lib/assert.ts";
