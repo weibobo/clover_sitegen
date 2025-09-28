@@ -6,7 +6,7 @@ export const fgRed: string = `\x1b[31m`;
 export const fgGreen: string = `\x1b[32m`;
 export const fgYellow: string = `\x1b[33m`;
 export const fgBlue: string = `\x1b[34m`;
-export const fgPurple: string = `\x1b[35m`;
+export const fgMagenta: string = `\x1b[35m`;
 export const fgCyan: string = `\x1b[36m`;
 export const fgWhite: string = `\x1b[37m`;
 export const fgBrightBlack: string = `\x1b[90m`;
@@ -14,7 +14,7 @@ export const fgBrightRed: string = `\x1b[91m`;
 export const fgBrightGreen: string = `\x1b[92m`;
 export const fgBrightYellow: string = `\x1b[93m`;
 export const fgBrightBlue: string = `\x1b[94m`;
-export const fgBrightPurple: string = `\x1b[95m`;
+export const fgBrightMagenta: string = `\x1b[95m`;
 export const fgBrightCyan: string = `\x1b[96m`;
 export const fgBrightWhite: string = `\x1b[97m`;
 export function fg256(n: number): string {
@@ -30,7 +30,7 @@ export const bgRed: string = `\x1b[41m`;
 export const bgGreen: string = `\x1b[42m`;
 export const bgYellow: string = `\x1b[43m`;
 export const bgBlue: string = `\x1b[44m`;
-export const bgPurple: string = `\x1b[45m`;
+export const bgMagenta: string = `\x1b[45m`;
 export const bgCyan: string = `\x1b[46m`;
 export const bgWhite: string = `\x1b[47m`;
 export const bgBrightBlack: string = `\x1b[100m`;
@@ -38,7 +38,7 @@ export const bgBrightRed: string = `\x1b[101m`;
 export const bgBrightGreen: string = `\x1b[102m`;
 export const bgBrightYellow: string = `\x1b[103m`;
 export const bgBrightBlue: string = `\x1b[104m`;
-export const bgBrightPurple: string = `\x1b[105m`;
+export const bgBrightMagenta: string = `\x1b[105m`;
 export const bgBrightCyan: string = `\x1b[106m`;
 export const bgBrightWhite: string = `\x1b[107m`;
 export function bg256(n: number): string {
@@ -92,3 +92,29 @@ export function mergeStyles(code: string): string {
   }
   return `\x1b[${styles.join(";")}m`;
 }
+
+export function debugAnsi(text: string): string {
+  // deno-fmt-ignore
+  const verbaitim: (keyof typeof self)[] = [
+    "bgReset", "bgBlack", "bgRed", "bgGreen", "bgYellow", "bgBlue", "bgMagenta",
+    "bgCyan", "bgWhite", "bgBrightBlack", "bgBrightRed", "bgBrightGreen",
+    "bgBrightYellow", "bgBrightBlue", "bgBrightMagenta", "bgBrightCyan",
+    "bgBrightWhite", "fgReset", "fgBlack", "fgRed", "fgGreen", "fgYellow",
+    "fgBlue", "fgMagenta", "fgCyan", "fgWhite", "fgBrightBlack", "fgBrightRed",
+    "fgBrightGreen", "fgBrightYellow", "fgBrightBlue", "fgBrightMagenta",
+    "fgBrightCyan", "fgBrightWhite", "clearToEndOfLine", "clearToStartOfLine",
+    "clearFullLine", "syncStart", "syncEnd"
+  ];
+  for (const key of verbaitim) {
+    text = text.replaceAll(
+      String(self[key]),
+      style(key.includes("cursor") ? fgBlue : fgCyan, `\${${key}}`),
+    );
+  }
+  text = text.replace(/\x1b\[(\d+)A/g, style(fgYellow, "$${cursorUp($1)}"));
+  text = text.replace(/\n/g, style(fgRed, "\\n"));
+  text = text.replace(/\r/g, style(fgMagenta, "\\r"));
+  return text;
+}
+
+import * as self from "./ansi.ts";
