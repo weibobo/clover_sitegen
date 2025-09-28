@@ -11,44 +11,70 @@ export async function main() {
   await incr.compile(generate);
 }
 
-export async function generate() {
+export async function generate(p: progress.Ref) {
   // -- read config and discover files --
-  const siteConfig = await incr.work(readManifest);
+  const siteConfig = await incr.work(p, readManifest);
   const metaTemplate: meta.Template = {
     ...siteConfig.meta,
     base: new URL(siteConfig.meta.base),
   };
+  // -- start font work --
   const {
     staticFiles,
     scripts,
     views,
     pages,
-  } = await discoverAllFiles(siteConfig);
+  } = await discoverAllFiles(p, siteConfig);
 
-  // TODO: make sure that `static` and `pages` does not overlap
+  const aliasingInputs = Array.from(
+    Map.groupBy([...staticFiles, ...pages], (x) => x.id),
+  ).filter((x) => x[1].length > 1);
+  if (
+    aliasingInputs.length > 0
+  ) {
+    throw new Error(
+      `source files alias:\n` +
+        aliasingInputs.map(([id, files]) =>
+          ` - ${id}\n` + files.map((x) => "   - " + x.file).join("\n")
+        ).join("\n"),
+    );
+  }
+
+  const builtFonts = fonts.buildFonts(p, siteConfig.fonts);
 
   // TODO: loadMarkoCache
 
-  // -- start font work --
-  const builtFonts = fonts.buildFonts(siteConfig.fonts);
+  const pageNode = p.start("generate static pages", {});
+  const viewNode = p.start("compile dynamic views", {});
+  const staticNode = p.start("compress static asset", {});
 
   // -- perform build-time rendering --
   const builtPages = pages.map((item) =>
-    incr.work(preparePage, { item, metaTemplate })
+    incr.work(
+      pageNode.start(item.file, { passive: true }),
+      preparePage,
+      { item, metaTemplate },
+    )
   );
-  const builtViews = views.map((item) => incr.work(prepareView, item));
+  const builtViews = views.map((item) =>
+    incr.work(
+      viewNode.start(item.file, { passive: true }),
+      prepareView,
+      item,
+    )
+  );
+  Promise.allSettled(builtViews).then(() => viewNode.end());
   const builtStaticFiles = Promise.all(
     staticFiles.map((item) =>
-      incr.work(
-        async (io, { id, file }) =>
-          void (await io.writeAsset({
-            pathname: id,
-            buffer: await io.readFile(file),
-          })),
-        item,
-      )
+      incr.work(staticNode, async (io, { id, file }) => {
+        using _ = io.start(file);
+        return void (await io.writeAsset({
+          pathname: id,
+          buffer: await io.readFile(file),
+        }));
+      }, item)
     ),
-  );
+  ).then(() => staticNode.end());
   const routes = await Promise.all([...builtViews, ...builtPages]);
 
   const viewsAndDynPages: incr.Ref<PageOrView>[] = [
@@ -57,15 +83,16 @@ export async function generate() {
   ];
 
   // -- page resources --
-  const scriptMap = incr.work(bundle.bundleClientJavaScript, {
+  const scriptMap = incr.work(p, bundle.bundleClientJavaScript, {
     clientRefs: routes.flatMap((x) => x.clientRefs),
     extraPublicScripts: scripts.map((entry) => entry.file),
     dev: false,
   });
-  const styleMap = prepareInlineCss(routes);
+  const styleMap = prepareInlineCss(p, routes);
 
   // -- backend --
   const builtBackend = bundle.bundleServerJavaScript({
+    progress: p,
     entries: siteConfig.backends,
     platform: "node",
     styleMap,
@@ -79,19 +106,20 @@ export async function generate() {
   });
 
   // -- assemble page assets --
-  const pAssemblePages = builtPages.map((page) =>
-    assembleAndWritePage(page, styleMap, scriptMap)
-  );
+  const pAssemblePages = Promise.all(
+    builtPages.map((page) => assembleAndWritePage(page, styleMap, scriptMap)),
+  ).then(() => pageNode.end());
 
   await Promise.all([
     builtBackend,
     builtStaticFiles,
-    ...pAssemblePages,
+    pAssemblePages,
     builtFonts,
   ]);
 }
 
 export async function readManifest(io: Io) {
+  using _ = io.start("read site manifest");
   const cfg = await io.import<typeof import("../src/site.ts")>("src/site.ts");
   return {
     siteSections: cfg.siteSections.map((section) => ({
@@ -107,12 +135,14 @@ export async function readManifest(io: Io) {
 }
 
 export async function discoverAllFiles(
+  p: progress.Ref,
   siteConfig: Awaited<ReturnType<typeof readManifest>>,
 ) {
+  using node = p.start("discover files");
   return (
     await Promise.all(
       siteConfig.siteSections.map(({ root: sectionRoot }) =>
-        incr.work(scanSiteSection, toAbs(sectionRoot))
+        incr.work(node, scanSiteSection, toAbs(sectionRoot))
       ),
     )
   ).reduce((acc, next) => ({
@@ -124,6 +154,7 @@ export async function discoverAllFiles(
 }
 
 export async function scanSiteSection(io: Io, sectionRoot: string) {
+  using _ = io.start(toRel(sectionRoot));
   // Static files are compressed and served as-is.
   // - "{section}/static/*.png"
   let staticFiles: FileItem[] = [];
@@ -274,7 +305,7 @@ export async function preparePage(
     cssImports,
     theme: theme ?? null,
     styleKey,
-    clientRefs: Array.from(addon[sg.userData.key].scripts),
+    clientRefs: Array.from(UNWRAP(addon[sg.userData.key]).scripts),
   } as const;
 }
 
@@ -303,16 +334,19 @@ export async function prepareView(io: Io, item: sg.FileItem) {
 export type PreparedView = Awaited<ReturnType<typeof prepareView>>;
 
 export function prepareInlineCss(
+  p: progress.Ref,
   items: Array<{ styleKey: string; cssImports: string[]; theme: css.Theme }>,
 ) {
+  const node = p.start("bundle css");
   const map = new Map<string, incr.Ref<string>>();
   for (const { styleKey, cssImports, theme } of items) {
     if (map.has(styleKey)) continue;
     map.set(
       styleKey,
-      incr.work(css.bundleCssFiles, { cssImports, theme, dev: false }),
+      incr.work(node, css.bundleCssFiles, { cssImports, theme, dev: false }),
     );
   }
+  Promise.allSettled([...map.values()]).then(() => node.end());
   return map;
 }
 
@@ -323,12 +357,18 @@ export async function assembleAndWritePage(
   scriptWork: incr.Ref<Record<string, string>>,
 ) {
   const page = await pageWork;
+  ASSERT("passive" in pageWork.progress);
+  const pageNode = pageWork.progress;
   return incr.work(
+    pageWork.progress,
     async (io, { id, html, meta, styleKey, clientRefs, regenerate }) => {
       const inlineCss = await io.readWork(UNWRAP(styleMap.get(styleKey)));
 
       const scriptIds = clientRefs.map(hot.getScriptId);
       const scriptMap = await io.readWork(scriptWork);
+
+      pageNode.passive = false;
+
       const scripts = scriptIds
         .map((ref) => UNWRAP(scriptMap[ref], `Missing script ${ref}`))
         .map((x) => `{${x}}`)
@@ -348,6 +388,7 @@ export async function assembleAndWritePage(
         },
         regenerative: !!regenerate,
       });
+      pageNode.passive = true;
     },
     page,
   );
@@ -362,6 +403,7 @@ import * as meta from "#sitegen/meta";
 import * as render from "#engine/render";
 import * as sg from "#sitegen";
 import type { FileItem } from "#sitegen";
+import * as progress from "../lib/log/progress.ts";
 
 import * as bundle from "./bundle.ts";
 import * as css from "./css.ts";

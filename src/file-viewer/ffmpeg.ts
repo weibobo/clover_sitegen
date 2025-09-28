@@ -61,7 +61,7 @@ export async function spawn(options: SpawnOptions) {
   if (code !== 0) {
     const fmt = code ? `code ${code}` : `signal ${signal}`;
     const e: any = new Error(`ffmpeg failed with ${fmt}`);
-    e.args = [ffmpeg, ...args].join(" ");
+    e.args = [ffmpeg, ...args].map(string.escapeShellArgument).join(" ");
     e.code = code;
     e.signal = signal;
     throw e;
@@ -155,7 +155,7 @@ export class Parse {
       }
     }
 
-    const hlsMatch = line.match(/^\[hls @ .*Opening '(.+)' for writing/);
+    const hlsMatch = line.match(/.*Opening '(.+)' for writing/);
     if (hlsMatch) {
       if (!hlsMatch[1].endsWith(".tmp")) {
         this.hlsFile = path.basename(hlsMatch[1]);
@@ -179,3 +179,4 @@ import events from "node:events";
 import * as path from "node:path";
 import * as progress from "../../lib/log/progress.ts";
 import type { Path } from "#sitegen/path";
+import * as string from "lib/string.ts";

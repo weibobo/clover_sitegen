@@ -1,7 +1,9 @@
-# clover sitegen framework
+# clover sitegen framework and typescript library
 
 this repository contains clover's "sitegen" framework, which is a set of tools
-that assist building websites. these tools power <https://paperclover.net>.
+that assist building websites. additionally, this is the home of her typescript
+library `lib`, containing many high quality standalone sub-projects. all these
+tools power <https://paperclover.net>.
 
 - **HTML ("Server Side Rendering") engine written from scratch.** (~500 lines)
   - A more practical JSX runtime (`class` instead of `className`, built-in
@@ -18,12 +20,14 @@ that assist building websites. these tools power <https://paperclover.net>.
   - (TODO) Tests, Lints, and Type-checking is run alongside, and only re-runs
     checks when the files change. For example, changing a component re-tests
     only pages that use that component and re-lints only the changed file.
-- **Integrated libraries for building complex, content heavy web sites.**
   - Static asset serving with automatic ETag and build-time compression.
   - Dynamic pages. Static pages can be regenerated (and cached) at runtime.
-  - Databases with a minimal SQLite wrapper.
-  - Meta Tags and Open Graph generation.
   - Font subsetting to reduce page bandwidth.
+- **General purpose typescript libraries.** (See [`./lib`](./lib/readme.md))
+  - [Logging](./lib/log.ts) and [progress](./lib/log/progress.ts) indicators.
+  - [Priority Queue](./lib/queue.ts) with automatic reschedulability.
+  - [Meta Tags](./framework/lib/meta.ts) and Open Graph generation.
+  - Databases with a minimal SQLite wrapper.
 - **Built on the stable and battle-tested Node.js runtime.**
 
 none of these tools are complex or revolutionary. rather, this project is the
@@ -32,7 +36,7 @@ example on how other over-complicate other frameworks.
 
 [Marko]: https://next.markojs.com
 
-Included is `src`, which contains `paperclover.net`. Website highlights:
+Included is `src`, which contains `paperclover.net`'s source code. Highlights:
 
 - TODO: flashy homepage.
 - [Question/Answer board, custom markdown parser and components][q+a].

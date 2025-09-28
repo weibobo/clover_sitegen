@@ -33,12 +33,11 @@ export async function transpileForNpm(
   packageJson: Record<string, unknown>,
   tsToJsdoc?: TsToJsdoc,
 ) {
+  const libName = await Promise.resolve("ts-to-jsdoc");
   try {
-    // @ts-expect-error optional dependency
-    tsToJsdoc ??= await import("ts-to-jsdoc") as TsToJsdoc;
+    tsToJsdoc ??= await import(libName) as TsToJsdoc;
   } catch {
-    // @ts-expect-error unsupported import specifier
-    tsToJsdoc ??= await import("npm:ts-to-jsdoc@2.4.0") as TsToJsdoc;
+    tsToJsdoc ??= await import("npm:" + libName + "@2.4.0") as TsToJsdoc;
   }
   const { transpileFile } = tsToJsdoc;
 

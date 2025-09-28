@@ -155,4 +155,12 @@ function segmentWidth(segment: string) {
   );
 }
 
+export function escapeShellArgument(s: string): string {
+  if (s.length === 0) return "''";
+  if (/^[a-zA-Z0-9_\-.\/@,+=%:]+$/.test(s) && s[0] !== ":") return s;
+  if (!s.includes("'")) return `'${s}'`;
+  if (!/["$`\\]/.test(s)) return `"${s}"`;
+  return `'${s.replace(/'/g, "'\\''")}'`;
+}
+
 import { UNWRAP } from "lib/assert.ts";

@@ -1,14 +1,17 @@
-export async function buildFonts(fonts: sg.Font[]) {
+export async function buildFonts(p: progress.Ref, fonts: sg.Font[]) {
   if (fonts.length === 0) return;
+  using node = p.start("build fonts");
 
   const temp = path.resolve(".clover/font");
   const venv = path.join(temp, "venv");
   const bin = path.join(venv, "bin");
 
   if (!fs.existsSync(venv)) {
+    using _ = node.start("setup python env");
     await subprocess.exec("python", ["-m", "venv", venv]);
   }
   if (!fs.existsSync(path.join(bin, "pyftsubset"))) {
+    using _ = node.start("install pyftsubset");
     await subprocess.exec(path.join(bin, "pip"), [
       "install",
       "fonttools==4.38.0",
@@ -17,19 +20,27 @@ export async function buildFonts(fonts: sg.Font[]) {
   }
 
   const instances = new async.OnceMap<void>();
-  async function makeInstance(input: string, vars: sg.FontVars) {
-    const args = Object.entries(vars).map((x) => {
+  function getArgs(vars: sg.FontVars) {
+    return Object.entries(vars).map((x) => {
       const lower = x[0].toLowerCase();
       const k = lower === "wght" || lower === "slnt" ? lower : x[0];
       const v = Array.isArray(x[1]) ? x[1].join(":") : x[1];
       return `${k}=${v}`;
     }).sort();
-    const hash = crypto
+  }
+
+  function getHash(input: string, args: string[]) {
+    return crypto
       .createHash("sha256")
       .update(`${input}${args.join(" ")}`)
       .digest("hex")
       .slice(0, 16)
       .toLowerCase();
+  }
+
+  async function makeInstance(input: string, vars: sg.FontVars) {
+    const args = getArgs(vars);
+    const hash = getHash(input, args);
     const outfile = path.join(temp, `${hash}${path.extname(input)}`);
     await instances.get(outfile, async () => {
       await fs.rm(outfile, { force: true });
@@ -45,32 +56,37 @@ export async function buildFonts(fonts: sg.Font[]) {
   }
 
   await Promise.all(fonts.map((font) =>
-    incr.work(async (io, font) => {
+    incr.work(node, async (io, font) => {
+      using node = io.start(font.name);
       const baseFile = await fetchFont(font.name, font.sources);
       await Promise.all(font.subsets.map(async (subset) => {
-        let file = baseFile;
-        if (subset.vars) {
-          file = await makeInstance(baseFile, subset.vars);
-        }
+        const args = getArgs(subset.vars ?? {});
         const unicodes = fontRangesToString(
           Array.isArray(subset.unicodes) ? subset.unicodes : [subset.unicodes],
         );
         const hash = crypto
           .createHash("sha256")
-          .update(`${file}${unicodes}`)
+          .update(`${baseFile}${args.join()}${unicodes}`)
           .digest("hex")
           .slice(0, 16)
           .toLowerCase();
         const woff = path.join(temp, hash + ".woff2");
-        await subprocess.exec(path.join(bin, "pyftsubset"), [
-          file,
-          "--flavor=woff2",
-          `--output-file=${woff}`,
-          ...subset.layoutFeatures
-            ? [`--layout-features=${subset.layoutFeatures.join(",")}`]
-            : [],
-          `--unicodes=${unicodes}`,
-        ]);
+        if (!fs.existsSync(woff)) {
+          using _ = node.start(hash);
+          let file = baseFile;
+          if (subset.vars) {
+            file = await makeInstance(baseFile, subset.vars);
+          }
+          await subprocess.exec(path.join(bin, "pyftsubset"), [
+            file,
+            "--flavor=woff2",
+            `--output-file=${woff}`,
+            ...subset.layoutFeatures
+              ? [`--layout-features=${subset.layoutFeatures.join(",")}`]
+              : [],
+            `--unicodes=${unicodes}`,
+          ]);
+        }
         await io.writeAsset({
           pathname: subset.asset.replace("[ext]", "woff2"),
           buffer: await fs.readFile(woff),
@@ -195,3 +211,4 @@ import * as incr from "./incremental.ts";
 import * as crypto from "node:crypto";
 import * as async from "#sitegen/async";
 import * as error from "#sitegen/error";
+import * as progress from "../lib/log/progress.ts";

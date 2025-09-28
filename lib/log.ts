@@ -66,10 +66,7 @@ export interface Widget {
    * may get called more often than the specified `fps`.
    * supports color codes but not ansi cursor movements.
    */
-  format(
-    now: ReturnType<typeof performance.now>,
-    focus: boolean,
-  ): string | null;
+  format(now: ReturnType<typeof performance.now>): string | null;
   /** 'null' to never update (use 'onChange'). defaults to 12 fps */
   fps?: number | null;
   /** Subscribe to manual widget updates. Call `rerender` when needed. */
