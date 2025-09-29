@@ -63,7 +63,12 @@ export interface Node extends Ref {
 }
 
 export interface StartOptions {
+  value?: number | undefined | null;
   estimate?: number | undefined | null;
+  passive?: boolean | undefined | null;
+  showEstimate?: boolean | undefined | null;
+  maxHeight?: number | undefined | null;
+  sortChildren?: Node["sortChildren"] | undefined | null;
 }
 
 /** a valid `Node` without any output */
@@ -103,18 +108,18 @@ type Signal =
 
 function newNode(
   text: string,
-  { estimate }: StartOptions = {},
+  opts: StartOptions = {},
 ): [Internal, Node] {
   const state: Internal = {
     text,
-    value: 0,
-    estimate: estimate ?? 0,
-    showEstimate: true,
-    passive: false,
+    value: opts.value ?? 0,
+    estimate: opts.estimate ?? 0,
+    showEstimate: opts.showEstimate ?? true,
+    passive: opts.passive ?? false,
     logs: [],
     children: [],
     parent: null,
-    sortChildren: null,
+    sortChildren: opts.sortChildren ?? null,
     signal() {
       throw new Error("no signaler");
     },
@@ -225,7 +230,7 @@ function newNode(
   return [state, binding];
 }
 
-function format(now: number, list: Internal[]) {
+function formatProgress(now: number, list: Internal[]): string {
   let out = "";
   for (const top of list) {
     if (top.passive && top.children.length === 0) continue;
@@ -236,15 +241,19 @@ function format(now: number, list: Internal[]) {
 }
 
 /** These functions are used to test `lib/log/progress` */
-export const internals = {
-  node(text: string, props: Partial<Internal>, children: Internal[]): Internal {
+export namespace internals {
+  export function node(
+    text: string,
+    props: Partial<Internal>,
+    children: Internal[],
+  ): Internal {
     const [node] = newNode(text);
     Object.assign(node, props);
     node.children.push(...children);
     return node;
-  },
-  format,
-};
+  }
+  export const format = formatProgress;
+}
 
 const spinnerFps = 12.5;
 
@@ -313,7 +322,7 @@ function renderChildren(state: Internal, now: number, depth: boolean[]) {
  * which did ffmpeg handling. It is probably one of the coolest progress bars
  * ever imagined.
  */
-export function getUnicodeBar(progress: number, width: number) {
+export function getUnicodeBar(progress: number, width: number): string {
   if (progress >= 1) return fullBar.repeat(width);
   if (progress <= 0 || Number.isNaN(progress)) return " ".repeat(width);
 
@@ -352,7 +361,7 @@ export class Headless {
   }
 
   widget: log.Widget = {
-    format: (now) => format(now, this.active),
+    format: (now) => formatProgress(now, this.active),
     onChange: (
       rerender,
     ) => (this.#rerender = rerender, () => this.#rerender = null),

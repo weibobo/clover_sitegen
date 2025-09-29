@@ -128,4 +128,4 @@ export function debugAnsi(text: string): string {
   return text;
 }
 
-import * as self from "./ansi.ts";
+import * as self from "lib/log/ansi.ts";

@@ -32,7 +32,7 @@ export interface Frame {
 const regexV8Stack = /^\s*at .*(\S+:\d+|\(native\))/m;
 const regexLocation = /(.+?)(?::(\d+))?(?::(\d+))?$/;
 
-export function parse(error: Error): null | Frame[] {
+export function parse(error: Error): Frame[] | null {
   const stack = error?.stack;
   if (typeof stack === "string") {
     if (stack.match(regexV8Stack)) {
@@ -43,7 +43,7 @@ export function parse(error: Error): null | Frame[] {
   return null;
 }
 
-export function format(error: Error, colors = false) {
+export function format(error: Error, colors = false): string {
   const { name, message, stack: _, ...payload } = error;
 
   const headingLine = (colors ? ansi.fgRed : "") +
@@ -64,10 +64,9 @@ export function format(error: Error, colors = false) {
     frames = frames.filter((frame) =>
       frame.file !== "native" || ![
         "moduleEvaluation",
-        "moduleEvaluation",
         "loadAndEvaluateModule",
         "processTicksAndRejections",
-      ].includes(frame.fn)
+      ].includes(frame.fn ?? "")
     );
   }
   if (frames.length) {
@@ -77,7 +76,10 @@ export function format(error: Error, colors = false) {
   return headingLine + payloadLines + frameLines + "\n";
 }
 
-export function formatFrame({ fn, file, line, col }: Frame, colors: boolean) {
+export function formatFrame(
+  { fn, file, line, col }: Frame,
+  colors: boolean,
+): string {
   let out = "";
   if (file === "native") file = null;
   const internal = !file || file.startsWith("node:") ||
@@ -102,7 +104,7 @@ export function formatFrame({ fn, file, line, col }: Frame, colors: boolean) {
 
     if (colors) {
       if (root) {
-        const [pathTo, project, sub] = root;
+        const [pathTo, project] = root;
         out += ansi.dim + pathTo +
           ansi.mergeStyles(ansi.resetWeight + ansi.fgCyan) +
           project + ansi.fgReset;
@@ -312,7 +314,7 @@ function parseV8OrIe(stack: string): Frame[] {
         : locationParts[0];
 
       return {
-        fn: functionName,
+        fn: functionName ?? null,
         file: fileName,
         line: 0 | locationParts[1],
         col: 0 | locationParts[2],
@@ -322,8 +324,8 @@ function parseV8OrIe(stack: string): Frame[] {
 
 function parseJscOrSpidermonkey(stack: string): Frame[] {
   // Using string literal "\n" does not work in Safari.
-  return stack.split(/\n/g).map((source, i) => {
-    let fn = "";
+  return stack.split(/\n/g).map((source) => {
+    let fn: string | null = "";
     let file: string | null = null;
     let line: number | null = null;
     let col: number | null = null;

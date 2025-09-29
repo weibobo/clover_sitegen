@@ -1,16 +1,24 @@
 {
   "name": "@clo/lib",
+  "description": "",
   "version": "1.0.0",
   "license": "MIT",
   "exports": {
-    "./log": "./log.ts",
-    "./log/ansi": "./log/ansi.ts",
-    "./log/headless": "./log/headless.ts",
-    "./queue": "./queue.ts",
-    "./string": "./string.ts",
-    "./ts": "./ts.ts"
+    "./assert.ts": "./assert.ts",
+    "./log.ts": "./log.ts",
+    "./log/ansi.ts": "./log/ansi.ts",
+    "./log/headless.ts": "./log/headless.ts",
+    "./log/progress.ts": "./log/progress.ts",
+    "./log/stack.ts": "./log/stack.ts",
+    "./packaging.ts": "./packaging.ts",
+    "./queue.ts": "./queue.ts",
+    "./string.ts": "./string.ts",
+    "./ts.ts": "./ts.ts"
   },
   "imports": {
     "lib/": "./"
-  }
+  },
+  "exclude": [
+    "readme.npm.md"
+  ]
 }

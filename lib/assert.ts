@@ -8,7 +8,7 @@ export function ASSERT(condition: boolean, msg?: Message): asserts condition {
 }
 
 /** Assert that `nullable` is non-null, returning a non-nullable T */
-export function UNWRAP<T>(nullable: T | null | undefined, msg?: Message) {
+export function UNWRAP<T>(nullable: T | null | undefined, msg?: Message): T {
   if (nullable == null) {
     throw new Error(
       `Unexpected ${nullable}${msg ? `: ${messageToString(msg)}` : ""}`,
@@ -18,7 +18,7 @@ export function UNWRAP<T>(nullable: T | null | undefined, msg?: Message) {
 }
 
 /** Assert that `number` is not NaN */
-export function FINITE(number: number, msg?: Message) {
+export function FINITE(number: number, msg?: Message): number {
   if (Number.isNaN(number)) {
     throw new Error(`Unexpected NaN${msg ? `: ${messageToString(msg)}` : ""}`);
   }
