@@ -85,12 +85,7 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
     let next = Infinity;
     if (widgets[0]) {
       for (let w = 0, { length } = widgets; w < length; w += 1) {
-        const outText = UNWRAP(widgets[w]).format({
-          now: lastFlush,
-          columns,
-          rows,
-          colors: true,
-        });
+        const outText = UNWRAP(widgets[w]).format(lastFlush);
         if (!outText) {
           widgets.splice(w, 1);
           UNWRAP(internals.splice(w, 1)[0]).unsub?.();
@@ -331,4 +326,4 @@ import * as ts from "lib/ts.ts";
 import * as stack from "lib/log/stack.ts";
 import * as util from "node:util";
 import { UNWRAP } from "lib/assert.ts";
-import type * as log from "../log.ts";
+import type * as log from "lib/log.ts";

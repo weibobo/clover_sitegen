@@ -10,6 +10,10 @@ export function warn(...args: unknown[]) {
 export function error(...args: unknown[]) {
   globalLog.error(...args);
 }
+/** debugging */
+export function debug(...args: unknown[]) {
+  globalLog(...args);
+}
 
 export interface Scope {
   /** default call signature is informational scope */

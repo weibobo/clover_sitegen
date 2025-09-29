@@ -1,4 +1,5 @@
 .clover
 .env
+lib/dist-npm
 node_modules
 
