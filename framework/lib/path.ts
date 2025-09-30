@@ -17,6 +17,14 @@ export class Path {
     ));
   }
 
+  static createDirSync(...parts: string[]): Path;
+  static createDirSync(base: Path | string, ...more: string[]): Path;
+  static createDirSync(base: Path | string, ...more: string[]): Path {
+    const path = Path.resolve(base, ...more);
+    path.makeDirSync();
+    return path;
+  }
+
   /** For convenience, paths are deduplicated. */
   constructor(raw: string) {
     ASSERT(path.isAbsolute(raw));
@@ -174,8 +182,15 @@ export class Path {
     return fs.readdirSync(this.raw).map((sub) => this.join(sub));
   }
 
-  async readDir(): Promise<Array<Path>> {
-    return (await fs.readdir(this.raw)).map((sub) => this.join(sub));
+  async readDir(
+    { recursive }: { recursive?: boolean } = {},
+  ): Promise<Array<Path>> {
+    return (await fs.readdir(this.raw, { recursive }))
+      .map((sub) => this.join(sub));
+  }
+
+  async writeJsonFile(json: unknown) {
+    await fs.writeFile(this.raw, JSON.stringify(json));
   }
 
   static sep = path.sep;
@@ -194,3 +209,4 @@ import * as fs from "./fs.ts";
 import * as util from "node:util";
 import * as error from "./error.ts";
 import type { RmOptions } from "node:fs";
+import type { Serialized } from "./lru.ts";

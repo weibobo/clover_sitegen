@@ -157,7 +157,7 @@ export function resolveNode(r: State, node: unknown): ResolvedNode {
         return resolveNode(r, tag(props));
       } catch (e) {
         const { 4: src } = node;
-        if (e && typeof e === "object") (e as { src?: string }).src = src;
+        if (e && typeof e === "object") (e as { src?: string }).src ??= src;
         throw e;
       } finally {
         current = null;
@@ -222,19 +222,30 @@ function stringifyElement(element: ResolvedElement) {
       default:
         attr = `${prop}=${quoteIfNeeded(escapeAttribute(String(value)))}`;
         break;
-      case "className":
-      // Legacy React Compat
-      case "class":
-        attr = `class=${
-          quoteIfNeeded(escapeAttribute(clsx(value as ClsxInput)))
-        }`;
+      case "className": // Legacy React Compat
+      case "class": {
+        const str = clsx(value as ClsxInput);
+        if (!str) continue;
+        attr = `class=${quoteIfNeeded(escapeAttribute(str))}`;
         break;
+      }
+      case "style": {
+        const str = typeof value === "string"
+          ? value
+          : Object.entries(value).map((kv) => kv.join(":")).join(";");
+        if (!str) continue;
+        attr = `style=${quoteIfNeeded(escapeAttribute(str))}`;
+        break;
+      }
       case "htmlFor":
         throw new Error("Do not use the `htmlFor` attribute. Use `for`");
+      case "dangerouslySetInnerHTML":
+        throw new Error(
+          "Do not use the `dangerouslySetInnerHTML` attribute. Use `render.raw()`",
+        );
       // Do not process these
       case "children":
       case "ref":
-      case "dangerouslySetInnerHTML":
       case "key":
         continue;
     }

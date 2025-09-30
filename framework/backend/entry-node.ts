@@ -1,4 +1,3 @@
-import "@paperclover/console/inject";
 import "#debug";
 
 const app = require(globalThis.CLOVER_SERVER_ENTRY ?? process.argv[2]);

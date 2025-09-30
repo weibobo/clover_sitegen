@@ -23,34 +23,35 @@ export const defaultExtraOptions = [
 
 export interface SpawnOptions {
   args: string[];
-  title: string;
   rsync?: string;
-  progress?: Progress;
+  progress: progress.Node;
   cwd: string;
 }
 
 export async function spawn(options: SpawnOptions) {
-  const { rsync = "rsync", args, title, cwd } = options;
+  const { rsync = "rsync", args, cwd } = options;
+  using node = options.progress;
   const proc = child_process.spawn(rsync, [...defaultExtraOptions, ...args], {
     stdio: ["ignore", "pipe", "pipe"],
     cwd,
   });
   const parser = new Parse();
-  const bar = options.progress ?? new Progress({ text: title });
   let running = true;
 
   const stdoutSplitter = readline.createInterface({ input: proc.stdout });
   const stderrSplitter = readline.createInterface({ input: proc.stderr });
+
+  const title = node.text;
 
   const handleLine = (line: string) => {
     const result = parser.onLine(line);
     if (result.kind === "ignore") {
       return;
     } else if (result.kind === "log") {
-      console[result.level](result.message);
+      node.log[result.level](result.message);
     } else if (result.kind === "count") {
       if (!running) return;
-      bar.text = `${result.files} files...`;
+      node.text = `${title} (${result.files} files...)`;
     } else if (result.kind === "progress") {
       if (!running) return;
       const {
@@ -61,8 +62,8 @@ export async function spawn(options: SpawnOptions) {
         currentFile,
         speed,
       } = result;
-      bar.value = transferNumber;
-      bar.total = totalFiles;
+      node.value = transferNumber;
+      node.estimate = totalFiles;
       const extras = [
         formatSize(bytesTransferred),
         (totalFiles > filesToCheck)
@@ -73,8 +74,8 @@ export async function spawn(options: SpawnOptions) {
       const fileName = currentFile.length > 20
         ? `${currentFile.slice(0, 3)}..${currentFile.slice(-15)}`
         : currentFile;
-      bar.text = `[${transferNumber}/${totalFiles}] ${fileName} ${
-        extras.length > 0 ? `(${extras})` : ""
+      node.text = `${title} - ${fileName}${
+        extras.length > 0 ? `( ${extras})` : ""
       }`;
     } else result satisfies never;
   };
@@ -90,10 +91,8 @@ export async function spawn(options: SpawnOptions) {
     e.args = [rsync, ...args].join(" ");
     e.code = code;
     e.signal = signal;
-    bar.error(e.message);
     return e;
   }
-  bar.success(title);
 }
 
 export class Parse {
@@ -184,5 +183,5 @@ export class Parse {
 import * as child_process from "node:child_process";
 import * as readline from "node:readline";
 import events from "node:events";
-import { Progress } from "@paperclover/console/Progress";
+import * as progress from "lib/log/progress.ts";
 import { formatSize } from "@/file-viewer/format.ts";

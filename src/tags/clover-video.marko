@@ -1,0 +1,57 @@
+import "./clover-video.css";
+
+export interface Input {
+  file: MediaFile | string;
+  poster?: MediaFile | string;
+  header?: Marko.AttrTag<{ content: Marko.Body }>;
+}
+
+<const/{ header } = input />
+<const/file = typeof UNWRAP(input.file) === 'object'
+  ? input.file
+  : UNWRAP(MediaFile.getByPath(input.file), `No file ${JSON.stringify(input.file)}`) />
+<const/poster = input.poster
+  ? typeof input.poster === 'object'
+    ? input.poster
+    : UNWRAP(MediaFile.getByPath(input.poster), `No file ${JSON.stringify(input.poster)}`)
+  : null />
+
+<const/{ width, height } = file.parseDimensions() />
+
+<figure.clover-video>
+  <figcaption>
+    <if=header><${header.content}/></><else>
+      ${file.basename}
+    </else>
+  </figcaption>
+  <div.stack style=`aspect-ratio:${width}/${height}`>
+    <video
+      data-src=file.path
+      width=1920
+      height=1080
+      poster=poster ? `/file${poster.path}` : null
+    />
+    <noscript.fallback>
+      <h2>scripting disabled!</h2>
+      <p>
+        to play this video, JavaScript must be enabled in your
+        browser. the default video playback behavior is not enabled here
+        as it results in a worse experience on slower internet
+        connections, and <a href="http://caniuse.com/mpeg-dash">MPEG-DASH
+        streaming is not natively supported in any browser</a> without JavaScript.
+      </p>
+      <p>
+        since disabling JavaScript is not the default in any browser,
+        you likely wanted to download the raw video file anyways.
+        those links are available below, but note that you will need
+        an AV1-compatible video player, such as VLC Media Player or
+        QuickTime Player (M3 chip or newer)
+      </p>
+    </noscript>
+  </div>
+</figure>
+
+client import "./clover-video.client.ts";
+
+import { MediaFile } from "@/file-viewer/models/MediaFile.ts";
+

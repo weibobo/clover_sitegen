@@ -112,9 +112,8 @@ export function isIgnoredSource(source: string) {
 }
 
 import * as esbuild from "esbuild";
-import * as string from "#sitegen/string";
+import * as string from "lib/string.ts";
 import * as path from "node:path";
 import * as fs from "#sitegen/fs";
-import * as incr from "./incremental.ts";
 import * as hot from "./hot.ts";
 import { markoCache } from "./marko.ts";

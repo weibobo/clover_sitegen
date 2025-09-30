@@ -63,7 +63,6 @@ export function work<I, O>(
     const io = new Io(key, p);
     jobs += 1;
     newKeys += 1;
-    await timers.setTimeout(200);
     try {
       const value = await job(io, input as I);
       validateSerializable(value, "");
@@ -103,7 +102,7 @@ export async function compile<T>(
   p: progress.Ref = progress,
 ) {
   ASSERT(!running, `Cannot run twice at the same time.`);
-  const node = p.start("sitegen!");
+  using node = p.start("sitegen!");
   try {
     running = true;
     ASSERT(jobs === 0);

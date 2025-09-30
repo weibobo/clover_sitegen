@@ -7,11 +7,11 @@ interface BodyContentObject {
   content: ServerRenderer;
 }
 
-export const createTemplate = (
-  templateId: string,
-  renderer: ServerRenderer,
+export const _template: typeof marko._template = (
+  templateId,
+  renderer,
 ) => {
-  const { render: renderFn } = marko.createTemplate(templateId, renderer);
+  const { render: renderFn } = marko._template(templateId, renderer);
   function wrap(props: Record<string, unknown>, n: number) {
     // Marko Custom Tags
     const cloverAsyncMarker = { isAsync: false };
@@ -27,21 +27,22 @@ export const createTemplate = (
       return markoResult.then(render.raw);
     }
     const rr = markoResult.toString();
+    console.log({ rr });
     return render.raw(rr);
   }
-  wrap.render = render;
+  wrap.render = renderFn;
   wrap.unwrapped = renderer;
-  return wrap;
+  return wrap as unknown as Template;
 };
 
-export const dynamicTag = (
-  scopeId: number,
-  accessor: Accessor,
-  tag: unknown | string | ServerRenderer | BodyContentObject,
-  inputOrArgs: unknown,
-  content?: (() => void) | 0,
-  inputIsArgs?: 1,
-  serializeReason?: 1 | 0,
+export const _dynamic_tag: typeof marko._dynamic_tag = (
+  scopeId,
+  accessor,
+  tag,
+  inputOrArgs,
+  content,
+  inputIsArgs,
+  serializeReason,
 ) => {
   if (typeof tag === "function") {
     clover: {
@@ -73,20 +74,20 @@ export const dynamicTag = (
           (r.rejections ??= []).push(...rejections);
           return reject(new Error("Render had errors"));
         };
-        marko.fork(
+        marko._await(
           scopeId,
           accessor,
           promise,
-          (string: string) => marko.write(string),
+          (string: string) => marko._html(string),
           0,
         );
       } else {
-        marko.write(render.stringifyNode(resolved));
+        marko._html(render.stringifyNode(resolved));
       }
       return;
     }
   }
-  return marko.dynamicTag(
+  return marko._dynamic_tag(
     scopeId,
     accessor,
     tag,
@@ -97,19 +98,19 @@ export const dynamicTag = (
   );
 };
 
-export function fork(
-  scopeId: number,
-  accessor: Accessor,
-  promise: Promise<unknown>,
-  callback: (data: unknown) => void,
-  serializeMarker?: 0 | 1,
-) {
+export const _await: typeof marko._await = (
+  scopeId,
+  accessor,
+  promise,
+  callback,
+  serializeMarker,
+) => {
   const marker = marko.$global().cloverAsyncMarker as Async;
   marker.isAsync = true;
-  marko.fork(scopeId, accessor, promise, callback, serializeMarker);
-}
+  marko._await(scopeId, accessor, promise, callback, serializeMarker);
+};
 
-export function escapeXML(input: unknown) {
+export function _escape(input: unknown) {
   // The rationale of this check is that the default toString method
   // creating `[object Object]` is universally useless to any end user.
   if (
@@ -126,7 +127,7 @@ export function escapeXML(input: unknown) {
         `To emit a literal '${input}', use \${String(value)}`,
     );
   }
-  return marko.escapeXML(input);
+  return marko._escape(input);
 }
 
 interface Async {
@@ -135,5 +136,5 @@ interface Async {
 
 import * as render from "#engine/render";
 import type { ServerRenderer } from "marko/html/template";
-import { type Accessor } from "marko/common/types";
+import type { Template } from "marko/common/types";
 import * as marko from "#marko/html";

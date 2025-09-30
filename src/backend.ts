@@ -1,11 +1,11 @@
 // This is the main file for paperclover.net's server.
 const app = new Hono();
-const logHttp = console.scoped("http", { color: "magenta" });
+const console = log.scoped("http");
 
 // Middleware
 app.use(trimTrailingSlash());
 app.use(removeDuplicateSlashes);
-app.use(logger((msg) => msg.startsWith("-->") && logHttp(msg.slice(4))));
+app.use(logger((msg) => msg.startsWith("-->") && console.info(msg.slice(4))));
 app.use(admin.middleware);
 
 // Backends
@@ -52,4 +52,4 @@ import { logger } from "hono/logger";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import * as assets from "#sitegen/assets";
 import * as admin from "./admin.ts";
-import * as console from "@paperclover/console";
+import * as log from "lib/log.ts";

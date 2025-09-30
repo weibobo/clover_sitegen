@@ -302,7 +302,10 @@ export function logger(env: LoggerOptions): log.Scope {
   function scoped(name: string): log.Scope {
     const formatted = name ? name + colon : name;
     const fn = logFn.bind(null, formatted, 0) as Partial<log.Scope>;
+    // TODO: repair
     fn.info = fn as log.Scope["info"];
+    fn.debug = fn as log.Scope["info"];
+    fn.log = fn as log.Scope["info"];
     fn.warn = logFn.bind(null, formatted, 1);
     fn.error = logFn.bind(null, formatted, 2);
     fn.scoped = createSubScope;

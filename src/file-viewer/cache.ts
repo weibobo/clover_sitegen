@@ -17,7 +17,7 @@
 // objects given by node:fs/node:http streams -- which are re-allocated for
 // every read -- are weakly held when written and reused when reading. this
 // somewhat avoids file reads in concurrent access situations.
-const log = console.scoped("cache");
+const console = log.scoped("cache");
 
 export type Source =
   | "local" // local mode
@@ -94,6 +94,7 @@ export interface Options {
   file: MediaFile;
   /** If set, fetches the derived asset instead. */
   derived: string | null;
+  hash: string;
   start: number;
   /** exclusive. ex: [10, 30] skips ten bytes then grabs 20 */
   end: number;
@@ -106,13 +107,13 @@ export interface Options {
  * `null` if a derived asset does not exist
  */
 export async function read(
-  { file, derived, start, end, noWrite, localOnly }: Options,
+  { file, derived, hash, start, end, noWrite, localOnly }: Options,
 ): Promise<{ stream: ReadableStream; src: Source; size: number } | null> {
   const rel = derived ? `${file.path}$/${derived}` : file.path;
 
   // Serve from local network share if it is mounted.
   const localFile = derived
-    ? derivedFileRoot?.join(file.hash, derived)
+    ? derivedFileRoot?.join(derived)
     : rawFileRoot?.join(file.path);
   if (localFile) {
     local: {
@@ -128,7 +129,7 @@ export async function read(
       }
       const fileStream = await readStream(localFile, { start, end });
       if (!fileStream) break local;
-      log(`from local: ${rel}`);
+      console.info(`from local: ${rel} ` + localFile);
       return {
         stream: stream.Readable.toWeb(fileStream),
         size,
@@ -138,10 +139,6 @@ export async function read(
   }
 
   if (!localOnly) return null;
-
-  const key = derived
-    ? crypto.createHash("sha1").update(file.hash + derived).digest("hex")
-    : file.hash;
 
   // Disk cache
   const diskPath = diskCacheRoot.join(key);
@@ -156,7 +153,7 @@ export async function read(
     });
     if (diskStream) {
       const isPending = diskFile.written.value !== diskFile.size;
-      log(`from ${isPending ? "pending " : ""}disk cache: ${rel}`);
+      console.info(`from ${isPending ? "pending " : ""}disk cache: ${rel}`);
       return {
         stream: stream.Readable.toWeb(diskStream),
         src: isPending ? "pending" : "hit",
@@ -173,10 +170,10 @@ export async function read(
   {
     let promise = parallelRequests.get(url);
     if (promise) {
-      log(`from other response: ${rel}`);
+      console.info(`from other response: ${rel}`);
       response = await promise;
     } else {
-      log(`cache miss: ${rel}`);
+      console.info(`cache miss: ${rel}`);
       promise = httpGet(url, {
         headers: token ? { Authorization: token } : {},
       });
@@ -197,18 +194,18 @@ export async function read(
 
   // Do not cache large assets
   if (size > 1_000_000_000) {
-    log(`skipping disk cache due to large asset: ${rel}`);
+    console.info(`skipping disk cache due to large asset: ${rel}`);
     return { stream: stream.Readable.toWeb(response), size, src: "ignored" };
   }
   // Bail out of the disk cache if it is contended
   if (diskCache.unlockedCapacity < size) {
-    log(`skipping disk cache due to contention: ${rel}`);
+    console.info(`skipping disk cache due to contention: ${rel}`);
     return { stream: stream.Readable.toWeb(response), size, src: "contended" };
   }
   // IPs which request too many cache misses are temporarily
   // banned from writing into the disk cache to avoid abuse.
   if (noWrite) {
-    log(`skipping disk cache due to config: ${rel}`);
+    console.info(`skipping disk cache due to config: ${rel}`);
     return { stream: stream.Readable.toWeb(response), size, src: "ratelimit" };
   }
 
@@ -273,7 +270,7 @@ function openDiskCache() {
   const index = split.indexOf(".clover");
   return index === -1
     ? Path.createDirSync(clover, fileCache)
-    : Path.createDirSync(...split.slice(0, index + 1), fileCache);
+    : Path.createDirSync(split.slice(0, index + 1).join(Path.sep), fileCache);
 }
 
 function writeDiskCache() {
@@ -284,7 +281,9 @@ function writeDiskCache() {
     },
   });
   diskCacheState.writeJsonFile(serialized)
-    .catch(() => {});
+    .catch((err) =>
+      console.error(`Failed to write ${diskCacheState.relative()}:`, err)
+    );
 }
 
 async function getHandle(path: Path, flag: string, unlockOnFail?: Disposable) {
@@ -404,7 +403,7 @@ async function readStream(path: Path, opts: ReadStreamOptions) {
   }
 
   let closed = false;
-  return fs.createReadStream(path.raw, {
+  return fs.createReadStream(path.toString(), {
     fd: handle.fd,
     start: opts?.start ?? 0,
     end: opts?.end ?? Infinity,
@@ -433,7 +432,7 @@ async function writeStream(
   let closed = false;
 
   const { memory, written } = file;
-  const writer = fs.createWriteStream(path.raw, {
+  const writer = fs.createWriteStream(path.toString(), {
     start: 0,
     fd: handle.fd,
     fs: {
@@ -480,7 +479,6 @@ async function writeStream(
   return writer;
 }
 
-import * as console from "@paperclover/console";
 import * as util from "node:util";
 import * as fsCallbacks from "node:fs";
 import * as fs from "#sitegen/fs";
@@ -491,6 +489,7 @@ import * as crypto from "node:crypto";
 import * as http from "node:http";
 import * as https from "node:https";
 import * as paths from "./paths.ts";
+import * as log from "lib/log.ts";
 import { MediaFile } from "./models/MediaFile.ts";
 import type { ReadableStream } from "node:stream/web";
 import { Lru } from "#sitegen/lru";

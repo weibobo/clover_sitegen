@@ -45,6 +45,10 @@ export interface Node extends Ref {
    * there are no children.
    */
   passive: boolean;
+  /**
+   * reactive, default `false`. when true, this progress item is hidden
+   */
+  hidden: boolean;
   /** reactive. null means decide based on nested depth + terminal height */
   maxHeight: null | number;
   /** reactive. specify sorting for children */
@@ -66,6 +70,7 @@ export interface StartOptions {
   value?: number | undefined | null;
   estimate?: number | undefined | null;
   passive?: boolean | undefined | null;
+  hidden?: boolean | undefined | null;
   showEstimate?: boolean | undefined | null;
   maxHeight?: number | undefined | null;
   sortChildren?: Node["sortChildren"] | undefined | null;
@@ -89,6 +94,7 @@ export type SortNode =
     | "value"
     | "estimate"
     | "passive"
+    | "hidden"
     | "showEstimate"
     | "sortChildren"
   >
@@ -103,7 +109,7 @@ export interface Internal extends SortNode {
 
 type Signal =
   | "draw"
-  | { type: "end"; title: string; logs: string[] }
+  | { type: "end"; title: string; logs: string[]; state: Internal }
   | { type: "line"; line: string };
 
 function newNode(
@@ -116,6 +122,7 @@ function newNode(
     estimate: opts.estimate ?? 0,
     showEstimate: opts.showEstimate ?? true,
     passive: opts.passive ?? false,
+    hidden: opts.hidden ?? false,
     logs: [],
     children: [],
     parent: null,
@@ -127,17 +134,18 @@ function newNode(
   let detached = false;
   function end() {
     if (detached) return;
-    if (!state.parent) return;
-    const i = state.parent.children.indexOf(state);
-    if (i === -1) return;
     let title = state.text;
-    let p: Internal | null = state;
-    while (p = p.parent) title = p.text + " / " + title;
-    state.signal({ type: "end", title, logs: state.logs });
+    if (state.parent) {
+      const i = state.parent.children.indexOf(state);
+      ASSERT(i !== -1);
+      let p: Internal | null = state;
+      while (p = p.parent) title = p.text + " / " + title;
+      state.parent.children.splice(i, 1);
+      state.parent = null;
+      detached = true;
+    }
+    state.signal({ type: "end", title, logs: state.logs, state });
     state.logs = [];
-    state.parent.children.splice(i, 1);
-    state.parent = null;
-    detached = true;
   }
   function mutate() {
     const { parent } = state;
@@ -197,6 +205,13 @@ function newNode(
     },
     set passive(value) {
       state.passive = value;
+      mutate();
+    },
+    get hidden() {
+      return state.hidden;
+    },
+    set hidden(value) {
+      state.hidden = value;
       mutate();
     },
     maxHeight: null,
@@ -284,7 +299,9 @@ function renderMainLine(state: Internal, now: number, depth: number) {
 }
 
 function hasChildren(states: Internal): boolean {
-  return states.children.some((x) => !x.passive || hasChildren(x));
+  return states.children.some((x) =>
+    !x.hidden && (!x.passive || hasChildren(x))
+  );
 }
 
 function renderChildren(state: Internal, now: number, depth: boolean[]) {
@@ -292,7 +309,9 @@ function renderChildren(state: Internal, now: number, depth: boolean[]) {
   let truncated = 0;
   let out = "";
   let { children } = state;
-  children = children.filter((x) => !x.passive || hasChildren(x));
+  children = children.filter((x) =>
+    !x.hidden && (!x.passive || hasChildren(x))
+  );
   if (children.length === 0) return "";
   for (let i = 0, { length } = children; i < length; i += 1) {
     const child = UNWRAP(children[i]);
@@ -376,7 +395,12 @@ export class Headless {
     if (msg === "draw") this.#rerender?.();
     else if (msg.type === "line") this.env.writeLine(msg.line);
     else if (msg.type === "end") {
-      if (msg.logs.length === 0) return;
+      const indexOfActive = this.active.indexOf(msg.state);
+      if (indexOfActive !== -1) this.active.splice(indexOfActive, 1);
+      if (msg.logs.length === 0) {
+        this.#rerender?.();
+        return;
+      }
       const { logs } = msg;
       const count = `${logs.length} line${logs.length === 1 ? "" : "s"}`;
       const header = `[${count} from ${msg.title}]`;

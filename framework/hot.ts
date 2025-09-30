@@ -153,6 +153,7 @@ export function loadEsbuildCode(
     jsxDev: true,
     sourcefile: filepath,
     sourcemap: "inline",
+    sourceRoot: "/",
   }).code;
   return module._compile(src, filepath, "commonjs");
 }

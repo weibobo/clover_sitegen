@@ -2,9 +2,9 @@
 
 const debounceMilliseconds = 25;
 
-let subprocess: child_process.ChildProcess | null = null;
+let server: child_process.ChildProcess | null = null;
 process.on("beforeExit", () => {
-  subprocess?.removeListener("close", onSubprocessClose);
+  server?.removeListener("close", onSubprocessClose);
 });
 
 let watch: Watch;
@@ -17,21 +17,20 @@ export async function main() {
 }
 
 function serve() {
-  if (subprocess) {
-    subprocess.removeListener("close", onSubprocessClose);
-    subprocess.kill();
+  if (server) {
+    server.removeListener("close", onSubprocessClose);
+    server.kill();
   }
-  subprocess = child_process.fork(".clover/o/backend.js", [
-    "--development",
-  ], {
+  server = subprocess.fork({
+    cmd: [".clover/o/backend.js", "--development"],
     stdio: "inherit",
     execArgv: ["--no-warnings"],
   });
-  subprocess.on("close", onSubprocessClose);
+  server.on("close", onSubprocessClose);
 }
 
 function onSubprocessClose(code: number | null, signal: string | null) {
-  subprocess = null;
+  server = null;
   const status = code != null ? `code ${code}` : `signal ${signal}`;
   console.error(`Backend process exited with ${status}`);
 }
@@ -50,10 +49,10 @@ async function rebuild(files: string[]) {
     for (const file of removeWatch) watch.remove(file);
     watch.add(...watchFiles);
     // Restart the server if it was changed or not running.
-    if (!subprocess || newOutputs.includes("backend.js")) {
+    if (!server || newOutputs.includes("backend.js")) {
       serve();
-    } else if (subprocess && newAssets) {
-      subprocess.send({ type: "clover.assets.reload" });
+    } else if (server && newAssets) {
+      server.send({ type: "clover.assets.reload" });
     }
   }).catch((err) => {
     console.error(util.inspect(err));
@@ -167,10 +166,8 @@ class Watch {
 }
 
 import * as fs from "node:fs";
-import { withSpinner } from "@paperclover/console/Spinner";
 import * as generate from "./generate.ts";
 import * as incr from "./incremental.ts";
 import * as path from "node:path";
 import * as util from "node:util";
-import * as hot from "./hot.ts";
-import * as child_process from "node:child_process";
+import * as subprocess from "#sitegen/subprocess";

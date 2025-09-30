@@ -1,29 +1,28 @@
 {
   "type": "module",
   "dependencies": {
-    "@hono/node-server": "^1.14.3",
-    "@mdx-js/mdx": "^3.1.0",
-    "@paperclover/console": "git+https://git.paperclover.net/clo/console.git",
-    "blurhash": "^2.0.5",
-    "codemirror": "^6.0.1",
-    "devalue": "^5.1.1",
-    "esbuild": "^0.25.5",
-    "hls.js": "^1.6.5",
-    "hono": "^4.7.11",
+    "@hono/node-server": "1.14.3",
+    "@mdx-js/mdx": "3.1.0",
+    "codemirror": "6.0.1",
+    "dashjs": "^5.0.3",
+    "devalue": "^5.3.2",
+    "esbuild": "0.25.5",
+    "hls.js": "1.6.5",
+    "hono": "4.9.9",
     "lib": "file:lib",
-    "marko": "^6.0.20",
-    "msgpackr": "^1.11.5",
-    "puppeteer": "^24.10.1",
-    "sharp": "^0.34.2",
-    "source-map-support": "^0.5.21",
-    "ts-to-jsdoc": "^2.4.0",
-    "unique-names-generator": "^4.7.1",
-    "vscode-oniguruma": "^2.0.1",
-    "vscode-textmate": "^9.2.0"
+    "marko": "6.0.82",
+    "msgpackr": "1.11.5",
+    "puppeteer": "24.23.0",
+    "sharp": "0.34.2",
+    "source-map-support": "0.5.21",
+    "ts-to-jsdoc": "2.4.0",
+    "unique-names-generator": "4.7.1",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.2.0"
   },
   "devDependencies": {
-    "@types/node": "^24.0.10",
-    "typescript": "^5.8.3"
+    "@types/node": "24.0.10",
+    "typescript": "5.8.3"
   },
   "imports": {
     "#backend": "./src/backend.ts",
