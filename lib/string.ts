@@ -1,3 +1,8 @@
+/** Escape a value for use in a regular expression. */
+export function escapeRegExp(unsafeText: string) {
+  return unsafeText.replace(/[\$\\]/g, "\\$&");
+}
+
 // TODO: this function is not benchmarked
 export function countNewlines(str: string): number {
   let count = 0;

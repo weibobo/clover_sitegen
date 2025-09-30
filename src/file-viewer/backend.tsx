@@ -18,8 +18,12 @@ app.get("/file/*", async (c, next) => {
 
   let rawFilePath = c.req.path.slice(5) || "/";
 
+  let derivedKey = "";
+  if (rawFilePath.includes(":/")) {
+    [rawFilePath, derivedKey] = rawFilePath.split(":/") as [string, string];
+  }
   // The web file viewer sends urls suffixed with $partial to get HTML partials.
-  if (rawFilePath.endsWith("$partial")) {
+  if (!derivedKey && rawFilePath.endsWith("$partial")) {
     return getPartialPage(c, rawFilePath.slice(0, -"$partial".length));
   }
 
@@ -72,23 +76,25 @@ app.get("/file/*", async (c, next) => {
   }
   const download = viewMode === "download";
 
-  const etag = file.hash;
-  // const filePath = file.path;
-  const size = file.size;
+  // Grab a derived asset if that was requested.
+  let { hash, size, date } = file;
+  if (derivedKey) {
+    const entry = derived.get(file, derivedKey);
+    if (entry) {
+      ({ hash, size, date, path: derivedKey } = entry);
+    } else {
+      return next();
+    }
+  }
+  const etag = `"${hash}"`;
 
-  //let encoding = decideEncoding(c.req.header("Accept-Encoding"));
-
-  // let sizeHeader = encoding === "raw"
-  //   ? expectedSize
-  //   // Size cannot be known because of compression modes
-  //   : undefined;
-  //
   const headers = new Headers({
     Vary: "Accept-Encoding, Accept",
-    "Content-Type": contentTypeFor(file.path),
+    "Content-Type": contentTypeFor(derivedKey || file.path),
     "Content-Length": size.toString(),
-    ETag: file.hash,
-    "Last-Modified": file.date.toUTCString(),
+    ETag: etag,
+    "Last-Modified": date.toUTCString(),
+    "Accept-Ranges": "bytes",
   });
   if (download) {
     headers.set(
@@ -110,15 +116,8 @@ app.get("/file/*", async (c, next) => {
     }
   }
 
-  // Head
-  if (c.req.method === "HEAD") {
-    c.res = new Response(null, { headers });
-    return;
-  }
-
-  // Prevalidate range requests
+  let status = 200;
   let rangeHeader = c.req.header("Range") ?? null;
-
   const ifRangeHeader = c.req.header("If-Range");
   if (ifRangeHeader && ifRangeOutdated(file, ifRangeHeader)) {
     // > If the condition is not fulfilled, the full resource is
@@ -126,70 +125,56 @@ app.get("/file/*", async (c, next) => {
     rangeHeader = null;
   }
 
-  const found = await cache.read(filePath);
-  // foundFile = await cache.read(filePath, encoding, {
-  //   start: rangeHeader ? rangeHeader[0] : 0,
-  //   end: rangeHeader ? rangeHeader[1] : Infinity,
-  // });
-  // const [streamOrBuffer, actualEncoding, src] = foundFile;
-  // encoding = actualEncoding;
-  //
-  // // Range requests
-  // // https://developer.mozilla.org/en-US/docs/Web/HTTP/Range_requests
-  // // Compression is skipped because it's a confusing, but solvable problem.
-  // // See https://stackoverflow.com/questions/33947562/is-it-possible-to-send-http-response-using-gzip-and-byte-ranges-at-the-same-time
-  // if (rangeHeader) {
-  //   const ranges = parseRange(rangeHeader, file.size);
-  //   // TODO: multiple ranges
-  //   if (ranges && ranges.length === 1) {
-  //     return (c.res = handleRanges(ranges, file, streamOrBuffer, download));
-  //   }
-  // }
-  //
-  // // Respond in a streaming fashion
-  // c.res = new Response(streamOrBuffer, {
-  //   headers: {
-  //     ...fileHeaders(file, download, sizeHeader),
-  //     ...(encoding !== "raw" && {
-  //       "Content-Encoding": encoding,
-  //     }),
-  //     "X-Cache": src,
-  //   },
-  // });
-});
+  let start = 0;
+  let end = Infinity;
 
-app.get("/canvas/:script", async (c, next) => {
-  const script = c.req.param("script");
-  if (!hasAsset(`/js/canvas/${script}.js`)) {
-    return next();
+  // Range requests
+  // https://developer.mozilla.org/en-US/docs/Web/HTTP/Range_requests
+  if (rangeHeader) {
+    const ranges = parseRange(rangeHeader, file.size);
+    if (ranges?.[0] && ranges.length === 1) {
+      start = ranges[0][0];
+      end = ranges[0][1];
+
+      status = 206;
+      headers.set(
+        "Content-Range",
+        `bytes ${ranges[0][0]}-${ranges[0][1]}/${file.size}`,
+      );
+      headers.delete("Content-Length");
+    } else {
+      // multi-ranges are not supported
+      // it could be done by calling `cache.read` multiple times.
+    }
   }
-  return view.serve(c, "file-viewer/canvas", {
-    script,
+
+  // Head
+  if (c.req.method === "HEAD") {
+    c.res = new Response(null, { headers, status });
+    return;
+  }
+
+  const found = await cache.read({
+    file,
+    hash,
+    derived: derivedKey,
+    start,
+    end,
+  });
+  if (!found) {
+    return Response.json({
+      error: "localOnly is enabled and this file is not available",
+    }, 500);
+  }
+  if (status === 200) {
+    headers.set("Content-Length", found.size.toString());
+  }
+  headers.set("Cache-Status", found.src);
+  c.res = new Response(found.stream as ReadableStream, {
+    headers,
+    status,
   });
 });
-
-function decideEncoding(encodings: string | undefined): CompressionFormat {
-  if (encodings?.includes("zstd")) return "zstd";
-  if (encodings?.includes("gzip")) return "gzip";
-  return "raw";
-}
-
-function fileHeaders(
-  file: MediaFile,
-  download: boolean,
-  size: number | undefined = file.size,
-) {
-  return {
-    Vary: "Accept-Encoding, Accept",
-    "Content-Type": contentTypeFor(file.path),
-    "Content-Length": size.toString(),
-    ETag: file.hash,
-    "Last-Modified": file.date.toUTCString(),
-    ...(download && {
-      "Content-Disposition": `attachment; filename="${file.basename}"`,
-    }),
-  };
-}
 
 function ifRangeOutdated(file: MediaFile, ifRangeHeader: string) {
   // etag
@@ -205,6 +190,7 @@ type Ranges = Array<[start: number, end: number]>;
 
 function parseRange(rangeHeader: string, fileSize: number): Ranges | null {
   const [unit, ranges] = rangeHeader.split("=");
+  if (!ranges) return null;
   if (unit !== "bytes") return null;
 
   const result: Array<[start: number, end: number]> = [];
@@ -212,8 +198,8 @@ function parseRange(rangeHeader: string, fileSize: number): Ranges | null {
 
   for (const range of rangeParts) {
     const split = range.split("-");
-    if (split.length !== 2) return null;
     const [start, end] = split;
+    if (!start || !end) return null;
     if (start === "" && end === "") return null;
     const parsedRange: [number, number] = [
       start === "" ? fileSize - +end : +start,
@@ -225,7 +211,7 @@ function parseRange(rangeHeader: string, fileSize: number): Ranges | null {
   // Validate that ranges do not intersect
   result.sort((a, b) => a[0] - b[0]);
   for (let i = 1; i < result.length; i++) {
-    if (result[i][0] <= result[i - 1][1]) {
+    if (UNWRAP(result[i])[0] <= UNWRAP(result[i - 1])[1]) {
       return null;
     }
   }
@@ -233,94 +219,6 @@ function parseRange(rangeHeader: string, fileSize: number): Ranges | null {
   return result;
 }
 
-function handleRanges(
-  ranges: Ranges,
-  file: MediaFile,
-  streamOrBuffer: ReadableStream | Buffer,
-  download: boolean,
-): Response {
-  // TODO: multiple ranges
-  const rangeSize = ranges.reduce((a, b) => a + (b[1] - b[0] + 1), 0);
-  const rangeBody = streamOrBuffer instanceof ReadableStream
-    ? applySingleRangeToStream(streamOrBuffer, ranges)
-    : applyRangesToBuffer(streamOrBuffer, ranges, rangeSize);
-  return new Response(rangeBody, {
-    status: 206,
-    headers: {
-      ...fileHeaders(file, download, rangeSize),
-      "Content-Range": `bytes ${ranges[0][0]}-${ranges[0][1]}/${file.size}`,
-    },
-  });
-}
-
-function applyRangesToBuffer(
-  buffer: Buffer,
-  ranges: Ranges,
-  rangeSize: number,
-): Uint8Array {
-  const result = new Uint8Array(rangeSize);
-  let offset = 0;
-  for (const [start, end] of ranges) {
-    result.set(buffer.subarray(start, end + 1), offset);
-    offset += end - start + 1;
-  }
-  return result;
-}
-
-function applySingleRangeToStream(
-  stream: ReadableStream,
-  ranges: Ranges,
-): ReadableStream {
-  let reader: ReadableStreamDefaultReader<Uint8Array>;
-  let position = 0;
-  const [start, end] = ranges[0];
-  return new ReadableStream({
-    async start(controller) {
-      reader = stream.getReader();
-      try {
-        while (position <= end) {
-          const { done, value } = await reader.read();
-
-          if (done) {
-            controller.close();
-            return;
-          }
-
-          const buffer = new Uint8Array(value);
-
-          const bufferStart = position;
-          const bufferEnd = position + buffer.length - 1;
-
-          position += buffer.length;
-
-          if (bufferEnd < start) {
-            continue;
-          }
-
-          if (bufferStart > end) {
-            break;
-          }
-
-          const sendStart = Math.max(0, start - bufferStart);
-          const sendEnd = Math.min(buffer.length - 1, end - bufferStart);
-
-          if (sendStart <= sendEnd) {
-            controller.enqueue(buffer.slice(sendStart, sendEnd + 1));
-          }
-        }
-
-        controller.close();
-      } catch (error) {
-        controller.error(error);
-      } finally {
-        reader.releaseLock();
-      }
-    },
-    cancel() {
-      reader?.releaseLock();
-    },
-  });
-}
 function checkCotyledonCookie(c: Context) {
   const cookie = c.req.header("Cookie");
   if (!cookie) return false;
@@ -383,7 +281,7 @@ function getPartialPage(c: Context, rawFilePath: string) {
 import { type Context, Hono } from "hono";
 
 import * as render from "#engine/render";
-import { etagMatches, hasAsset, serveAsset } from "#sitegen/assets";
+import { etagMatches, serveAsset } from "#sitegen/assets";
 import * as view from "#sitegen/view";
 import { contentTypeFor } from "#sitegen/mime";
 
@@ -393,3 +291,4 @@ import { FilePermissions } from "@/file-viewer/models/FilePermissions.ts";
 import { MediaPanel } from "@/file-viewer/views/clofi.tsx";
 import { Speedbump } from "@/file-viewer/cotyledon.tsx";
 import * as cache from "@/file-viewer/cache.ts";
+import * as derived from "@/file-viewer/models/derived.ts";

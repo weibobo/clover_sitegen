@@ -1,6 +1,9 @@
 import { ASSERT, UNWRAP } from "lib/assert.ts";
 import { test } from "node:test";
 import * as headless from "lib/log/headless.ts";
+import * as log from "lib/log.ts";
+
+log satisfies log.Scope; // the namespace import is a valid Scope
 
 class TestWidgetHost implements headless.WidgetHost {
   columns = 80;

@@ -116,24 +116,23 @@ export async function getVideoInputArgs(path: Path): Promise<InputArgs> {
         ],
         audio: audioSrc
           ? ["-i", String(audioSrc)]
-          : (await ffmpeg.probeAudioStreams(path))
+          : (await ffmpeg.probeStreams(path)).audio
           ? ["-i", path.toString()]
           : null,
       };
     }
   }
+  const streams = await ffmpeg.probeStreams(path);
   return {
     both: ["-i", path.toString()],
-    video: ["-i", path.toString()],
-    audio: (await ffmpeg.probeAudioStreams(path))
-      ? ["-i", path.toString()]
-      : null,
+    video: streams.video ? ["-i", path.toString()] : null,
+    audio: streams.audio ? ["-i", path.toString()] : null,
   };
 }
 
 export interface InputArgs {
-  video: string[];
   both: string[];
+  video: string[] | null;
   audio: string[] | null;
 }
 
@@ -181,6 +180,8 @@ export function getOpusAudioArgs(
   const { audioKbit } = opus;
   const cmd = [...audioInputArgs];
 
+  cmd.push("-vn");
+
   cmd.push("-c:a", "libopus");
   cmd.push("-b:a", audioKbit + "k");
 
@@ -191,27 +192,21 @@ export function getOpusAudioArgs(
 }
 
 export function getMpegDashArgs(
-  videos: Array<Path>,
-  audios: Array<Path>,
+  videos: Path[],
+  audios: Path[],
   outDir: Path,
 ) {
   const cmd = [];
 
   // inputs
-  videos.forEach((file) => cmd.push("-i", file.toString()));
-  audios.forEach((file) => cmd.push("-i", file.toString()));
+  videos.forEach((v) => cmd.push("-i", v.toString()));
+  audios.forEach((a) => cmd.push("-i", a.toString()));
 
   // map streams
-  videos.forEach((_, i) => {
-    cmd.push("-map", `${i}:0`);
-  });
-  audios.forEach((_, i) => {
-    cmd.push("-map", `${videos.length + i}:0`);
-  });
+  videos.forEach((_, i) => cmd.push("-map", `${i}:0`));
+  audios.forEach((_, i) => cmd.push("-map", `${videos.length + i}:0`));
 
-  // copy codecs
   cmd.push("-c", "copy");
-
   cmd.push("-f", "dash");
   cmd.push("-seg_duration", "4");
   cmd.push("-init_seg_name", "d/$RepresentationID$.init.$ext$");
@@ -219,11 +214,12 @@ export function getMpegDashArgs(
   cmd.push("-use_timeline", "1");
   cmd.push("-use_template", "1");
 
-  // build adaptation sets string
-  const videoAdaptationSets = videos.map((_, i) => `id=${i},streams=${i}`)
+  // calculate actual dimensions per video
+  const videoAdaptationSets = videos
+    .map((_, i) => `id=${i},streams=${i}`)
     .join(" ");
-  let adaptationSets = videoAdaptationSets;
 
+  let adaptationSets = videoAdaptationSets;
   if (audios.length > 0) {
     const audioId = videos.length;
     const audioIndices = audios.map((_, i) => videos.length + i).join(",");
@@ -231,7 +227,6 @@ export function getMpegDashArgs(
   }
 
   cmd.push("-adaptation_sets", adaptationSets);
-
   cmd.push("-y");
   cmd.push(outDir.join("dash.mpd").toString());
 
@@ -257,53 +252,65 @@ export function getH264HlsArgs(
 ) {
   const cmd = [...inputArgs.both];
 
-  // map streams
-  hlsPresets.forEach(() => {
-    cmd.push("-map", "0:v:0");
-    if (inputArgs.audio) {
-      cmd.push("-map", "0:a:0");
-    }
-  });
+  if (inputArgs.audio) {
+    // with audio: create v+a pairs for each preset
+    hlsPresets.forEach(() => {
+      cmd.push("-map", "0:v:0", "-map", "0:a:0");
+    });
 
-  // encode each variant
-  hlsPresets.forEach((preset, i) => {
-    if (inputArgs.audio) {
+    hlsPresets.forEach((preset, i) => {
       const vIdx = i * 2;
       const aIdx = i * 2 + 1;
-      cmd.push(`-c:v:${vIdx}`, "libx264");
-      cmd.push(`-b:v:${vIdx}`, preset.videoBitrate);
-      cmd.push(`-c:a:${aIdx}`, "aac");
-      cmd.push(`-b:a:${aIdx}`, preset.audioBitrate);
-      cmd.push(`-filter:v:${vIdx}`, `scale=-2:min(${preset.maxHeight}\\,ih)`);
-    } else {
-      cmd.push(`-c:v:${i}`, "libx264");
-      cmd.push(`-b:v:${i}`, preset.videoBitrate);
-      cmd.push(`-filter:v:${i}`, `scale=-2:min(${preset.maxHeight}\\,ih)`);
-    }
-  });
+      // deno-fmt-ignore
+      cmd.push(
+        `-c:${vIdx}`, "libx264",
+        `-b:v:${vIdx}`, preset.videoBitrate,
+        `-filter:${vIdx}`, `scale=-2:min(${preset.maxHeight}\\,ih)`,
+        `-c:${aIdx}`, "aac",
+        `-b:a:${aIdx}`, preset.audioBitrate,
+      );
+    });
 
-  cmd.push("-f", "hls");
-  cmd.push("-hls_time", "2");
-  cmd.push("-hls_list_size", "0");
-  cmd.push("-hls_segment_type", "fmp4");
-  cmd.push("-hls_allow_cache", "1");
-
-  if (inputArgs.audio) {
     cmd.push(
       "-var_stream_map",
-      hlsPresets.map((_, i) => `v:${i * 2},a:${i * 2 + 1}`).join(" "),
+      hlsPresets.map((_, i) => `v:${i},a:${i}`).join(" "),
     );
   } else {
-    cmd.push("-var_stream_map", hlsPresets.map((_, i) => `v:${i}`).join(" "));
+    // video only: single stream per preset
+    hlsPresets.forEach(() => {
+      cmd.push("-map", "0:v:0");
+    });
+
+    hlsPresets.forEach((preset, i) => {
+      // deno-fmt-ignore
+      cmd.push(
+        `-c:v:${i}`, "libx264",
+        `-b:v:${i}`, preset.videoBitrate,
+        `-filter:v:${i}`, `scale=-2:min(${preset.maxHeight}\\,ih)`,
+      );
+    });
+
+    cmd.push(
+      "-var_stream_map",
+      hlsPresets.map((_, i) => `v:${i}`).join(" "),
+    );
   }
 
-  cmd.push("-master_pl_name", "master.m3u8");
-  cmd.push("-hls_segment_filename", "hls.%v.%03d.ts");
-
-  cmd.push("-y");
-  cmd.push(outDir.join("hls.%v.m3u8").toString());
+  // deno-fmt-ignore
+  cmd.push(
+    "-f", "hls",
+    "-hls_time", "2",
+    "-hls_list_size", "0",
+    "-hls_segment_type", "fmp4",
+    "-hls_allow_cache", "1",
+    "-master_pl_name", "master.m3u8",
+    "-hls_segment_filename", "hls.%v.%03d.ts",
+    "-y",
+    outDir.join("hls.%v.m3u8").toString(),
+  );
 
   return cmd;
 }
+
 import type { Path } from "#sitegen/path";
 import * as ffmpeg from "./ffmpeg.ts";

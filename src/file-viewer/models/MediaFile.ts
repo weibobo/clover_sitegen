@@ -117,7 +117,9 @@ export class MediaFile {
       .filter((file) => !file.basename.startsWith("."));
   }
   getPublicChildren() {
-    const children = MediaFile.getChildren(this.id);
+    const children = MediaFile.getChildren(this.id).filter((x) =>
+      !x.basename.startsWith("_unlisted")
+    );
     if (FilePermissions.getByPrefix(this.path) == 0) {
       return children.filter(({ path }) => FilePermissions.getExact(path) == 0);
     }

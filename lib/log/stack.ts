@@ -201,17 +201,20 @@ export function formatFrame(frame: Frame, colors: boolean): string {
         const left = text.slice(0, l);
         center = text.slice(l, r);
         const right = text.slice(r);
+        const irrelevant = internal || file?.includes("node_modules");
+        const fg = !irrelevant ? ansi.fgRed : "";
+        const bold = !irrelevant ? ansi.bold : ansi.dim + ansi.bold;
         out += (left
-          ? ansi.mergeStyles(ansi.fgRed + ansi.dim) + left +
-            ansi.mergeStyles(ansi.resetWeight + ansi.bold)
-          : ansi.mergeStyles(ansi.fgRed + ansi.bold)) +
+          ? ansi.mergeStyles(fg + ansi.dim) + left +
+            ansi.mergeStyles(ansi.resetWeight + bold)
+          : ansi.mergeStyles(fg + bold)) +
           center + (right
             ? ansi.mergeStyles(ansi.resetWeight + ansi.dim) +
               right
             : "") +
           ansi.mergeStyles(ansi.resetWeight + ansi.fgReset);
       } else {
-        out += ansi.fgRed + text + ansi.fgReset;
+        out += text;
       }
     } else {
       out += text;

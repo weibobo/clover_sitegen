@@ -21,6 +21,7 @@ db.table(
       file text not null,
       root integer not null,
       size integer not null, -- bytes
+      hash text not null, -- sha1
       foreign key(root) references derived_roots(id) on delete cascade
     );
     create table if not exists derived_refs (
@@ -44,15 +45,19 @@ let ongoing = new Map<string, Promise<number>>();
 
 /** produce a derived  */
 export async function produce(
-  file: MediaFile,
-  subkey: string,
-  producer: (root: Path) => Promise<void>,
+  { mediaFile: file, node, subkey, cores, producer }: {
+    mediaFile: MediaFile;
+    node: progress.Node;
+    subkey: string;
+    cores: number;
+    producer: (root: Path) => Promise<void>;
+  },
 ) {
   const key = `${file.hash}/${subkey}`;
   const current = ongoing.get(key);
   let root: number | null = null;
   if (current) {
-    await current;
+    root = await current;
   } else {brk: {
       root = getRootQuery.get({ key })?.id ?? null;
       if (root) break brk;
@@ -60,21 +65,57 @@ export async function produce(
       ongoing.set(key, promise);
       try {
         const tmp = workDir.join(key);
-        await tmp.makeOrEmptyDir();
-        await producer(tmp);
-        const filesWithStats = await Promise.all(
-          (await tmp.readDir())
-            .filter((x) => !x.base.startsWith("tmp."))
-            .map(async (x) => [x, await x.stat()] as const),
-        );
+        node.hidden = true;
+        const filesWithStats = await queue.run({
+          cores,
+          async run() {
+            node.hidden = false;
+            await tmp.delete({ recursive: true, force: true });
+            await tmp.makeOrEmptyDir();
+            await producer(tmp);
+            const sha1queue = new queue.PriorityQueue(cores);
+            return await Promise.all(
+              (await tmp.readDir({ recursive: true }))
+                .filter((path) => !path.base.startsWith("tmp."))
+                .map(async (path) =>
+                  sha1queue.run({
+                    async run() {
+                      using _ = node.start("hash " + path.relative(tmp));
+                      const stats = await path.stat();
+                      if (stats.isDirectory()) {
+                        return [path, stats.size, null] as const;
+                      }
+                      const hash = await new Promise<string>(
+                        (resolve, reject) => {
+                          const reader = fs.createReadStream(path.toString());
+                          reader.on("error", reject);
+
+                          const hasher = crypto.createHash("sha1").setEncoding(
+                            "hex",
+                          );
+                          hasher.on("error", reject);
+                          hasher.on("readable", () => resolve(hasher.read()));
+
+                          reader.pipe(hasher);
+                        },
+                      );
+                      return [path, stats.size, hash] as const;
+                    },
+                  })
+                ),
+            );
+          },
+        });
         db.node.exec("BEGIN");
         try {
           root = insertRootQuery.getNonNull({ key, date: Date.now() }).id;
-          for (const [path, stats] of filesWithStats) {
+          for (const [path, size, hash] of filesWithStats) {
+            if (hash === null) continue;
             insertFileQuery.run({
               root,
               file: path.relative(tmp),
-              size: stats.size,
+              size,
+              hash,
             });
           }
         } catch (e) {
@@ -91,7 +132,7 @@ export async function produce(
         ongoing.delete(key);
       }
     }}
-  ASSERT(root);
+  ASSERT(root != null);
   insertRefQuery.run({ root, file: file.id });
   return {
     [Symbol.dispose]: () => {
@@ -102,21 +143,23 @@ export async function produce(
 
 const getDerivedAssetQuery = db.prepare<
   [number, string],
-  { size: number; key: string }
+  { size: number; key: string; hash: string; date: number }
 >(/* SQL */ `
-  select df.size, rt.key
+  select df.size, df.hash, rt.date, rt.key
   from derived_refs dr
   join derived_files df on df.root = dr.root
   join derived_roots rt on df.root = rt.id
-  where dr.file = ? and df.file like ?
+  where dr.file = ? and df.file = ?
 `);
 
 export function get(file: MediaFile, subPath: string) {
   const row = getDerivedAssetQuery.get(file.id, subPath) ?? null;
   if (row) {
     return {
-      path: Path.resolve(derivedFileRoot).join(row.key, subPath),
+      path: row.key + "/" + subPath,
       size: row.size,
+      hash: row.hash,
+      date: new Date(row.date),
     };
   }
   return null;
@@ -134,9 +177,9 @@ const getRootQuery = db.prepare<[{ key: string }], { id: number }>(/* SQL */ `
 `);
 
 const insertFileQuery = db.prepare<
-  [{ file: string; root: number; size: number }]
+  [{ file: string; root: number; size: number; hash: string }]
 >(/* SQL */ `
-  insert into derived_files (file, root, size) values ($file, $root, $size);
+  insert into derived_files (file, root, size, hash) values ($file, $root, $size, $hash);
 `);
 
 const insertRefQuery = db.prepare<[{ root: number; file: number }]>(/* SQL */ `
@@ -154,4 +197,8 @@ const deleteRefQuery = db.prepare<[{ root: number; file: number }]>(/* SQL */ `
 import { getDb } from "#sitegen/sqlite";
 import type { MediaFile } from "./MediaFile.ts";
 import { Path } from "#sitegen/path";
+import * as fs from "node:fs";
+import * as crypto from "node:crypto";
+import * as queue from "lib/queue.ts";
+import * as progress from "lib/log/progress.ts";
 import { derivedFileRoot } from "../paths.ts";

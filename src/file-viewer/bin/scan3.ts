@@ -19,6 +19,8 @@ export async function main() {
       `paper clover's scan3 [${((now - start) / 1000).toFixed(1)}s]`,
   });
 
+  const promises = new async.PromiseAggregator();
+
   const walkQueue = new queue.PriorityQueue(10);
 
   const dirsNode = progress.start("Walk Tree", { estimate: 1 });
@@ -46,19 +48,15 @@ export async function main() {
         node.text = publicPath + " - reading";
         const items = (await path.readDir())
           .filter((child) => !skipBasename(child.base))
-          .map((child) => (scanDirectory(child), child.base));
+          .map((child) => (promises.push(scanDirectory(child)), child.base));
         dirsNode.estimate += items.length;
 
-        if (mediaFile) {
-          const deleted = mediaFile
-            .getChildren()
-            .filter((child) => !items.includes(child.basename))
-            .flatMap((child) =>
-              child.kind === MediaFileKind.directory
-                ? child.getRecursiveFileChildren()
-                : child
-            );
-          //deleted
+        for (const child of mediaFile?.getChildren() ?? []) {
+          if (items.includes(child.basename)) continue;
+          const recursive = child.kind === MediaFileKind.directory
+            ? [child, ...child.getRecursiveFileChildren()]
+            : [child];
+          for (const deletion of recursive) deletion.delete();
         }
 
         return;
@@ -70,10 +68,10 @@ export async function main() {
         stat.size !== mediaFile.size ||
         stat.mtime.getTime() !== mediaFile.date.getTime()
       ) {
-        updateMetadata({ path, publicPath, stat, mediaFile });
+        promises.push(updateMetadata({ path, publicPath, stat, mediaFile }));
       } else {
         // If the scanners changed, it may mean more processes should be run.
-        queueProcessors({
+        await queueProcessors({
           path,
           stat,
           mediaFile,
@@ -144,15 +142,16 @@ export async function main() {
     processor,
     index,
     after,
-    fileNode,
+    fileNode: innerNode,
   }: ProcessJob) {
-    using node = fileNode.start(processor.name);
+    using node = innerNode.start(processor.name);
     await processor.run({
       path,
       stat,
       mediaFile,
       node,
     });
+    fileNode.value += 1;
     mediaFile.setProcessed(mediaFile.processed | (1 << (16 + index)));
     for (const dependantJob of after) {
       ASSERT(
@@ -164,7 +163,7 @@ export async function main() {
         queueFileProcessor(dependantJob);
       }
     }
-  }, (job) => ({ cores: job.processor.cores }));
+  }, (job) => ({ cores: job.processor.cores ?? 0 }));
 
   function decodeProcessors(input: string) {
     return input
@@ -201,7 +200,13 @@ export async function main() {
 
     // If the hash has changed, migrate the bitfield over.
     // This also runs when the processor hash is in it's initial 0 state.
-    const order = decodeProcessors(mediaFile.processors);
+    let order: ReturnType<typeof decodeProcessors>;
+    try {
+      order = decodeProcessors(mediaFile.processors);
+    } catch {
+      // this function sucks and this system sucks i hate it.
+      order = [];
+    }
     if ((processed & 0xffff) !== hash) {
       const previous = order.filter(
         (_, i) => (processed & (1 << (16 + i))) !== 0,
@@ -241,10 +246,11 @@ export async function main() {
           fileNode: node,
         };
         jobs.push(job);
-        if (job.needs === 0) queueFileProcessor(job);
+        if (job.needs === 0) promises.push(queueFileProcessor(job));
       }
     }
     node.estimate = jobs.length;
+    fileNode.estimate += jobs.length;
     for (const job of jobs) {
       for (const dependId of job.processor.depends) {
         const dependJob = jobs.find((j) => j.processor.id === dependId);
@@ -253,7 +259,7 @@ export async function main() {
         } else {
           ASSERT(job.needs > 0, `job.needs !== 0, ${job.needs}`);
           job.needs -= 1;
-          if (job.needs === 0) queueFileProcessor(job);
+          if (job.needs === 0) promises.push(queueFileProcessor(job));
         }
       }
     }
@@ -265,16 +271,18 @@ export async function main() {
   if (!rootPath.ifExistsSync()) {
     throw new Error(`file store ${rootPath} is not mounted`);
   }
-  scanDirectory(rootPath);
-  // await qList.done();
-  // await qMeta.done();
-  // await qProcess.done();
-  return;
+  promises.push(scanDirectory(rootPath));
+
+  await promises.all();
+  fileNode.end();
+  dirsNode.end();
 
   // Update directory metadata
+  using dirMetaNode = progress.start("update directory metadata");
   const dirs = MediaFile.getDirectoriesToReindex()
     .sort((a, b) => b.path.length - a.path.length);
   for (const dir of dirs) {
+    using _ = dirMetaNode.start(dir.path);
     const children = dir.getChildren();
 
     // readme.txt
@@ -327,56 +335,58 @@ export async function main() {
       dirsort,
     });
   }
+  dirMetaNode.end();
 
   // Sync to remote
-  // if (
-  //   ((await derived.workDir.ifExistsSync()?.readDir())?.length ?? 0) > 0
-  // ) {
-  //   await rsync.spawn({
-  //     args: [
-  //       "--links",
-  //       "--recursive",
-  //       "--times",
-  //       "--partial",
-  //       "--progress",
-  //       "--remove-source-files",
-  //       "--delay-updates",
-  //       derived.workDir.toString() + "/",
-  //       "clo@zenith:/mnt/storage1/clover/Documents/Config/clover_file/derived/",
-  //     ],
-  //     title: "Uploading Derived Assets",
-  //     cwd: process.cwd(),
-  //   });
-  //
-  //   await fs.removeEmptyDirectories(derived.workDir.toString());
-  // } else {
-  //   console.info("No new derived assets");
-  // }
+  if (
+    ((await derived.workDir.ifExistsSync()?.readDir())?.length ?? 0) > 0
+  ) {
+    await rsync.spawn({
+      args: [
+        "--links",
+        "--recursive",
+        "--times",
+        "--partial",
+        "--progress",
+        // "--remove-source-files",
+        "--delay-updates",
+        "--exclude=tmp.*",
+        derived.workDir.toString() + "/",
+        "clo@zenith:/mnt/storage1/clover/Documents/Config/paperclover/derived/",
+      ],
+      progress: progress.start("upload derived assets"),
+      cwd: process.cwd(),
+    });
+
+    await fs.removeEmptyDirectories(derived.workDir.toString());
+  } else {
+    console.info("No new derived assets");
+  }
 
   MediaFile.db.prepare("VACUUM").run();
   MediaFile.db.reload();
 
-  // await rsync.spawn({
-  //   args: [
-  //     MediaFile.db.file,
-  //     "clo@zenith:/mnt/storage1/clover/Documents/Config/paperclover/cache.sqlite",
-  //   ],
-  //   title: "Uploading Database",
-  //   cwd: process.cwd(),
-  // });
-  // if (sotToken) {
-  //   const res = await fetch("https://db.paperclover.net/reload", {
-  //     method: "post",
-  //     headers: {
-  //       Authorization: sotToken,
-  //     },
-  //   });
-  //   if (!res.ok) {
-  //     console.warn(
-  //       `Failed to reload remote database ${res.status} ${res.statusText}`,
-  //     );
-  //   }
-  // } else console.warn("Missing SOT token");
+  await rsync.spawn({
+    args: [
+      MediaFile.db.file,
+      "clo@zenith:/mnt/storage1/clover/Documents/Config/paperclover/cache.sqlite",
+    ],
+    progress: progress.start("Uploading database"),
+    cwd: process.cwd(),
+  });
+  if (sotToken) {
+    const res = await fetch("https://db.paperclover.net/reload", {
+      method: "post",
+      headers: {
+        Authorization: sotToken,
+      },
+    });
+    if (!res.ok) {
+      console.warn(
+        `Failed to reload remote database ${res.status} ${res.statusText}`,
+      );
+    }
+  } else console.warn("Missing SOT token");
 
   console.info(
     "Updated file viewer index in \x1b[1m" +
@@ -392,21 +402,30 @@ export async function main() {
       from media_files
     `)
     .getNonNull();
+  const { derivedSize, derivedCount } = MediaFile.db
+    .prepare<[], { derivedCount: number; derivedSize: number }>(`
+      select
+        count(*) as derivedCount,
+        sum(size) as derivedSize
+      from derived_files
+    `)
+    .getNonNull();
+  const canonicalSize = UNWRAP(MediaFile.getByPath("/")).size;
 
   console.info();
   console.info(
     "Global Stats:\n" +
       `- File Count:     \x1b[1m${count}\x1b[0m\n` +
-      `- Canonical Size: \x1b[1m${
-        formatSize(MediaFile.getByPath("/")!.size)
-      }\x1b[0m\n` +
-      `- Media Duration: \x1b[1m${formatDurationLong(duration)}\x1b[0m\n`,
+      `- Derived Count:  \x1b[1m${derivedCount}\x1b[0m\n` +
+      `- Media Duration: \x1b[1m${formatDurationLong(duration)}\x1b[0m\n` +
+      `- Canonical Size: \x1b[1m${formatSize(canonicalSize)}\x1b[0m\n` +
+      `- Derived Size:   \x1b[1m${formatSize(derivedSize)}\x1b[0m\n`,
   );
 }
 
 interface Process {
   name: string;
-  cores: number;
+  cores?: number;
   enable?: boolean;
   include?: Set<string>;
   exclude?: Set<string>;
@@ -491,6 +510,7 @@ const procLoadTextContents: Process = {
   name: "load text content",
   include: rules.extsReadContents,
   cores: 1,
+  version: 2,
   async run({ path, mediaFile, stat }) {
     if (stat.size > 1_000_000) return;
     const text = await path.read("utf-8");
@@ -502,6 +522,7 @@ const procHighlightCode: Process = {
   name: "highlight source code",
   include: new Set(rules.extsCode.keys()),
   cores: 1,
+  version: 2,
   async run({ path, mediaFile, stat }) {
     const language = UNWRAP(
       rules.extsCode.get(path.ext.toLowerCase()),
@@ -531,7 +552,6 @@ const procImageSubsets: Process = {
   include: rules.extsImage,
   depends: [procDimensions.name],
   version: 2,
-  cores: 2,
   async run({ path, mediaFile, node }) {
     const { width, height } = UNWRAP(mediaFile.parseDimensions());
     const targetSizes = transcodeRules.imageSizes.filter((w) => w < width);
@@ -544,16 +564,22 @@ const procImageSubsets: Process = {
         node.text = baseStatus + ` (${w}x${h}, ${ext.slice(1).toUpperCase()})`;
 
         stack.use(
-          await derived.produce(mediaFile, `${size}${ext}`, async (dir) => {
-            await subprocess.exec(ffmpegBin!, [
-              ...ffmpegOptions,
-              "-i",
-              path.toString(),
-              "-vf",
-              `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`,
-              ...args,
-              dir.join(`${size}${ext}`).toString(),
-            ]);
+          await derived.produce({
+            mediaFile,
+            node,
+            cores: 2,
+            subkey: `${size}${ext}`,
+            async producer(dir) {
+              await subprocess.exec(ffmpegBin!, [
+                ...ffmpegOptions,
+                "-i",
+                path.toString(),
+                "-vf",
+                `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`,
+                ...args,
+                dir.join(`${size}${ext}`).toString(),
+              ]);
+            },
           }),
         );
       }
@@ -563,9 +589,7 @@ const procImageSubsets: Process = {
   },
 };
 
-const videoInputArgsCache = new async.OnceMap2(
-  transcodeRules.getVideoInputArgs,
-);
+const videoArgsCache = new async.OnceMap2(transcodeRules.getVideoInputArgs);
 
 const qualityMap: Record<string, string> = {
   u: "ultra-high",
@@ -579,19 +603,32 @@ const procVideos = transcodeRules.videoFormats.map<Process>((preset) => ({
   include: rules.extsVideo,
   enable: ffmpegBin != null,
   depends: [procDuration.name, procDimensions.name],
-  cores: 4,
   async run({ path, mediaFile, node }) {
     if ((mediaFile.duration ?? 0) < 5) return;
-    await derived.produce(mediaFile, `av1-${preset.id}`, async (dir) => {
-      const input = await videoInputArgsCache.getOrRun(path);
-      const args = transcodeRules.getAv1VideoArgs(preset, input.video, dir);
+    if (!mediaFile.dimensions) return;
 
-      await ffmpeg.spawn({
-        ffmpeg: ffmpegBin!,
-        progress: node,
-        args,
-        cwd: dir,
-      });
+    if (mediaFile.path === "/2021/top-10000-bread/output.mp4") return;
+
+    await derived.produce({
+      mediaFile,
+      node,
+      cores: 4,
+      subkey: `av1-${preset.id}`,
+      async producer(dir) {
+        const input = await videoArgsCache.getOrRun(path);
+        const args = transcodeRules.getAv1VideoArgs(
+          preset,
+          UNWRAP(input.video, "frick on " + path + JSON.stringify(input)),
+          dir,
+        );
+
+        await ffmpeg.spawn({
+          ffmpeg: ffmpegBin!,
+          progress: node,
+          args,
+          cwd: dir,
+        });
+      },
     });
   },
 }));
@@ -600,20 +637,29 @@ const procVideoAudios = transcodeRules.audioFormats.map<Process>((preset) => ({
   include: rules.extsVideo,
   enable: ffmpegBin != null,
   depends: [procDuration.name, procDimensions.name],
-  cores: 2,
+  version: 2,
   async run({ path, mediaFile, node }) {
     if ((mediaFile.duration ?? 0) < 5) return;
-    await derived.produce(mediaFile, `opus-${preset.id}`, async (dir) => {
-      const input = await videoInputArgsCache.getOrRun(path);
-      if (!input.audio) return;
-      const args = transcodeRules.getOpusAudioArgs(preset, input.audio, dir);
+    if (!mediaFile.dimensions) return;
+    if (mediaFile.path === "/2021/top-10000-bread/output.mp4") return;
+    await derived.produce({
+      mediaFile,
+      node,
+      cores: 4,
+      subkey: `opus-${preset.id}`,
+      async producer(dir) {
+        const input = await videoArgsCache.getOrRun(path);
+        ASSERT(input.video);
+        if (!input.audio) return;
+        const args = transcodeRules.getOpusAudioArgs(preset, input.audio, dir);
 
-      await ffmpeg.spawn({
-        ffmpeg: ffmpegBin!,
-        progress: node,
-        args,
-        cwd: dir,
-      });
+        await ffmpeg.spawn({
+          ffmpeg: ffmpegBin!,
+          progress: node,
+          args,
+          cwd: dir,
+        });
+      },
     });
   },
 }));
@@ -622,37 +668,50 @@ const procDash: Process = {
   include: rules.extsVideo,
   enable: ffmpegBin != null,
   depends: [...procVideos, ...procVideoAudios].map((x) => x.name),
-  cores: 1,
+  version: 4,
   async run({ path, mediaFile, node }) {
     if ((mediaFile.duration ?? 0) < 5) return;
-    await derived.produce(mediaFile, `dash-av1`, async (dir) => {
-      const input = await videoInputArgsCache.getOrRun(path);
-      const videos = transcodeRules.videoFormats.map(
-        (preset) =>
-          UNWRAP(dir.parent).join(
-            `av1-${preset.id}`,
-            transcodeRules.av1FileName,
-          ),
-      );
-      const audios = input.audio
-        ? transcodeRules.videoFormats.map(
+    if (!mediaFile.dimensions) return;
+
+    if (mediaFile.path === "/2021/top-10000-bread/output.mp4") return;
+    await derived.produce({
+      mediaFile,
+      node,
+      cores: 1,
+      subkey: `dash-av1`,
+      async producer(dir) {
+        const input = await videoArgsCache.getOrRun(path);
+        const videos = transcodeRules.videoFormats.map(
           (preset) =>
             UNWRAP(dir.parent).join(
               `av1-${preset.id}`,
               transcodeRules.av1FileName,
             ),
-        )
-        : [];
-      const args = transcodeRules.getMpegDashArgs(videos, audios, dir);
+        );
+        const audios = input.audio
+          ? transcodeRules.audioFormats.map(
+            (preset) =>
+              UNWRAP(dir.parent).join(
+                `opus-${preset.id}`,
+                transcodeRules.opusFileName,
+              ),
+          )
+          : [];
+        const args = transcodeRules.getMpegDashArgs(
+          videos,
+          audios,
+          dir,
+        );
 
-      await dir.join("d").makeDir();
+        await dir.join("d").makeDir();
 
-      await ffmpeg.spawn({
-        ffmpeg: ffmpegBin!,
-        progress: node,
-        args,
-        cwd: dir,
-      });
+        await ffmpeg.spawn({
+          ffmpeg: ffmpegBin!,
+          progress: node,
+          args,
+          cwd: dir,
+        });
+      },
     });
   },
 };
@@ -661,19 +720,26 @@ const procH264Hls: Process = {
   include: rules.extsVideo,
   enable: ffmpegBin != null,
   depends: [procDuration.name, procDimensions.name],
-  cores: 8,
   async run({ path, mediaFile, node }) {
     if ((mediaFile.duration ?? 0) < 5) return;
-    await derived.produce(mediaFile, `hls`, async (dir) => {
-      const input = await videoInputArgsCache.getOrRun(path);
-      const args = transcodeRules.getH264HlsArgs(input, dir);
+    if (!mediaFile.dimensions) return;
 
-      await ffmpeg.spawn({
-        ffmpeg: ffmpegBin!,
-        progress: node,
-        args,
-        cwd: dir,
-      });
+    await derived.produce({
+      mediaFile,
+      node,
+      cores: 8,
+      subkey: `hls`,
+      async producer(dir) {
+        const input = await videoArgsCache.getOrRun(path);
+        const args = transcodeRules.getH264HlsArgs(input, dir);
+
+        await ffmpeg.spawn({
+          ffmpeg: ffmpegBin!,
+          progress: node,
+          args,
+          cwd: dir,
+        });
+      },
     });
   },
 };
@@ -685,14 +751,19 @@ const procCompression = [
   ({ name, fn }) => ({
     name: `compress ${name}`,
     exclude: rules.extsPreCompressed,
-    cores: 1,
-    async run({ path, mediaFile }) {
-      await derived.produce(mediaFile, name, async (dir) => {
-        await stream.promises.pipeline(
-          fs.createReadStream(path.toString()),
-          fn(),
-          fs.createWriteStream(dir.join(name).toString()),
-        );
+    async run({ path, mediaFile, node }) {
+      await derived.produce({
+        mediaFile,
+        node,
+        cores: 1,
+        subkey: name,
+        async producer(dir) {
+          await stream.promises.pipeline(
+            fs.createReadStream(path.toString()),
+            fn(),
+            fs.createWriteStream(dir.join(name).toString()),
+          );
+        },
       });
     },
   }),

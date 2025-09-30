@@ -3,21 +3,20 @@
 // doesn't have to reload the plugin system. This is mostly
 // done since Clover's primary dev-env is a Windows 7 laptop;
 // It takes her machine 600ms to load the plugin file on it's own.
+//
+// TODO: as of 2025-10-03, this file is not maintained
 import process from "node:process";
 import * as util from "node:util";
 const exts = [".tsx", ".ts", ".js", ".marko"];
 
 process.stderr.write("Loading...");
 const { hot } = await import("./run.js"); // get plugins ready
-const { errorAllWidgets } = hot.load("@paperclover/console/Widget");
 process.stderr.write("\r" + " ".repeat("Loading...".length) + "\r");
 const repl = hot.load("node:repl").start({
   prompt: "% ",
   eval(code, _global, _id, done) {
     evaluate(code)
       .catch((err) => {
-        // TODO: improve @paperclover/console's ability to print AggregateError
-        // and errors with extra random properties
         console.error(util.inspect(err, false, 10, true));
       })
       .then((result) => done(null, result));

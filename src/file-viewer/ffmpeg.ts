@@ -68,22 +68,26 @@ export async function spawn(options: SpawnOptions) {
   }
 }
 
-// this is janky
-export async function probeAudioStreams(path: Path) {
+export async function probeStreams(path: Path) {
   const { stdout } = await subprocess.spawnAndWait({
     cmd: [
       "ffprobe",
       "-v",
-      "quiet",
-      "-select_streams",
-      "a",
+      "error",
       "-show_entries",
-      "stream=index",
+      "stream=codec_type",
       path.toString(),
+      "-of",
+      "default=noprint_wrappers=1:nokey=1",
     ],
     stdio: "pipe",
   });
-  return stdout?.byteLength ?? 0 > 0;
+
+  const lines = new TextDecoder().decode(stdout!).trim().split("\n");
+  return {
+    audio: lines.includes("audio"),
+    video: lines.includes("video"),
+  };
 }
 
 export class Parse {

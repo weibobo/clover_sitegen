@@ -1,3 +1,6 @@
+// This file is expecting a full rewrite to abstract the Node API away
+// entirely, exposing web streams I/O.
+
 const execFileRaw = util.promisify(child_process.execFile);
 export const exec: typeof execFileRaw = ((
   ...args: Parameters<typeof execFileRaw>
@@ -12,6 +15,7 @@ export const exec: typeof execFileRaw = ((
   })) as any;
 
 const activePids = new Set<number>();
+
 export interface SpawnOptions extends child_process.SpawnOptions {
   cmd: string[];
 }
@@ -26,9 +30,28 @@ export function spawn({ cmd, ...rest }: SpawnOptions) {
   return process;
 }
 
+export interface ForkOptions extends child_process.ForkOptions {
+  cmd: string[];
+}
+
+export function fork({ cmd, ...rest }: ForkOptions) {
+  rest.detached ??= true;
+  const process = child_process.fork(cmd[0]!, cmd.slice(1), rest);
+  const pid = rest.detached && process.pid ? -process.pid : process.pid;
+  if (pid) {
+    activePids.add(pid);
+    process.on("exit", () => void activePids.delete(pid));
+  }
+  return process;
+}
+
 export async function spawnAndWait(opts: SpawnOptions) {
   opts.stdio ??= ["ignore", "inherit", "inherit"];
   const process = spawn(opts);
+  const output = Promise.all([
+    process.stdout ? Array.fromAsync(process.stdout).then(Buffer.concat) : null,
+    process.stderr ? Array.fromAsync(process.stderr).then(Buffer.concat) : null,
+  ]);
   let [code, signal] = await events.EventEmitter.once(process, "exit") as [
     number | null,
     string | null,
@@ -38,10 +61,7 @@ export async function spawnAndWait(opts: SpawnOptions) {
     const exit = signal ? `signal ${signal}` : `code ${code}`;
     throw new Error(`${opts.cmd[0]} failed with ${exit}`);
   }
-  const [stdout, stderr] = await Promise.all([
-    process.stdout ? Array.fromAsync(process.stdout).then(Buffer.concat) : null,
-    process.stderr ? Array.fromAsync(process.stderr).then(Buffer.concat) : null,
-  ]);
+  const [stdout, stderr] = await output;
   return { stdout, stderr };
 }
 

@@ -1,6 +1,59 @@
+/**
+ * By using `lib/log.ts`, your application gets easy scoped logging as well as
+ * integration with terminal widgets such as `lib/log/progress.ts`. The pattern
+ * for using this module is to shadow the global `console` with a local scope:
+ *
+ *     import * as log from "@clo/lib/log";
+ *     const console = log.scoped("http");
+ *     console("hi!"); // debug
+ *
+ * Or to use the global socpe, import the namespace as `console`.
+ *
+ *     import * as console from "@clo/lib/log";
+ *
+ * Now, the code reads familiarly and output is organized.
+ *
+ * This module offers a Node.js integration to have logs go to the standard
+ * output. Custom writers can be used with `lib/log/headless.ts`.
+ *
+ * @module
+ */
+
+/**
+ * Logging scopes implement part of the `Console` API
+ */
+export interface Scope {
+  /** emit an informational message */
+  info(...args: unknown[]): void;
+  /** emit an advisory message */
+  warn(...args: unknown[]): void;
+  /** emit a failure message */
+  error(...args: unknown[]): void;
+
+  /**
+   * emit a debugging message. */
+  log(...args: unknown[]): void;
+  /**
+   * emit a debugging message. this method is in place for compatibility with
+   * the `console` API. prefer calling `.log` directly.
+   */
+  debug(...args: unknown[]): void;
+
+  /** create a nested sub-scope */
+  scoped(name: string): Scope;
+}
+
+/** custom scopes are colored based on the name */
+export function scoped(name: string): Scope {
+  return globalLog.scoped(name);
+}
+
+// These functions implement `Scope`. If a function takes in `Scope`, the
+// namespace import of this file can be passed to it.
+
 /** informational */
 export function info(...args: unknown[]) {
-  globalLog(...args);
+  globalLog.info(...args);
 }
 /** advisory */
 export function warn(...args: unknown[]) {
@@ -11,28 +64,12 @@ export function error(...args: unknown[]) {
   globalLog.error(...args);
 }
 /** debugging */
+export function log(...args: unknown[]) {
+  globalLog.log(...args);
+}
+/** debugging */
 export function debug(...args: unknown[]) {
-  globalLog(...args);
-}
-
-export interface Scope {
-  /** default call signature is informational scope */
-  (...args: unknown[]): void;
-  /** informational */
-  info(...args: unknown[]): void;
-  /** advisory */
-  warn(...args: unknown[]): void;
-  /** failure */
-  error(...args: unknown[]): void;
-
-  /** prefix */
-  name: string;
-  scoped(name: string): Scope;
-}
-
-/** custom scopes are colored based on the name */
-export function scoped(name: string): Scope {
-  return globalLog.scoped(name);
+  globalLog.debug(...args);
 }
 
 /**
@@ -77,9 +114,22 @@ export interface Widget {
   // onKey?(key: string): void;
 }
 
-const globalWidgetHost = /* @__PURE__ */ (() => {
+const globalWidgetHost = /* @__PURE__ */ ((): headless.WidgetHost => {
+  const { process } = globalThis;
+  if (!process || !process.stderr.isTTY) {
+    return {
+      // TODO: allow passing a level here
+      writeLine: (line) => console["log"](line),
+      getDrawLock: () => ts.defer(() => {}),
+      startWidget: (w) => {
+        const close = w.onChange?.(() => {});
+        return ts.defer(close ?? (() => {}));
+      },
+      cancel: () => {},
+    };
+  }
   const widget = headless.widgetHost({
-    // TODO: consider synchronization and make these async
+    // TODO:allow passing a level here to put debug, warn and errors on stderr
     writeOutput: (string) => process.stdout.write(string),
     writeInteractive: (string) => process.stderr.write(string),
     now: () => performance.now(),
@@ -100,4 +150,4 @@ const globalLog = /* @__PURE__ */ headless.logger({
 
 import process from "node:process";
 import * as headless from "lib/log/headless.ts";
-import type * as ts from "lib/ts.ts";
+import * as ts from "lib/ts.ts";

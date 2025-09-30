@@ -71,7 +71,6 @@ export default function MediaList({
   hasCotyledonCookie: boolean;
 }) {
   addScript("./clofi.client.ts");
-  addScript("@/tags/hls-polyfill.client.ts");
 
   const dirs: MediaFile[] = [];
   let dir: MediaFile | null = file;
@@ -356,10 +355,8 @@ function DirView({
       />
     );
   }
-  const isCotyledon = parseInt(dir.path.split("/")?.[1]) < 2025;
-  const unsortedFiles = dir
-    .getPublicChildren()
-    .filter((f) => !f.basenameWithoutExt.startsWith("_unlisted"));
+  const isCotyledon = parseInt(UNWRAP(dir.path.split("/")[1])) < 2025;
+  const unsortedFiles = dir.getPublicChildren();
   const sorter = dir.dirsort
     ? sorterFromDirSort(dir.dirsort)
     : isNumericallyOrdered(unsortedFiles)
@@ -639,31 +636,19 @@ function TextView({
   siblingFiles?: MediaFile[];
 }) {
   const contents = file.contents;
-
   if (file.path.startsWith("/2021/phoenix-write/maps")) {
     const basename = file.basename;
     if (basename.includes("map") && basename.endsWith(".txt")) {
       return (
-        <pre
-          style="white-space:normal;max-width:73ch"
-          dangerouslySetInnerHTML={{
-            __html: highlightHashComments(contents),
-          }}
-        ></pre>
+        <pre style="white-space:normal;max-width:73ch">{render.raw(highlightHashComments(contents))}</pre>
       );
     }
   }
 
   return (
-    <pre
-      style="white-space:pre-wrap;max-width:70ch"
-      dangerouslySetInnerHTML={{
-        __html: highlightLinksInTextView(
-          contents,
-          siblingFiles.filter((f) => f.kind === MediaFileKind.file),
-        ),
-      }}
-    ></pre>
+    <pre style={{ "white-space": "pre-wrap", "max-width": "70ch" }}>
+      {render.raw(highlightLinksInTextView( contents, siblingFiles.filter((f) => f.kind === MediaFileKind.file)))}
+    </pre>
   );
 }
 
@@ -673,10 +658,8 @@ function ChatView({ file }: { file: MediaFile }) {
     <div
       style="max-width:70ch"
       class="convo"
-      dangerouslySetInnerHTML={{
-        __html: highlightConvo(contents),
-      }}
     >
+      {render.raw(highlightConvo(contents))}
     </div>
   );
 }
@@ -690,12 +673,7 @@ function CodeView({ file }: { file: MediaFile }) {
     return <DownloadViewCodeNotComputed file={file} />;
   }
   return (
-    <pre
-      style="white-space:pre-wrap"
-      dangerouslySetInnerHTML={{
-        __html: highlightedContents,
-      }}
-    />
+    <pre style="white-space:pre-wrap">{render.raw(highlightedContents)}</pre>
   );
 }
 
@@ -957,3 +935,4 @@ import {
 import { ForEveryone } from "@/file-viewer/cotyledon.tsx";
 import * as mime from "#sitegen/mime";
 import * as sort from "../sort.ts";
+import * as render from "#engine/render";
