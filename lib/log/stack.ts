@@ -45,10 +45,22 @@ export interface Frame {
  * https://github.com/oven-sh/bun/blob/b5f31a6ee2f52ea67eabeb61f6e6e71215d55b26/src/bake/client/stack-trace.ts
  * https://github.com/stacktracejs/error-stack-parser/blob/9f33c224b5d7b607755eb277f9d51fcdb7287e24/error-stack-parser.js
  */
-export function parse(error: Error): Frame[] | null {
-  const stack = error?.stack;
+/**
+ * supports parsing v8, JavaScriptCore, SpiderMonkey, and IE error stack
+ * frames, effectively working in every JavaScript environment.
+ */
+export function parse(error: Error | string): Frame[] | null {
+  const stack = (error as Error)?.stack ?? error;
   if (typeof stack !== "string") return null;
   return stack.match(regexV8Stack) ? parseV8OrIe(stack) : parseJscOrSpidermonkey(stack);
+}
+
+/**
+ * capture and store for later, or use to trace the caller. with the
+ * default `trimStart` of `2`, the caller file is `capture()[0]?.file`.
+ */
+export function capture(trimStart = 2): Frame[] {
+  return parse(new Error())?.slice(trimStart) ?? [];
 }
 
 /**
@@ -64,7 +76,7 @@ export function parse(error: Error): Frame[] | null {
  *
  * to make understanding runtime code easier, `node:*` and `ext:deno` paths are
  * resolved into GitHub source code URLs, and node builtins will also display
- * their source code inline (via `process.binding("natives")`).
+ * their source code inline (via `node:fs` and `process.binding("natives")`).
  *
  * with zero external imports, it is safely included as a default error
  * formatter. it is used not only in `lib/log.ts`, but also in the headless
@@ -396,6 +408,7 @@ function extractLocation(urlLike: string) {
   return [parts[1], parts[2] || undefined, parts[3] || undefined];
 }
 
+// TODO: extract
 function nodeBuiltin(name: "node:path"): typeof import("node:path") | null;
 function nodeBuiltin(name: "node:fs"): typeof import("node:fs") | null;
 function nodeBuiltin(name: string) {
