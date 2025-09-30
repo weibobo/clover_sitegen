@@ -38,7 +38,7 @@ export function work<I, O>(
   job: Job<I, O>,
   input?: I,
 ): Ref<O> {
-  const source = JSON.stringify(UNWRAP(util.getCallSites(2)[1]));
+  const source = JSON.stringify(UNWRAP(stack.capture()[0]));
   const keySource = [source, util.inspect(input)].join(":");
   const key = crypto.createHash("sha1").update(keySource).digest("base64url");
   ASSERT(running);
@@ -734,7 +734,8 @@ import * as util from "node:util";
 import * as crypto from "node:crypto";
 import * as zlib from "node:zlib";
 
-import * as progress from "../lib/log/progress.ts";
+import * as progress from "lib/log/progress.ts";
+import * as stack from "lib/log/stack.ts";
 import { formatSize } from "@/file-viewer/format.ts";
 
 import * as msgpackr from "msgpackr";
