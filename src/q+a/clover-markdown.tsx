@@ -61,7 +61,7 @@ customRules.insertBefore("paragraph", {
 customRules.insertBefore("url", {
   name: "autolink_mention",
   match: inlineRegex(
-    /^https?:\/\/(?:paper(?:dave|clover)\.net|localhost:\d+)\/([^\s<]+[^<.,:;"')\]\s])/,
+    /^https?:\/\/(?:paperclover\.net|localhost:\d+)\/([^\s<]+[^<.,:;"')\]\s])/,
   ),
   parse(capture) {
     const qaMatch = capture[1].match(/^q\+a\/([0-9]{10}(?:[0-9]{2})?)/);
@@ -70,6 +70,17 @@ customRules.insertBefore("url", {
         type: "mentionQuestion",
         id: qaMatch[1],
       };
+    }
+
+    const fileMatch = capture[1].match(/^file\/([^#?]*)/);
+    if (fileMatch) {
+      // const file = MediaFile.getByPath(decodeURIComponent(fileMatch[1]));
+      // if (file) {
+      //   return {
+      //     type: "file",
+      //     file,
+      //   };
+      // }
     }
 
     return {

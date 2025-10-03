@@ -1,0 +1,9 @@
+.questions-embed {
+  --fg: #f0f0f0;
+  --bg: #1a1a1a;
+  --primary: #f5a9b8;
+  background-color: var(--bg);
+  margin: -1rem;
+  margin-top: 1rem;
+  padding: 1rem;
+}

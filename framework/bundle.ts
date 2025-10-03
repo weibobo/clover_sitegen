@@ -39,6 +39,18 @@ export async function bundleClientJavaScript(
   const clientPlugins: esbuild.Plugin[] = [
     projectRelativeResolution(),
     markoViaBuildCache(),
+    {
+      name: "mark css external",
+      setup(b) {
+        b.onResolve({ filter: /\.css$/ }, () => ({
+          path: ".",
+          namespace: "dropped",
+        }));
+        b.onLoad({ filter: /./, namespace: "dropped" }, () => ({
+          contents: "",
+        }));
+      },
+    },
   ];
 
   using _ = io.start(`bundle ${entryPoints.length} files`);
@@ -60,6 +72,7 @@ export async function bundleClientJavaScript(
       outdir: "out!",
       plugins: clientPlugins,
       write: false,
+      external: ["/js/scripts/vendor/dash.js", "/js/scripts/vendor/hls.js"],
       define: {
         ASSERT: "console.assert",
         MIME_INLINE_DATA: JSON.stringify(mime.rawEntriesText),
@@ -290,7 +303,7 @@ export async function bundleServerJavaScript({
           "globalThis.CLOVER_SERVER_ENTRY": JSON.stringify(entry),
         },
         external: Object.keys(pkg.dependencies).filter(
-          (x) => !x.startsWith("@paperclover"),
+          (x) => x !== "lib",
         ),
       });
       await trackEsbuild(io, metafile);

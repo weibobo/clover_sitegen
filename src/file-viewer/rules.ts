@@ -70,7 +70,7 @@ export const extsImageLike = new Set([
 /** These files populate `duration` using `ffprobe` */
 export const extsDuration = new Set([...extsAudio, ...extsVideo]);
 /** These files populate `dimensions` using `ffprobe` */
-export const extsDimensions = new Set([...extsImage, ...extsVideo]);
+export const extsDimensions = new Set([...extsImage, ...extsVideo, ".gif"]);
 
 /** These files read file contents into `contents`, as-is */
 export const extsReadContents = new Set([".txt", ".chat", ".dirsort"]);

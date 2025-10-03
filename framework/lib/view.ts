@@ -83,7 +83,7 @@ export async function renderToString<K extends Key>(
     body,
     head: await renderedMetaPromise,
     inlineCss,
-    scripts: joinScripts(
+    scripts: sg.joinScripts(
       Array.from(
         sitegen!.scripts,
         (id) => UNWRAP(codegen.scripts[id], `Missing script ${id}`),
@@ -106,13 +106,6 @@ export function regenerate(tag: RegenKey) {
         console.error(`Failed regenerating ${view} from tag ${tag}`, e);
       });
   }
-}
-
-function joinScripts(scriptSources: string[]) {
-  const { length } = scriptSources;
-  if (length === 0) return "";
-  if (0 in scriptSources) return scriptSources[0];
-  return scriptSources.map((source) => `{${source}}`).join(";");
 }
 
 import * as meta from "./meta.ts";

@@ -369,10 +369,8 @@ export async function assembleAndWritePage(
 
       pageNode.passive = false;
 
-      const scripts = scriptIds
-        .map((ref) => UNWRAP(scriptMap[ref], `Missing script ${ref}`))
-        .map((x) => `{${x}}`)
-        .join("\n");
+      const scripts = sg.joinScripts(scriptIds
+        .map((ref) => UNWRAP(scriptMap[ref], `Missing script ${ref}`)));
 
       const buffer = sg.wrapDocument({
         body: html,

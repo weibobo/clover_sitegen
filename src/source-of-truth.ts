@@ -1,24 +1,27 @@
-// The "source of truth" server is the canonical storage for
-// paper clover's files. This is technically needed because
-// the VPS she uses can only store about 20gb of content, where
-// the contents of /file is about 48gb as of writing; only a
-// limited amount of data can be cached.
-//
-// What's great about this system is it also allows scaling the
-// website up into multiple servers, if that is ever desired.
-// When that happens, mutations to "q+a" will be moved here,
-// and the SQLite synchronization mechanism will apply to both
-// of those databases.
-//
-// An alternative to this would have been to use a SMB client,
-// but I've read that the systems used for caching don't work
-// like the HTTP Cache-Control header, where you can say a file
-// is valid for up to a certain amount of time. If we seriously
-// need cache busts (paper clover does not), the proper way
-// would be to push a message to all VPS nodes instead of
-// checking upstream if a file changed every time.
+/** @module
+ * The "source of truth" server is the canonical storage for
+ * paper clover's files. This is technically needed because
+ * the VPS she uses can only store about 20gb of content, where
+ * the contents of /file is about 48gb as of writing; only a
+ * limited amount of data can be cached.
+ *
+ * What's great about this system is it also allows scaling the
+ * website up into multiple servers, if that is ever desired.
+ * When that happens, mutations to "q+a" will be moved here,
+ * and the SQLite synchronization mechanism will apply to both
+ * of those databases.
+ *
+ * An alternative to this would have been to use a SMB client,
+ * but I've read that the systems used for caching don't work
+ * like the HTTP Cache-Control header, where you can say a file
+ * is valid for up to a certain amount of time. If we seriously
+ * need cache busts (paper clover does not), the proper way
+ * would be to push a message to all VPS nodes instead of
+ * checking upstream if a file changed every time.
+ */
 const app = new Hono();
 export default app;
+export const port = 4000;
 
 const token = UNWRAP(process.env.CLOVER_SOT_KEY);
 
@@ -32,22 +35,22 @@ if (!fs.existsSync(derivedFileRoot)) {
 // Re-use file descriptors if the same file is being read twice.
 const fds = new Map<string, Awaitable<{ fd: number; refs: number }>>();
 
+app.get("/", (c) => {
+  return c.text("everything you love, loves you back.");
+});
+
 app.get("/file/*", async (c) => {
   const fullQuery = c.req.path.slice("/file".length);
-  const [filePath, derivedAsset, ...invalid] = fullQuery.split("$/");
+  const [filePath, derivedAsset, ...invalid] = fullQuery.split(":/");
   ASSERT(filePath != null);
   if (invalid.length > 0) return c.notFound();
   if (filePath.length <= 1) return c.notFound();
   const permissions = FilePermissions.getByPrefix(filePath);
-  if (permissions !== 0) {
-    if (c.req.header("Authorization") !== token) {
-      return c.json({ error: "invalid authorization header" }, 401);
-    }
+  if (permissions !== 0 && c.req.header("Authorization") !== token) {
+    return c.json({ error: "invalid authorization header" }, 401);
   }
   const file = MediaFile.getByPath(filePath);
-  if (!file || file.kind === MediaFileKind.directory) {
-    return c.notFound();
-  }
+  if (!file || file.kind === MediaFileKind.directory) return c.notFound();
   const fullPath = derivedAsset
     ? path.join(derivedFileRoot, file.hash, derivedAsset)
     : path.join(rawFileRoot, file.path);
@@ -66,11 +69,10 @@ app.get("/file/*", async (c) => {
     }
     handle.refs += 1;
   } catch (err: any) {
-    if (err.code === "ENOENT") {
-      return c.notFound();
-    }
+    if (err.code === "ENOENT") return c.notFound();
     throw err;
   }
+  c.header("Content-Length", (await fstat(handle.fd)).size);
   const nodeStream = fs.createReadStream(fullPath, {
     fd: handle.fd,
     fs: {
@@ -86,9 +88,6 @@ app.get("/file/*", async (c) => {
     },
   });
   c.header("Content-Type", mime.contentTypeFor(fullPath));
-  if (!derivedAsset) {
-    c.header("Content-Length", file.size.toString());
-  }
   return c.body(stream.Readable.toWeb(nodeStream) as ReadableStream);
 });
 
@@ -102,6 +101,7 @@ app.post("/reload", async (c) => {
 
 const openFile = util.promisify(fsCallbacks.open);
 const closeFile = util.promisify(fsCallbacks.close);
+const fstat = util.promisify(fsCallbacks.fstat);
 
 import { Hono } from "#hono";
 import { MediaFile, MediaFileKind } from "@/file-viewer/models/MediaFile.ts";

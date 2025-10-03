@@ -216,6 +216,11 @@ class Panel {
       }
     }
 
+    Array.from(
+      panel.querySelectorAll<HTMLElement>(".clover-video"),
+      (container) => hydrateVideo(container),
+    );
+
     const ul = panel.querySelector("ul");
     if (!ul) {
       this.width = 0;

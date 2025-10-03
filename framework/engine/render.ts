@@ -212,8 +212,7 @@ export function stringifyNode(node: ResolvedNode): string {
 }
 function stringifyElement(element: ResolvedElement) {
   const { 1: tag, 2: props, 3: children } = element;
-  let out = "<" + tag;
-  let needSpace = true;
+  let out = "<" + tag + " ";
   for (const prop in props) {
     const value = props[prop];
     if (!value || typeof value === "function") continue;
@@ -249,10 +248,10 @@ function stringifyElement(element: ResolvedElement) {
       case "key":
         continue;
     }
-    if (needSpace) ((out += " "), (needSpace = !attr.endsWith('"')));
+    if (!attr.endsWith('"')) out += " ";
     out += attr;
   }
-  out += ">";
+  out = out.trimEnd() + ">";
   if (children) out += stringifyNode(children);
   if (
     tag !== "br" &&

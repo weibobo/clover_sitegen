@@ -50,9 +50,7 @@ export type FontVars = Record<string, FontVariableAxis>;
 export type FontVariableAxis = number | [min: number, max: number];
 export type FontRange = string | number | { start: number; end: number };
 
-export const userData = render.userData<SitegenRender>(() => {
-  throw new Error("This function can only be used in a page (static or view)");
-});
+export const userData = render.userData<SitegenRender>(() => initRender());
 
 export interface SitegenRender {
   scripts: Set<string>;
@@ -78,11 +76,19 @@ export function wrapDocument({
   inlineCss: string;
   scripts: string;
 }) {
-  return `<!doctype html><html lang=en><head>${head}${
+  return `<!doctype html><html lang=en><head><meta charset=utf8>${head}${
     inlineCss ? `<style>${inlineCss}</style>` : ""
   }</head><body>${body}${
     scripts ? `<script>${scripts}</script>` : ""
   }</body></html>`;
+}
+
+export function joinScripts(scriptSources: string[]) {
+  const { length } = scriptSources;
+  if (scriptSources[0] == null) return "";
+  if (length === 1) return UNWRAP(scriptSources[0]);
+  return "[" + scriptSources.map((source) => `()=>{${source}}`).join(",") +
+    "].map(e=>e())";
 }
 
 import * as render from "#engine/render";

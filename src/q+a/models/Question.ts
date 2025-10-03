@@ -2,7 +2,7 @@ const db = getDb("questions.sqlite");
 db.table(
   "questions",
   `
-    create table questions (
+    create table if not exists questions (
       qmid integer not null,
       type integer not null,
       text text not null,
@@ -68,6 +68,9 @@ export class Question {
   static updateByQmid(qmid: number, text: string, type: QuestionType) {
     return updateByQmidQuery.run({ text, type, qmid });
   }
+  static search(ref: string) {
+    return searchQuery.array(`%@${ref}%`, `%https://paperclover.net/${ref}%`);
+  }
 }
 
 // Create a new question with a unique QMID
@@ -113,6 +116,10 @@ const updateByQmidQuery = db.prepare<
 >(`
   UPDATE questions SET text = $text, type = $type WHERE qmid = $qmid
 `);
+
+const searchQuery = db.prepare<[string, string]>(
+  `select * from questions where type = ${QuestionType.normal} and (text like ? or text like ?)`,
+).as(Question);
 
 import { formatQuestionId } from "../format.ts";
 import { getDb } from "#sitegen/sqlite";

@@ -66,7 +66,10 @@ app.get("/file/*", async (c, next) => {
   if (c.req.query("dl") != null) viewMode = "download";
   if (lofi) viewMode = file.extension === ".html" ? "embed" : "download";
 
-  if (viewMode == null && c.req.header("Accept")?.includes("text/html")) {
+  if (
+    viewMode == null && !derivedKey &&
+    c.req.header("Accept")?.includes("text/html")
+  ) {
     // cache.prefetch(file);
     c.res = await view.serve(c, "file-viewer/clofi", {
       file,
@@ -156,13 +159,14 @@ app.get("/file/*", async (c, next) => {
 
   const found = await cache.read({
     file,
-    hash,
+    size,
     derived: derivedKey,
+    hash,
     start,
     end,
   });
   if (!found) {
-    return Response.json({
+    return c.json({
       error: "localOnly is enabled and this file is not available",
     }, 500);
   }
