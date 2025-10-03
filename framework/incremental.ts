@@ -496,7 +496,7 @@ export class Io {
     return resolved;
   }
   async readFile(file: string) {
-    return fs.readFile(await this.trackFile(file), "utf-8");
+    return fs.readFile(await this.trackFile(file));
   }
   async readJson<T>(file: string) {
     return JSON.parse(await this.readFile(file)) as T;

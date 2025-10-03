@@ -3,6 +3,9 @@
   display: flex;
   flex-direction: column;
 }
+.clover-video.minimal {
+  border: none;
+}
 .clover-video video {
   background-color: transparent;
 }
@@ -11,6 +14,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  background-color: black;
 }
 .clover-video video {
   width: 100%;
@@ -33,7 +37,7 @@
 }
 .clover-video figcaption {
   background-color: var(--fg);
-  color: white;
+  color: var(--bg);
   width: 100%;
   margin-top: -1px;
   padding-bottom: 2px;

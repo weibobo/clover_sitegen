@@ -1,3 +1,5 @@
+import "../questions.css";
+
 // Renders a `Question` entry including its markdown body.
 export interface Input {
   question: Question;
@@ -12,7 +14,7 @@ export const transitionDate = 1735639200000;
 <const/{ id, date } = question/>
 
 <${"e-"}
-  f=(date > transitionDate ? true : undefined)
+  f=(date > transitionDate ? true : null)
   id=admin ? `q${id}` : undefined
 >
   <if=admin>

@@ -33,7 +33,7 @@ export type Source =
 const token = process.env.CLOVER_SOT_KEY ?? null;
 const sotUrl = new URL(
   process.env.CLOVER_SOT_URL ?? "https://db.paperclover.net",
-);
+).toString().replace(/\/+$/g, "");
 if (!token) console.warn("Missing CLOVER_SOT_KEY, cannot host protected files");
 
 const diskCacheRoot = openDiskCache();
@@ -94,6 +94,7 @@ export interface Options {
   file: MediaFile;
   /** If set, fetches the derived asset instead. */
   derived: string | null;
+  size: number;
   hash: string;
   start: number;
   /** exclusive. ex: [10, 30] skips ten bytes then grabs 20 */
@@ -107,7 +108,7 @@ export interface Options {
  * `null` if a derived asset does not exist
  */
 export async function read(
-  { file, derived, hash, start, end, noWrite, localOnly }: Options,
+  { file, derived, hash, size, start, end, noWrite, localOnly }: Options,
 ): Promise<{ stream: ReadableStream; src: Source; size: number } | null> {
   const rel = derived ? `${file.path}$/${derived}` : file.path;
 
@@ -115,33 +116,33 @@ export async function read(
   const localFile = derived
     ? derivedFileRoot?.join(derived)
     : rawFileRoot?.join(file.path);
-  if (localFile) {
-    local: {
-      let size: number;
-      try {
-        ({ size } = await localFile.stat());
-      } catch (err) {
-        if (error.code(err) === "ENOENT") {
-          console.warn(`missing local file: ${localFile}`);
-          break local;
-        }
-        throw err;
+  local: {
+    if (!localFile) break local;
+    if (process.env.CLOVER_SOT_FORCE) break local;
+    let size: number;
+    try {
+      ({ size } = await localFile.stat());
+    } catch (err) {
+      if (error.code(err) === "ENOENT") {
+        console.warn(`missing local file: ${localFile}`);
+        break local;
       }
-      const fileStream = await readStream(localFile, { start, end });
-      if (!fileStream) break local;
-      console.info(`from local: ${rel} ` + localFile);
-      return {
-        stream: stream.Readable.toWeb(fileStream),
-        size,
-        src: "local",
-      };
+      throw err;
     }
+    const fileStream = await readStream(localFile, { start, end });
+    if (!fileStream) break local;
+    console.info(`from local: ${rel} ` + localFile);
+    return {
+      stream: stream.Readable.toWeb(fileStream),
+      size,
+      src: "local",
+    };
   }
 
-  if (!localOnly) return null;
+  if (localOnly) return null;
 
   // Disk cache
-  const diskPath = diskCacheRoot.join(key);
+  const diskPath = diskCacheRoot.join(hash);
   let diskFile = diskCache.get(diskPath);
   if (diskFile) {
     const lock = diskCache.lock(diskPath);
@@ -165,67 +166,154 @@ export async function read(
   }
 
   // Fetch the source of truth
-  const url = `${sotUrl}/file${file.path}`;
-  let response;
-  {
-    let promise = parallelRequests.get(url);
-    if (promise) {
-      console.info(`from other response: ${rel}`);
-      response = await promise;
-    } else {
-      console.info(`cache miss: ${rel}`);
-      promise = httpGet(url, {
-        headers: token ? { Authorization: token } : {},
-      });
-      parallelRequests.set(url, promise);
-      response = await promise;
-      parallelRequests.delete(url);
-    }
-  }
-  const { statusCode, headers } = response;
-  if (statusCode !== 200) {
-    const text = await new Response(response as unknown as Blob).text();
-    const msg = `Source of Truth responded with status ${statusCode}: ${text}`;
-    console.error(msg);
-    throw new Error("Source of Truth is unavailable");
-  }
-  const size = Number(headers["content-length"]);
-  ASSERT(!Number.isNaN(size) && size >= 0);
+  const suffix = derived ? ":/" + derived.split("/").slice(1).join("/") : "";
+  const url = `${sotUrl}/file${file.path}${suffix}`;
 
   // Do not cache large assets
   if (size > 1_000_000_000) {
     console.info(`skipping disk cache due to large asset: ${rel}`);
-    return { stream: stream.Readable.toWeb(response), size, src: "ignored" };
+    return {
+      stream: fetchAndSlice(rel, url, start, end),
+      size,
+      src: "ignored",
+    };
   }
   // Bail out of the disk cache if it is contended
   if (diskCache.unlockedCapacity < size) {
     console.info(`skipping disk cache due to contention: ${rel}`);
-    return { stream: stream.Readable.toWeb(response), size, src: "contended" };
+    return {
+      stream: fetchAndSlice(rel, url, start, end),
+      size,
+      src: "contended",
+    };
   }
   // IPs which request too many cache misses are temporarily
   // banned from writing into the disk cache to avoid abuse.
   if (noWrite) {
     console.info(`skipping disk cache due to config: ${rel}`);
-    return { stream: stream.Readable.toWeb(response), size, src: "ratelimit" };
+    return {
+      stream: fetchAndSlice(rel, url, start, end),
+      size,
+      src: "ratelimit",
+    };
   }
 
   // Create a disk cache entry;
   // Tee the stream to both the request and the filesystem.
-  diskFile = {
-    size,
-    written: new async.Watch(0),
-    memory: new Map(),
-  };
+  diskFile = { size, written: new async.Watch(0), memory: new Map() };
   diskCache.set(diskPath, diskFile);
-
   const lock = diskCache.lock(diskPath);
-  const writer = await writeStream(diskPath, response, diskFile, lock);
-  writer.on("error", () => {
-    diskCache.delete(diskPath);
-    diskFile.written.value = Infinity;
+  return fetchAndStore(rel, url, size, diskPath, diskFile, start, end, lock);
+}
+
+async function fetchAndStore(
+  rel: string,
+  url: string,
+  size: number,
+  diskPath: Path,
+  diskFile: DiskFile,
+  start: number,
+  end: number,
+  lock: Lock,
+) {
+  try {
+    let response = await fetch(rel, url);
+    const { statusCode } = response;
+    if (statusCode !== 200) {
+      const text = await new Response(response as unknown as Blob).text();
+      const msg =
+        `Source of Truth responded with status ${statusCode}: ${text}`;
+      console.error(msg);
+      throw new Error("Source of Truth is unavailable");
+    }
+    const writer = await writeStream(diskPath, response, diskFile, lock);
+    writer.on("error", () => {
+      diskCache.delete(diskPath);
+      diskFile.written.value = Infinity;
+    });
+
+    return { stream: sliceStream(response, start, end), size, src: "miss" };
+  } catch (e) {
+    lock();
+    throw e;
+  }
+}
+
+async function fetch(rel: string, url: string, headers?: {}) {
+  let promise = !headers ? parallelRequests.get(url) : null;
+  if (promise) {
+    console.info(`from other response: ${rel}`);
+    return await promise;
+  } else {
+    console.info(`cache miss: ${rel}`);
+    promise = httpGet(url, {
+      headers: {
+        ...token ? { Authorization: token } : null,
+        ...headers,
+      },
+    });
+    if (!headers) parallelRequests.set(url, promise);
+    const response = await promise;
+    if (!headers) parallelRequests.delete(url);
+    return response;
+  }
+}
+
+async function fetchAndSlice(
+  rel: string,
+  url: string,
+  start: number,
+  end: number,
+) {
+  const headers = start !== 0 || end !== Infinity
+    ? { "Clover-Start": String(start), "Clover-End": String(end) }
+    : null;
+  return stream.Readable.toWeb(await fetch(rel, url, headers));
+}
+
+export function sliceStream(
+  readable: stream.Readable,
+  start: number,
+  end: number,
+): Readable {
+  const length = end === Infinity ? Infinity : end - start;
+  let recieved = 0;
+  let sent = 0;
+
+  const transform = new stream.Transform({
+    transform(chunk: Buffer, _, callback) {
+      const chunkEnd = recieved + chunk.length;
+
+      if (chunkEnd <= start) {
+        recieved = chunkEnd;
+        callback();
+        return;
+      }
+
+      if (sent >= length) {
+        callback();
+        return;
+      }
+
+      const sliceStart = Math.max(0, start - recieved);
+      const remaining = length - sent;
+      const sliceEnd = end === Infinity
+        ? chunk.length
+        : Math.min(chunk.length, sliceStart + remaining);
+
+      const slice = chunk.slice(sliceStart, sliceEnd);
+      sent += slice.length;
+      recieved = chunkEnd;
+
+      this.push(slice);
+
+      callback();
+    },
   });
 
-  return { stream: stream.Readable.toWeb(response), size, src: "miss" };
+  readable.on("error", (err) => transform.destroy(err));
+
+  return readable.pipe(transform);
 }
 
 interface DiskFile {
@@ -236,7 +324,10 @@ interface DiskFile {
 
 function httpGet(url: string, options: https.RequestOptions) {
   return new Promise<http.IncomingMessage>((resolve, reject) => {
-    const request = https.get(url, options);
+    const request = (url.startsWith("https://") ? https : http).get(
+      url,
+      options,
+    );
     request.on("response", resolve);
     request.on("error", reject);
   });

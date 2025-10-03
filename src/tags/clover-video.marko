@@ -4,9 +4,10 @@ export interface Input {
   file: MediaFile | string;
   poster?: MediaFile | string;
   header?: Marko.AttrTag<{ content: Marko.Body }>;
+  minimal?: boolean;
 }
 
-<const/{ header } = input />
+<const/{ header, minimal } = input />
 <const/file = typeof UNWRAP(input.file) === 'object'
   ? input.file
   : UNWRAP(MediaFile.getByPath(input.file), `No file ${JSON.stringify(input.file)}`) />
@@ -18,12 +19,14 @@ export interface Input {
 
 <const/{ width, height } = file.parseDimensions() />
 
-<figure.clover-video>
-  <figcaption>
-    <if=header><${header.content}/></><else>
-      ${file.basename}
-    </else>
-  </figcaption>
+<figure.clover-video class={ minimal }>
+  <if=!minimal>
+    <figcaption>
+      <if=header><${header.content}/></><else>
+        ${file.basename}
+      </else>
+    </figcaption>
+  </>
   <div.stack style=`aspect-ratio:${width}/${height}`>
     <video
       data-src=file.path

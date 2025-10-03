@@ -113,12 +113,11 @@ export class MediaFile {
     return ext;
   }
   getChildren() {
-    return MediaFile.getChildren(this.id)
-      .filter((file) => !file.basename.startsWith("."));
+    return MediaFile.getChildren(this.id);
   }
   getPublicChildren() {
     const children = MediaFile.getChildren(this.id).filter((x) =>
-      !x.basename.startsWith("_unlisted")
+      !x.basename.startsWith(".") && !x.basename.startsWith("_unlisted")
     );
     if (FilePermissions.getByPrefix(this.path) == 0) {
       return children.filter(({ path }) => FilePermissions.getExact(path) == 0);

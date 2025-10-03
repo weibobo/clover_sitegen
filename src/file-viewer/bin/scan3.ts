@@ -160,7 +160,7 @@ export async function main() {
       );
       dependantJob.needs -= 1;
       if (dependantJob.needs == 0) {
-        queueFileProcessor(dependantJob);
+        promises.push(queueFileProcessor(dependantJob));
       }
     }
   }, (job) => ({ cores: job.processor.cores ?? 0 }));
@@ -281,6 +281,7 @@ export async function main() {
   using dirMetaNode = progress.start("update directory metadata");
   const dirs = MediaFile.getDirectoriesToReindex()
     .sort((a, b) => b.path.length - a.path.length);
+
   for (const dir of dirs) {
     using _ = dirMetaNode.start(dir.path);
     const children = dir.getChildren();
@@ -376,7 +377,7 @@ export async function main() {
   });
   if (sotToken) {
     const res = await fetch("https://db.paperclover.net/reload", {
-      method: "post",
+      method: "POST",
       headers: {
         Authorization: sotToken,
       },

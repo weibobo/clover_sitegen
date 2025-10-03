@@ -1,0 +1,16 @@
+import "./questions-embed.css";
+
+export interface Input {
+  value: string;
+}
+
+<div.questions-embed.qa>
+  <a href="/q+a">ask your own question / view all questions</a>
+  <br />
+  <for|question| of=Question.search(input.value)>
+    <QuestionRender ...{ question } />
+  </>
+</div>
+
+import QuestionRender from "@/q+a/tags/question.marko";
+import { Question } from "@/q+a/models/Question.ts";

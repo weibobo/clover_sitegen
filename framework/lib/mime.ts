@@ -18,7 +18,7 @@ const fullNames = new Map(entries.filter((x) => !x[0].startsWith(".")));
 export function contentTypeFor(file: string) {
   const slash = file.indexOf("/");
   if (slash !== -1) file = file.slice(slash + 1);
-  const dot = file.indexOf(".");
+  const dot = file.lastIndexOf(".");
   if (dot === -1) file = "." + file;
   else if (dot > 0) {
     let entry = fullNames.get(file);

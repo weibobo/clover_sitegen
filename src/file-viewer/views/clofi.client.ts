@@ -139,7 +139,7 @@ function ensureCanvasReady(id: string): Promise<CanvasFn> {
   promise = new Promise<CanvasFn>((r) => resolve = r);
   fetchCanvas.set(id, promise);
   const script = document.createElement("script");
-  script.src = `/js/canvas/${id}.js`;
+  script.src = `/js/file-viewer/scripts/canvas_${id}.js`;
   script.async = true;
   script.onload = () => {
     func = (globalThis as any)["canvas_" + id];
@@ -215,6 +215,11 @@ class Panel {
         }
       }
     }
+
+    Array.from(
+      panel.querySelectorAll<HTMLElement>(".clover-video"),
+      (container) => hydrateVideo(container),
+    );
 
     const ul = panel.querySelector("ul");
     if (!ul) {

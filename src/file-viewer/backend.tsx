@@ -66,7 +66,10 @@ app.get("/file/*", async (c, next) => {
   if (c.req.query("dl") != null) viewMode = "download";
   if (lofi) viewMode = file.extension === ".html" ? "embed" : "download";
 
-  if (viewMode == null && c.req.header("Accept")?.includes("text/html")) {
+  if (
+    viewMode == null && !derivedKey &&
+    c.req.header("Accept")?.includes("text/html")
+  ) {
     // cache.prefetch(file);
     c.res = await view.serve(c, "file-viewer/clofi", {
       file,
@@ -156,13 +159,14 @@ app.get("/file/*", async (c, next) => {
 
   const found = await cache.read({
     file,
-    hash,
+    size,
     derived: derivedKey,
+    hash,
     start,
     end,
   });
   if (!found) {
-    return Response.json({
+    return c.json({
       error: "localOnly is enabled and this file is not available",
     }, 500);
   }
@@ -265,17 +269,20 @@ function getPartialPage(c: Context, rawFilePath: string) {
     return c.json({ error: "File not found" }, 404);
   }
 
-  let root = MediaPanel({
-    file,
-    isLast: true,
-    activeFilename: null,
-    hasCotyledonCookie: rawFilePath === "" && checkCotyledonCookie(c),
-  });
+  const r = render.init(false, {});
+  let root = render.resolveNode(
+    r,
+    <MediaPanel
+      file={file}
+      isLast
+      activeFilename={null}
+      hasCotyledonCookie={rawFilePath === "" && checkCotyledonCookie(c)}
+    />,
+  );
   // Remove the root element, it's created client side!
-  root = root[2].children as render.Element;
+  root = (root as render.ResolvedElement)[3];
 
-  const html = render.sync(root).text;
-  return c.html(html);
+  return c.html(render.stringifyNode(root));
 }
 
 import { type Context, Hono } from "hono";

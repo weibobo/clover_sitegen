@@ -8,7 +8,9 @@ const server = serve({
   fetch: app.default.fetch,
   port: Number(process.env.PORT ?? 3000),
 }, ({ address, port }) => {
-  if (address === "::") address = "localhost";
+  if (address === "::" || address === "127.0.0.1") {
+    address = os.hostname().replace(/\.local$/, "");
+  }
   console.info(url.format({
     protocol,
     hostname: address,
@@ -36,6 +38,7 @@ declare global {
   var CLOVER_SERVER_ENTRY: string;
 }
 
-import url from "node:url";
+import * as os from "os";
+import * as url from "node:url";
 import { serve } from "@hono/node-server";
 import process from "node:process";

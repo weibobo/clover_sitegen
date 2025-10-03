@@ -70,8 +70,6 @@ export default function MediaList({
   file: MediaFile;
   hasCotyledonCookie: boolean;
 }) {
-  addScript("./clofi.client.ts");
-
   const dirs: MediaFile[] = [];
   let dir: MediaFile | null = file;
   assert(dir);
@@ -115,43 +113,43 @@ export function MediaPanel({
   activeFilename: string | null;
   hasCotyledonCookie: boolean;
 }) {
+  addScript("./clofi.client.ts");
+  addScript("../../tags/clover-video.client.ts");
   const showsActions = file.path !== "/2024/for everyone";
   const label = file.path === "/"
     ? (
       "clo's files"
     )
     : (
-      <>
-        {file.kind === MediaFileKind.directory
-          ? (
-            <span>
-              {file.basename}
-              <span class="bold-slash">/</span>
-            </span>
-          )
-          : (
-            <>
-              {file.basename}
-              <div style="flex:1" />
-              {showsActions && (
-                <div class="actions">
-                  <a
-                    class="custom full-screen"
-                    href={`/file${escapeUri(file.path)}?view=embed`}
-                    aria-label="full screen"
-                  >
-                  </a>
-                  <a
-                    class="custom download"
-                    href={`/file${escapeUri(file.path)}?dl`}
-                    aria-label="download"
-                  >
-                  </a>
-                </div>
-              )}
-            </>
-          )}
-      </>
+      file.kind === MediaFileKind.directory
+        ? (
+          <span>
+            {file.basename}
+            <span class="bold-slash">/</span>
+          </span>
+        )
+        : (
+          <>
+            {file.basename}
+            <div style="flex:1" />
+            {showsActions && (
+              <div class="actions">
+                <a
+                  class="custom full-screen"
+                  href={`/file${escapeUri(file.path)}?view=embed`}
+                  aria-label="full screen"
+                >
+                </a>
+                <a
+                  class="custom download"
+                  href={`/file${escapeUri(file.path)}?dl`}
+                  aria-label="download"
+                >
+                </a>
+              </div>
+            )}
+          </>
+        )
     );
   let View = specialCaseViewers[file.path] ??
     (extensionToViewer[file.extension.toLowerCase()] as any) ??
@@ -166,18 +164,16 @@ export function MediaPanel({
     />
   );
   const canvases: Record<string, string> = {
-    "/2017": "2017",
-    "/2018": "2018",
-    "/2019": "2019",
-    "/2020": "2020",
-    "/2021": "2021",
-    "/2022": "2022",
-    "/2023": "2023",
-    "/2024": "2024",
+    "/2017": () => addScript("../scripts/canvas_2017.client.ts"),
+    "/2018": () => addScript("../scripts/canvas_2018.client.ts"),
+    "/2019": () => addScript("../scripts/canvas_2019.client.ts"),
+    "/2020": () => addScript("../scripts/canvas_2020.client.ts"),
+    "/2021": () => addScript("../scripts/canvas_2021.client.ts"),
+    "/2022": () => addScript("../scripts/canvas_2022.client.ts"),
+    "/2023": () => addScript("../scripts/canvas_2023.client.ts"),
+    "/2024": () => addScript("../scripts/canvas_2024.client.ts"),
   };
-  if (canvases[file.path]) {
-    addScript(`file-viewer/canvas_${canvases[file.path]}.client.ts`);
-  }
+  canvases[file.path]?.();
   return (
     <div
       class={(isLast ? "panel last" : "panel") +
@@ -186,7 +182,7 @@ export function MediaPanel({
       {canvases[file.path] && (
         <canvas
           class="fullscreen-canvas"
-          data-canvas={canvases[file.path]}
+          data-canvas={file.path.slice(1).split("/")![0]}
         >
         </canvas>
       )}
@@ -680,23 +676,16 @@ function CodeView({ file }: { file: MediaFile }) {
 function VideoView({ file }: { file: MediaFile }) {
   const dimensions = file.parseDimensions() ?? { width: 1920, height: 1080 };
   return (
-    <>
-      <video
-        controls
-        preload
-        style={`background:transparent;aspect-ratio:${
-          simplifyFraction(
-            dimensions.width,
-            dimensions.height,
-          )
-        }`}
-      >
-        <source
-          src={"/file" + file.path}
-          type={mime.contentTypeFor(file.path)}
-        />
-      </video>
-    </>
+    <CloverVideo
+      minimal
+      file={file}
+      style={`background:transparent;aspect-ratio:${
+        simplifyFraction(
+          dimensions.width,
+          dimensions.height,
+        )
+      }`}
+    />
   );
 }
 
@@ -748,10 +737,11 @@ function AudioView({
 
 function ImageView({ file }: { file: MediaFile }) {
   return (
-    <img
-      src={"/file" + file.path}
+    <Image
+      src={file}
       alt={file.basename}
-      style="max-width:100%;max-height:100%;object-fit:contain;margin:auto;display:block;"
+      objectFit="contain"
+      style="max-width:100%;max-height:100%;margin:auto;display:block;"
     />
   );
 }
@@ -935,4 +925,6 @@ import {
 import { ForEveryone } from "@/file-viewer/cotyledon.tsx";
 import * as mime from "#sitegen/mime";
 import * as sort from "../sort.ts";
+import CloverVideo from "@/tags/clover-video.marko";
+import Image from "@/tags/image.tsx";
 import * as render from "#engine/render";

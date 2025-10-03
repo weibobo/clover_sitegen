@@ -2,6 +2,7 @@
 
 // Polyfill for old browsers.
 type PlaybackMode = "av1" | "hls-polyfill" | "hls-native" | "none";
+let mode: Promise<PlaybackMode> | null = null;
 let hls: Promise<typeof import("hls.js")> | null = null;
 
 Promise.allSettled ??= <T>(promises: Iterable<T | PromiseLike<T>>) =>
@@ -12,11 +13,14 @@ Promise.allSettled ??= <T>(promises: Iterable<T | PromiseLike<T>>) =>
         (reason) => ({ status: "rejected" as const, reason }),
       )));
 
-decidePlaybackMode().then((mode) =>
-  Array.from(
-    document.querySelectorAll<HTMLElement>(".clover-video"),
-    (container) => hydrateVideo(container, mode),
-  )
+globalThis.hydrateVideo = function hydrateVideo(container) {
+  mode ??= decidePlaybackMode();
+  mode.then((mode) => hydrateVideoInner(container, mode));
+};
+
+Array.from(
+  document.querySelectorAll<HTMLElement>(".clover-video"),
+  (container) => hydrateVideo(container),
 );
 
 function decidePlaybackMode(): Promise<PlaybackMode> {
@@ -39,7 +43,7 @@ function decidePlaybackMode(): Promise<PlaybackMode> {
         return "hls-native";
       }
 
-      return (hls ??= import("hls.js"))
+      return (hls ??= import("/js/scripts/vendor/hls.js"))
         .then((hls): PlaybackMode => {
           // Polyfill HLS (Chrome 23, Firefox 42, IE11 on Win8)
           // TODO: ES modules have a minimum of Chrome 63 or Firefox 60
@@ -55,8 +59,16 @@ function decidePlaybackMode(): Promise<PlaybackMode> {
     });
 }
 
-function hydrateVideo(container: HTMLElement, mode: PlaybackMode) {
+declare global {
+  function hydrateVideo(container: HTMLElement): void;
+}
+
+function hydrateVideoInner(
+  container: HTMLElement,
+  mode: PlaybackMode,
+) {
   const video = container.querySelector("video")!;
+  if (video.hasAttribute("controls")) return;
   let src = video.getAttribute("data-src");
   if (!src) return;
   src = `/file${src}`;
@@ -65,8 +77,7 @@ function hydrateVideo(container: HTMLElement, mode: PlaybackMode) {
   const hlsFile = `${src}:/master.m3u8`;
 
   if (mode === "av1") {
-    console.info(`Playback: av1, opus, mpeg-dash`);
-    import("dashjs").then((dashjs) => {
+    import("/js/scripts/vendor/dash.js").then((dashjs) => {
       const player = dashjs.MediaPlayer().create();
       // This proxying is for ManagedMediaSource, exposing the HLS stream for AirPlay
       let mainSource: HTMLSourceElement | null = null;
