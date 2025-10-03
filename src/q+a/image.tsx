@@ -78,5 +78,5 @@ import * as fs from "#sitegen/fs";
 import * as path from "node:path";
 import * as puppeteer from "puppeteer";
 import { Question } from "@/q+a/models/Question.ts";
-import { RefCountedExpirable } from "#sitegen/async";
+import { RefCountedExpirable } from "lib/async.ts";
 import * as view from "#sitegen/view";

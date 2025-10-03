@@ -5,6 +5,64 @@ import * as log from "lib/log.ts";
 
 log satisfies log.Scope; // the namespace import is a valid Scope
 
+test("writeLine buffers", () => {
+  using host = new TestWidgetHost();
+  host.writeLine("hello world");
+  host.writeLine("and so on");
+  host.expectFrame(0, {
+    stdout: "hello world\nand so on\n",
+  });
+  host.writeLine("more logs");
+  host.expectFrame(0, {
+    stdout: "more logs\n",
+  });
+});
+
+test("widget with interweaving logs", () => {
+  const host = new TestWidgetHost();
+
+  const _ = host.startWidget({
+    format: (now) => `line one ${now}\nline two`,
+  });
+
+  host.expectFrame(0, {
+    stderr: sync([
+      ansi.startOfLine,
+      "line one 0\nline two\n",
+    ]),
+  });
+
+  host.writeLine("info: line of log");
+  host.expectFrame(0, {
+    out: sync([
+      ansi.startOfLine,
+      ansi.cursorUp(2),
+      ansi.clearFullLine,
+      "info: line of log\n",
+      "line one 0\nline two\n",
+    ]),
+  });
+
+  host.writeLine("warn: line of log");
+  host.writeLine("error: line of log");
+  host.expectFrame(0, {
+    out: sync([
+      ansi.startOfLine,
+      ansi.cursorUp(1),
+      ansi.clearFullLine,
+      ansi.cursorUp(1),
+      ansi.clearFullLine,
+      "warn: line of log\n",
+      "error: line of log\n",
+      "line one 0\nline two\n",
+    ]),
+  });
+});
+
+function sync(text: string[]) {
+  return ansi.syncStart + text.join("") + ansi.syncEnd;
+}
+
 class TestWidgetHost implements headless.WidgetHost {
   columns = 80;
   rows = 33;
@@ -103,62 +161,4 @@ class TestWidgetHost implements headless.WidgetHost {
   }
 }
 
-test("writeLine buffers", () => {
-  using host = new TestWidgetHost();
-  host.writeLine("hello world");
-  host.writeLine("and so on");
-  host.expectFrame(0, {
-    stdout: "hello world\nand so on\n",
-  });
-  host.writeLine("more logs");
-  host.expectFrame(0, {
-    stdout: "more logs\n",
-  });
-});
-
-test("widget with interweaving logs", () => {
-  const host = new TestWidgetHost();
-
-  const _ = host.startWidget({
-    format: (now) => `line one ${now}\nline two`,
-  });
-
-  host.expectFrame(0, {
-    stderr: sync([
-      ansi.startOfLine,
-      "line one 0\nline two\n",
-    ]),
-  });
-
-  host.writeLine("info: line of log");
-  host.expectFrame(0, {
-    out: sync([
-      ansi.startOfLine,
-      ansi.cursorUp(2),
-      ansi.clearFullLine,
-      "info: line of log\n",
-      "line one 0\nline two\n",
-    ]),
-  });
-
-  host.writeLine("warn: line of log");
-  host.writeLine("error: line of log");
-  host.expectFrame(0, {
-    out: sync([
-      ansi.startOfLine,
-      ansi.cursorUp(1),
-      ansi.clearFullLine,
-      ansi.cursorUp(1),
-      ansi.clearFullLine,
-      "warn: line of log\n",
-      "error: line of log\n",
-      "line one 0\nline two\n",
-    ]),
-  });
-});
-
-function sync(text: string[]) {
-  return ansi.syncStart + text.join("") + ansi.syncEnd;
-}
-
-import * as ansi from "lib/log/ansi.ts";
+import * as ansi from "lib/string/ansi.ts";

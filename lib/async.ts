@@ -1,25 +1,12 @@
 const five_minutes = 5 * 60 * 1000;
 
-/** @deprecated use OnceMap2 */
-export class OnceMap<T> {
-  private ongoing = new Map<string, Promise<T>>();
-
-  get(key: string, compute: () => Promise<T>) {
-    if (this.ongoing.has(key)) {
-      return this.ongoing.get(key)!;
-    }
-
-    const result = compute();
-    this.ongoing.set(key, result);
-    return result;
-  }
-}
-
+/*** @deprecated */
 interface ARCEValue<T> {
   value: T;
   [Symbol.dispose]: () => void;
 }
 
+/*** @deprecated */
 export function RefCountedExpirable<T>(
   init: () => Promise<T>,
   deinit: (value: T) => void,
@@ -44,7 +31,7 @@ export function RefCountedExpirable<T>(
     }, expire);
   }
 
-  return async function () {
+  return async function (): Promise<ARCEValue<T>> {
     if (timer !== null) {
       clearTimeout(timer);
       timer = null;
@@ -95,11 +82,11 @@ export class Watch<T> {
     this.#value = value;
   }
 
-  on(cb: WatchCallback<T>) {
+  on(cb: WatchCallback<T>): () => void {
     this.#observers.add(cb);
     return () => void this.#observers.delete(cb);
   }
-  once(cb: WatchCallback<T>) {
+  once(cb: WatchCallback<T>): void {
     const once = (n: T, p: T) => (cb(n, p), this.#observers.delete(once));
     this.#observers.add(once);
   }
@@ -118,7 +105,7 @@ export class Watch<T> {
     });
   }
 
-  get value() {
+  get value(): T {
     return this.#value;
   }
   set value(next: T) {
@@ -132,17 +119,17 @@ export class Watch<T> {
 type WatchCallback<T> = (next: T, prev: T) => void;
 
 /**
- * When two requests with the same args come in at the same time, the response
- * from them is shared. After returning, the data is no longer stored.
+ * when two requests with the same args come in at the same time, the response
+ * from them is shared. after returning, the data is no longer stored.
  */
 export class DedupeConcurrent<Args extends unknown[], Ret> {
-  pending = new Map<unknown, Promise<Ret>>();
+  pending: Map<unknown, Promise<Ret>> = new Map();
   constructor(
     public fn: (...args: Args) => Promise<Ret>,
     public keyFn: (args: Args) => unknown = JSON.stringify,
   ) {}
 
-  isPending(...args: Args) {
+  isPending(...args: Args): boolean {
     return this.pending.has(this.keyFn(args));
   }
 
@@ -159,16 +146,16 @@ export class DedupeConcurrent<Args extends unknown[], Ret> {
 }
 
 /**
- * When two requests with the same args come, the result of the first is memoized.
+ * when two requests with the same args come, the result of the first is memoized.
  */
-export class OnceMap2<Args extends unknown[], Ret> {
-  cache = new Map<unknown, Promise<Ret>>();
+export class OnceMap<Args extends unknown[], Ret> {
+  cache: Map<unknown, Promise<Ret>> = new Map();
   constructor(
     public fn: (...args: Args) => Promise<Ret>,
     public keyFn: (args: Args) => unknown = JSON.stringify,
   ) {}
 
-  has(...args: Args) {
+  has(...args: Args): boolean {
     return this.cache.has(this.keyFn(args));
   }
 
@@ -185,7 +172,7 @@ export class OnceMap2<Args extends unknown[], Ret> {
 
 export class PromiseAggregator {
   failures: unknown[] = [];
-  promises = new Set<Promise<unknown>>();
+  promises: Set<Promise<unknown>> = new Set();
 
   push(p: Promise<unknown>) {
     p = p.then(
@@ -212,7 +199,9 @@ export class PromiseAggregator {
     }
   }
 
-  [Symbol.asyncDispose]() {
+  [Symbol.asyncDispose](): Promise<void> {
     return this.all();
   }
 }
+
+import { ASSERT } from "lib/assert.ts";

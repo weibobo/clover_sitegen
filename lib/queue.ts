@@ -1,5 +1,8 @@
-// Implements a priority queue. Jobs can be automatically cancelled via
-// AbortSignal rescheduled if higher priority tasks come in.
+/**
+ * implements a priority queue. jobs are be automatically cancelled via
+ * `AbortSignal` and rescheduled when higher priority tasks come in.
+ * @module
+ */
 
 /** schedule `item.run` to be called at some point on the global queue */
 export function run<T>(item: Job<T>): Promise<T> {
@@ -28,10 +31,15 @@ export interface Job<out T> {
 }
 
 export class PriorityQueue {
+  /** Read only */
   concurrency: number;
+  /** Read only */
   coresRemain: number;
+  /** Read only */
   jobs: Array<Internal> = [];
+  /** Read only */
   active: Array<Internal> = [];
+  /** Can be assigned to react to queue changes. */
   onChange: (() => void) | null = null;
 
   constructor(concurrency: number) {
@@ -165,6 +173,7 @@ function insertSorted<T extends { priority: number }>(arr: T[], item: T) {
   arr.push(item);
 }
 
+declare var navigator: { hardwareConcurrency: number };
 const global = new PriorityQueue(navigator.hardwareConcurrency);
 
 import { UNWRAP } from "lib/assert.ts";

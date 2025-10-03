@@ -170,4 +170,4 @@ import * as generate from "./generate.ts";
 import * as incr from "./incremental.ts";
 import * as path from "node:path";
 import * as util from "node:util";
-import * as subprocess from "#sitegen/subprocess";
+import * as subprocess from "lib/subprocess.ts";

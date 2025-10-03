@@ -35,7 +35,7 @@ export function loadMarko(module: NodeJS.Module, filepath: string) {
     // workaround an esbuild bug?
     (compiled.map as unknown as { sourceRoot: string }).sourceRoot = "/";
     compiled.map.sources[0] = filepath;
-    src = compiled.code.replace("marko/debug/html", "#engine/marko-runtime") +
+    src = compiled.code.replace("marko/debug/html", "#marko/runtime") +
       "\n//# sourceMappingURL=data:application/json;charset=utf-8;base64," +
       Buffer.from(JSON.stringify(compiled.map), "utf-8").toString("base64");
     cache = { src, scannedClientRefs: Array.from(scannedClientRefs) };

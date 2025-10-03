@@ -1,3 +1,14 @@
+/**
+ * This module is intended to be imported via the main class.
+ *
+ *     import { Lru } from '@clo/lib/Lru';
+ *     // Extra types are in a `declare namespace`
+ *     const opts: Lru.Options = { capacity: 2 };
+ *     const lru = new Lru(opts);
+ *
+ * @module
+ */
+
 interface Options<K, V> {
   capacity: number;
   /**
@@ -11,7 +22,14 @@ interface Options<K, V> {
   delete?: (value: V, key: K) => void;
 }
 
-/** Trivial Least-recently-used cache data structure. */
+/**
+ * A Least-recently-used cache has a set capacity, removing the oldest item
+ * when trying to insert an item that would exceed such capacity. This
+ * implementation supports variable sized items, eviction callbacks, entry
+ * locking, and JSON-compatible serialization.
+ *
+ * https://en.wikipedia.org/wiki/Cache_replacement_policies#LRU
+ */
 export class Lru<K, V> extends Map<K, V> {
   #order = new Map<K, Order<K>>();
   /** The most recently used */
@@ -41,7 +59,7 @@ export class Lru<K, V> extends Map<K, V> {
     this.#tail = none;
     this.#used = 0;
   }
-  override delete(key: K) {
+  override delete(key: K): boolean {
     const entry = this.#evict(key);
     if (!entry) return false;
     this.#used -= entry[0];
@@ -59,7 +77,7 @@ export class Lru<K, V> extends Map<K, V> {
     }
     return super.get(key) as V;
   }
-  override set(key: K, value: V) {
+  override set(key: K, value: V): this {
     const size = this.#sizeFn(value, key);
     {
       const uc = this.unlockedCapacity;
@@ -94,8 +112,7 @@ export class Lru<K, V> extends Map<K, V> {
     this.#used += size;
     try {
       this.ensureUnusedCapacity(0);
-    } catch (err) {
-      console.error(err);
+    } catch {
       ASSERT(false, "capacity is already verified");
     }
     super.set(key, value);
@@ -103,17 +120,15 @@ export class Lru<K, V> extends Map<K, V> {
   }
 
   /** Prevent an item from being automatically evicted */
-  lock(key: K): Lock {
+  lock(key: K): ts.Dispose {
     const order = this.#order.get(key);
     if (!order) throw new Error(`Key ${key} not in Lru`);
     const count = order[3] += 1;
     if (count === 1) this.#locked += order[0];
-    const unlock = () => {
+    return ts.defer(() => {
       const count = order![3] -= 1;
       if (count === 0) this.#locked -= order[0];
-    };
-    unlock[Symbol.dispose] = unlock;
-    return unlock;
+    });
   }
 
   /** Evict items until there are `unused` capacity slots. */
@@ -170,20 +185,20 @@ export class Lru<K, V> extends Map<K, V> {
     return entry;
   }
 
-  get capacity() {
+  get capacity(): number {
     return this.#capacity;
   }
   set capacity(capacity: number) {
     this.#capacity = capacity;
     this.ensureUnusedCapacity(0);
   }
-  get remaining() {
+  get remaining(): number {
     return this.#capacity - this.#used;
   }
-  get unlockedCapacity() {
+  get unlockedCapacity(): number {
     return this.#capacity - this.#locked;
   }
-  get used() {
+  get used(): number {
     return this.#used;
   }
 
@@ -229,7 +244,7 @@ export class Lru<K, V> extends Map<K, V> {
 }
 
 /** The first item is the most recently used. */
-export type Serialized<K, V> = Array<[K, V, number]>;
+type Serialized<K, V> = Array<[K, V, number]>;
 
 interface SerializeOptions<IK, IV, OK = IK, OV = IV> {
   /** null = omit in serialization/serialization */
@@ -247,13 +262,12 @@ type Order<K> = [
   locks: number,
 ];
 
-interface Lock extends Disposable {
-  (): void;
-}
-
 export declare namespace Lru {
-  export type { Lock, Serialized, SerializeOptions };
+  export type { Serialized, SerializeOptions };
 }
 
 const none: unique symbol = Symbol();
 type none = typeof none;
+
+import { ASSERT, UNWRAP } from "lib/assert.ts";
+import * as ts from "lib/ts.ts";

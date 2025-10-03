@@ -1,37 +1,47 @@
-// This file is under heavy construction.
-// - I am happy with the overall API, likely no changes.
-// - There are certainly a lot of bugs.
-//
-// Rendering for 'lib/term' is done by specifying all system APIs up front in
-// an interface and creating an instance of the widget host. The main file
-// fufills this interface with `node:process` and `globalThis`.
-//
-// Some notes on widget rendering:
-// - Never flush immediately (exception for `getDrawLock`), always do it next tick.
-// - Maximum of one `wait` call at once. When the expected time suddenly
-//   shrinks, the timer is rescheduled.
-// - When redrawing widget lines, three tricks are done to reduce flickering:
-//     1. Tell the terminal not to flicker (ansi.syncStart/syncEnd)
-//     2. A simple prefix-based diffing algorithm for skipping unchanged text
-//     3. Avoid clearing a line before redrawing it.
-//   Points 2 and 3 are used for terminals that are slow or have
-//
+/**
+ * terminal widget rendering and logging is done by specifying all system APIs up front in an
+ * interface, creating an instance of the widget host. `lib/log.ts` fufills
+ * this interface with `node:process` and `globalThis`.
+ *
+ * this file is under heavy construction.
+ * - I am happy with the overall API, likely no changes.
+ * - There are certainly a lot of bugs.
+ *
+ * some notes on widget rendering:
+ * - Never flush immediately (exception for
+ *   {@linkcode WidgetHost["getDrawLock"]|getDrawLock}), always do it next tick.
+ * - Maximum of one `wait` call at once. When the expected time suddenly
+ *   shrinks, the timer is rescheduled.
+ * - When redrawing widget lines, three tricks are done to reduce flickering:
+ *     1. Tell the terminal not to flicker (ansi.syncStart/syncEnd)
+ *     2. A simple prefix-based diffing algorithm for skipping unchanged text
+ *     3. Avoid clearing a line before redrawing it.
+ *   Points 2 and 3 are used for terminals that are slow or do not support sync.
+ *
+ * @module
+ */
 
+/** {@linkcode widgetHost}'s input takes terminal i/o as well as timing APIs */
 export interface WidgetHostEnv {
+  /** Recieves ANSI escape sequences for interactive data. */
   writeInteractive(text: string): void;
+  /** Recieves log content (from `writeLine`). */
   writeOutput(text: string): void;
+  /** Monotonic. */
   now(): ReturnType<typeof performance.now>;
-  /** 0ms indicates "one frame" */
+  /** 0ms indicates "one frame". */
   wait(ms: number, cb: () => void): () => void;
+  /** Called often. */
   getSize(): { columns: number; rows: number };
   // onInput?(write: (bytes: Uint8Array | string) => void): () => void;
 }
 
-/** Not intended to be implemented manually. See `widgetHost` */
+/** Returned by {@linkcode widgetHost} */
 export interface WidgetHost {
   /**
-   * no built-in prefix or formatting. ensures the text does not interweave.
-   * data will be flushed in the next frame or when drawing is unlocked.
+   * no built-in prefix or formatting. ensures the text does not interweave
+   * with widgets. data will be flushed in the next frame or when drawing is
+   * unlocked.
    */
   writeLine(text: string): void;
   /**
@@ -55,7 +65,7 @@ interface WidgetState {
   unsub: (() => void) | null;
 }
 
-/** Implement a widget host by providing an environment. */
+/** Implement a widget host by providing an environment implementation. */
 export function widgetHost(env: WidgetHostEnv): WidgetHost {
   const { writeOutput, writeInteractive, now, wait, getSize } = env;
   type Cancel = ReturnType<typeof wait>;
@@ -97,7 +107,7 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
         if (rowsLeft === 1) break;
         const lines = outText.split("\n").slice(0, rowsLeft);
         newWidgetLines.push(
-          ...lines.map((line) => string.trimToWidth(line, columns - 1)),
+          ...lines.map((line) => ansi.trimToWidth(line, columns - 1)),
         );
 
         next = Math.min(next, UNWRAP(internals[w]).frameTime);
@@ -157,8 +167,8 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
             : newLine) +
           // clear rest of line if needed
           (oldLines[i] &&
-              string.widthInTerminal(oldLines[i]) >
-                string.widthInTerminal(newLine)
+              ansi.widthInTerminal(oldLines[i]) >
+                ansi.widthInTerminal(newLine)
             ? ansi.clearToEndOfLine
             : "") +
           "\n"
@@ -185,8 +195,8 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
               : newLine) +
             // clear rest of line if needed
             (lines[i] &&
-                string.widthInTerminal(lines[i]) >
-                  string.widthInTerminal(newLine)
+                ansi.widthInTerminal(lines[i]) >
+                  ansi.widthInTerminal(newLine)
               ? ansi.clearToEndOfLine
               : "") +
             "\n"
@@ -264,6 +274,7 @@ export function widgetHost(env: WidgetHostEnv): WidgetHost {
   };
 }
 
+/** Input interface for {@linkcode logger} */
 export interface LoggerOptions {
   /** Provide either a line writer or a log writer. */
   log: {
@@ -274,6 +285,7 @@ export interface LoggerOptions {
   colors: boolean;
 }
 
+/** Implement a logging scope by providing an environment interface. */
 export function logger(env: LoggerOptions): log.Scope {
   const { colors, log } = env;
   const levels = colors
@@ -314,6 +326,7 @@ export function logger(env: LoggerOptions): log.Scope {
   }
 
   function createSubScope(this: log.Scope, name: string) {
+    // @ts-ignore
     const { name: parent } = this;
     return scoped(parent ? parent + "/" + name : name);
   }
@@ -323,7 +336,7 @@ export function logger(env: LoggerOptions): log.Scope {
 
 type Level = 0 | 1 | 2;
 
-import * as ansi from "lib/log/ansi.ts";
+import * as ansi from "lib/string/ansi.ts";
 import * as string from "lib/string.ts";
 import * as ts from "lib/ts.ts";
 import * as stack from "lib/log/stack.ts";

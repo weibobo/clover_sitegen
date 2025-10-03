@@ -981,9 +981,9 @@ async function scrubLocationMetadata(
 
 const monthMilliseconds = 30 * 24 * 60 * 60 * 1000;
 
-import * as async from "#sitegen/async";
+import * as async from "lib/async.ts";
 import * as fs from "#sitegen/fs";
-import * as subprocess from "#sitegen/subprocess";
+import * as subprocess from "lib/subprocess.ts";
 import { Path } from "#sitegen/path";
 import * as queue from "../../../lib/queue.ts";
 import * as log from "../../../lib/log.ts";
@@ -1006,9 +1006,10 @@ import {
 } from "@/file-viewer/format.ts";
 import * as rules from "@/file-viewer/rules.ts";
 import * as highlight from "@/file-viewer/highlight.ts";
-import * as ffmpeg from "@/file-viewer/ffmpeg.ts";
+import * as ffmpeg from "lib/subprocess/ffmpeg.ts";
 import * as rsync from "@/file-viewer/rsync.ts";
 import * as derived from "@/file-viewer/models/derived.ts";
 import * as transcodeRules from "@/file-viewer/transcode-rules.ts";
 
 import { rawFileRoot as root } from "../paths.ts";
+import { UNWRAP } from "lib/assert.ts";

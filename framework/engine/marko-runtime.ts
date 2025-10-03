@@ -2,11 +2,6 @@
 // To use, replace the "marko/html" import with this file.
 export * from "#marko/html";
 
-interface BodyContentObject {
-  [x: PropertyKey]: unknown;
-  content: ServerRenderer;
-}
-
 export const _template: typeof marko._template = (
   templateId,
   renderer,
@@ -52,7 +47,7 @@ export const _dynamic_tag: typeof marko._dynamic_tag = (
       }
       const r = render.current ?? (marko.$global().clover as render.State);
       if (!r) throw new Error("No Clover Render Active");
-      const subRender = render.init(r.async !== -1, r.addon);
+      const subRender = render.init(r.async !== -1, r.context);
       const resolved = render.resolveNode(
         subRender,
         render.element(
@@ -133,7 +128,6 @@ interface Async {
   isAsync: boolean;
 }
 
-import * as render from "#engine/render";
-import type { ServerRenderer } from "marko/html/template";
 import type { Template } from "marko/common/types";
+import * as render from "lib/render.ts";
 import * as marko from "#marko/html";

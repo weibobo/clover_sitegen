@@ -313,4 +313,4 @@ export function getH264HlsArgs(
 }
 
 import type { Path } from "#sitegen/path";
-import * as ffmpeg from "./ffmpeg.ts";
+import * as ffmpeg from "lib/subprocess/ffmpeg.ts";

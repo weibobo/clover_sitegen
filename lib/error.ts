@@ -1,11 +1,16 @@
-declare global {
-  interface Error {
-    /* Extra fields on errors are extremely helpful for debugging. */
-    [metadata: string]: unknown;
-  }
+/**
+ * Helper functions for dealing with the `unknown` type, mainly in `catch`
+ * blocks or promise rejection callbacks.
+ *
+ * @module
+ */
+
+/** extra fields on errors are extremely helpful for debugging. */
+export interface Error extends globalThis.Error {
+  [metadata: string]: unknown;
 }
 
-/** Retrieve an error message from any value */
+/** retrieve an error message from any value */
 export function message(error: unknown): string {
   const message = (error as { message: unknown })?.message ?? error;
   try {
@@ -17,22 +22,22 @@ export function message(error: unknown): string {
   return `Could not stringify error message ${typeof message}`;
 }
 
-/** Retrieve an error-like object from any value. Useful to check fields. */
+/** retrieve an error-like object from any value. Useful to check fields. */
 export function obj(error: unknown): { message: string } & Partial<Error> {
-  if (error instanceof Error) return error;
+  if (error instanceof Error) return error as Error;
   return {
     message: message(error),
     ...(typeof error === "object" && error),
   };
 }
 
-/* Node.js error codes are strings */
-export function code(error: unknown): NodeErrorCode | null {
+/** node.js error codes are string values on the `.code` property. */
+export function code(error: unknown): node.ErrorCode | null {
   const code = (error as { code: unknown })?.code;
   return typeof code === "string" ? code : null;
 }
 
-/** Attach extra fields and throw */
+/** attach extra fields and rethrow a value. */
 export function rethrowWithMetadata(
   err: unknown,
   meta: Record<string, unknown>,
@@ -42,6 +47,4 @@ export function rethrowWithMetadata(
   throw error;
 }
 
-export type NodeErrorCode =
-  | keyof typeof import("node:os").constants.errno
-  | (string & {});
+import type * as node from "lib/node.ts";

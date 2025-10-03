@@ -288,4 +288,4 @@ export function formatDate(dateTime: Date) {
 }
 
 import type { MediaFile } from "@/file-viewer/models/MediaFile.ts";
-import { escapeHtml } from "#engine/render";
+import { escapeHtml } from "lib/render.ts";

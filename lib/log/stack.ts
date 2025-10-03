@@ -2,7 +2,8 @@
  * the default stack trace formatters in node.js, deno, and bun are all
  * extremely low quality. they don't highlight the most important information
  * and spend too much space on showing source code. this module provides tools
- * to `parse` and `format` errors. see `format`'s comment for design decisions.
+ * to {@linkcode parse} and {@linkcode format} errors. see {@linkcode format}'s
+ * comment for design decisions.
  *
  * to get a taste of the formatter:
  * ```ts
@@ -39,7 +40,7 @@ export interface Frame {
 /**
  * parse a error stack trace from either v8 (node, deno, chrome),
  * jsc (safari, bun), or spidermonkey (firefox).
- * 
+ *
  * this function is derived from clover's work on bun's DevServer, which she
  * derived from stacktracejs. this file is more refined than those two:
  * https://github.com/oven-sh/bun/blob/b5f31a6ee2f52ea67eabeb61f6e6e71215d55b26/src/bake/client/stack-trace.ts
@@ -52,7 +53,9 @@ export interface Frame {
 export function parse(error: Error | string): Frame[] | null {
   const stack = (error as Error)?.stack ?? error;
   if (typeof stack !== "string") return null;
-  return stack.match(regexV8Stack) ? parseV8OrIe(stack) : parseJscOrSpidermonkey(stack);
+  return stack.match(regexV8Stack)
+    ? parseV8OrIe(stack)
+    : parseJscOrSpidermonkey(stack);
 }
 
 /**
@@ -65,7 +68,7 @@ export function capture(trimStart = 2): Frame[] {
 
 /**
  * convert an error into a human readable and debuggable string.
- * 
+ *
  * this printer puts the error metadata at the top. each stack frame gets two
  * lines: the absolute path or url, and then one line of source code. having
  * five lines of context on just the top frame is useless, since five lines is
@@ -238,8 +241,8 @@ export function formatFrame(frame: Frame, colors: boolean): string {
 
 const existCache = new Map<string, boolean>();
 function getPackageRoot(absPath: string) {
-  const fs = nodeBuiltin("node:fs");
-  const path = nodeBuiltin("node:path");
+  const fs = node.builtin("fs");
+  const path = node.builtin("path");
   const process = globalThis.process;
   if (!fs || !path || !process) return null;
 
@@ -302,14 +305,12 @@ function getPackageRoot(absPath: string) {
 
 const codeCache = new Map<string, string[]>();
 function getSourceCode(file: string) {
-  const fs = nodeBuiltin("node:fs");
-  const path = nodeBuiltin("node:path");
+  const fs = node.builtin("fs");
+  const path = node.builtin("path");
   if (!fs || !path) return null;
   if (file.startsWith("node:")) {
     // node.js has a secret binding for all the internal source codes
-    type Process = { binding(name: "natives"): Record<string, string> };
-    return (globalThis.process as unknown as Process)
-      ?.binding?.("natives")[file.slice(5)]?.split("\n") ?? null;
+    return node.binding("natives")?.[file.slice(5)]?.split("\n") ?? null;
   } else {
     // bun and deno do not offer a way to get source code of internal modules,
     // probably for good reason.
@@ -341,16 +342,16 @@ function parseV8OrIe(stack: string): Frame[] {
 
       // capture and preserve the parenthesized location "(/foo/my bar.js:12:87)" in
       // case it has spaces in it, as the string is split on \s+ later on
-      let loc = sanitizedLine.match(/ (\(.+\)$)/);
+      const loc = sanitizedLine.match(/ (\(.+\)$)/);
 
       // remove the parenthesized location from the line, if it was matched
       sanitizedLine = loc ? sanitizedLine.replace(loc[0], "") : sanitizedLine;
 
       // if a location was matched, pass it to extractLocation() otherwise pass all sanitizedLine
       // because this line doesn't have function name
-      let locationParts = extractLocation(loc?.[1] ?? sanitizedLine);
-      let functionName = (loc && sanitizedLine) || undefined;
-      let fileName = ["eval", "<anonymous>"].indexOf(locationParts[0]) > -1
+      const locationParts = extractLocation(loc?.[1] ?? sanitizedLine);
+      const functionName = (loc && sanitizedLine) || undefined;
+      const fileName = ["eval", "<anonymous>"].indexOf(locationParts[0]) > -1
         ? undefined
         : locationParts[0];
 
@@ -377,11 +378,10 @@ function parseJscOrSpidermonkey(stack: string): Frame[] {
       // Safari eval frames only have function names and nothing else
       fn = source.endsWith("@") ? source.slice(0, -1) : source;
     } else {
-      var functionNameRegex = /((.*".+"[^@]*)?[^@]*)(?:@)/;
-      var matches = source.match(functionNameRegex);
-      var functionName = matches && matches[1] ? matches[1] : undefined;
-      var locationParts = extractLocation(
-        source.replace(functionNameRegex, ""),
+      const matches = source.match(regexFunctionName);
+      const functionName = matches && matches[1] ? matches[1] : undefined;
+      const locationParts = extractLocation(
+        source.replace(regexFunctionName, ""),
       );
       fn = functionName!;
       file = locationParts[0];
@@ -408,14 +408,9 @@ function extractLocation(urlLike: string) {
   return [parts[1], parts[2] || undefined, parts[3] || undefined];
 }
 
-// TODO: extract
-function nodeBuiltin(name: "node:path"): typeof import("node:path") | null;
-function nodeBuiltin(name: "node:fs"): typeof import("node:fs") | null;
-function nodeBuiltin(name: string) {
-  return globalThis.process?.getBuiltinModule(name) ?? null;
-}
-
+const regexFunctionName = /((.*".+"[^@]*)?[^@]*)(?:@)/;
 const regexV8Stack = /^\s*at .*(\S+:\d+|\(native\))/m;
 const regexLocation = /(.+?)(?::(\d+))?(?::(\d+))?$/;
 
-import * as ansi from "lib/log/ansi.ts";
+import * as ansi from "lib/string/ansi.ts";
+import * as node from "lib/node.ts";

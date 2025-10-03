@@ -5,7 +5,7 @@ interface Props {
   objectFit?: string;
 
   style?: string;
-  className?: string;
+  class?: string;
 }
 
 export default function Image(
@@ -53,3 +53,4 @@ export default function Image(
 import * as transcodeRules from "@/file-viewer/transcode-rules.ts";
 import { MediaFile } from "@/file-viewer/models/MediaFile.ts";
 import { escapeUri } from "@/file-viewer/format.ts";
+import { UNWRAP } from "lib/assert.ts";

@@ -1,7 +1,9 @@
 /**
  * By using `lib/log.ts`, your application gets easy scoped logging as well as
- * integration with terminal widgets such as `lib/log/progress.ts`. The pattern
- * for using this module is to shadow the global `console` with a local scope:
+ * integration with terminal widgets such as `lib/log/progress.ts`.
+ *
+ * The pattern for using this module is to shadow the global `console` with a
+ * local scope:
  *
  *     import * as log from "@clo/lib/log";
  *     const console = log.scoped("http");
@@ -36,6 +38,7 @@ export interface Scope {
   /**
    * emit a debugging message. this method is in place for compatibility with
    * the `console` API. prefer calling `.log` directly.
+   * @internal
    */
   debug(...args: unknown[]): void;
 
@@ -48,33 +51,38 @@ export function scoped(name: string): Scope {
   return globalLog.scoped(name);
 }
 
-// These functions implement `Scope`. If a function takes in `Scope`, the
+// these functions implement `Scope`. If a function takes in `Scope`, the
 // namespace import of this file can be passed to it.
 
-/** informational */
+/** emit an informational message on the global log scope */
 export function info(...args: unknown[]) {
   globalLog.info(...args);
 }
-/** advisory */
+/** emit an advisory message on the global log scope */
 export function warn(...args: unknown[]) {
   globalLog.warn(...args);
 }
-/** failure */
+/** emit an failure message on the global log scope */
 export function error(...args: unknown[]) {
   globalLog.error(...args);
 }
-/** debugging */
+/** emit an debug message on the global log scope */
 export function log(...args: unknown[]) {
   globalLog.log(...args);
 }
-/** debugging */
+/**
+ * emit an debug message on the global log scope. this method is in place for
+ * compatibility with the `console` API. prefer calling `.log` directly.
+ * @internal
+ */
 export function debug(...args: unknown[]) {
   globalLog.debug(...args);
 }
 
 /**
- * no built-in prefix or formatting. ensures the text does not interweave.
- * data will be flushed in the next frame or when drawing is unlocked.
+ * no built-in prefix or formatting. ensures the text does not interweave. data
+ * will be flushed in the next frame or when drawing is
+ * {@link getDrawLock|unlocked}.
  */
 export function writeLine(text: string) {
   globalWidgetHost.writeLine(text);
@@ -115,7 +123,7 @@ export interface Widget {
 }
 
 const globalWidgetHost = /* @__PURE__ */ ((): headless.WidgetHost => {
-  const { process } = globalThis;
+  const { process } = node;
   if (!process || !process.stderr.isTTY) {
     return {
       // TODO: allow passing a level here
@@ -145,9 +153,9 @@ const globalWidgetHost = /* @__PURE__ */ ((): headless.WidgetHost => {
 })();
 const globalLog = /* @__PURE__ */ headless.logger({
   log: globalWidgetHost,
-  colors: process.stderr.isTTY,
+  colors: node.process?.stderr.isTTY ?? false,
 });
 
-import process from "node:process";
+import * as node from "lib/node.ts";
 import * as headless from "lib/log/headless.ts";
 import * as ts from "lib/ts.ts";

@@ -461,3 +461,4 @@ const getDirectoriesToReindexQuery = db.prepare(`
 import { getDb } from "#sitegen/sqlite";
 import * as path from "node:path/posix";
 import { FilePermissions } from "./FilePermissions.ts";
+import { ASSERT } from "lib/assert.ts";

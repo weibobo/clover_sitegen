@@ -268,4 +268,4 @@ import {
   parseCaptureInline,
   parseInline,
 } from "./simple-markdown.ts";
-import * as render from "#engine/render";
+import * as render from "lib/render.ts";

@@ -1,13 +1,17 @@
-// This module is intended to be imported as
+/**
+ * assertions and type narrowing helpers.
+ * intended to be imported by symbol.
+ * @module
+ */
 
-/** Assert that `condition` is truthy */
-export function ASSERT(condition: boolean, msg?: Message): asserts condition {
+/** assert that `condition` is truthy. */
+export function ASSERT(condition: unknown, msg?: Message): asserts condition {
   if (!condition) {
     throw new Error(msg ? messageToString(msg) : "Assertion Error");
   }
 }
 
-/** Assert that `nullable` is non-null, returning a non-nullable T */
+/** assert that `nullable` is non-null, returning a non-nullable T. */
 export function UNWRAP<T>(nullable: T | null | undefined, msg?: Message): T {
   if (nullable == null) {
     throw new Error(
@@ -17,7 +21,7 @@ export function UNWRAP<T>(nullable: T | null | undefined, msg?: Message): T {
   return nullable;
 }
 
-/** Assert that `number` is not NaN */
+/** assert that `number` is not NaN. */
 export function FINITE(number: number, msg?: Message): number {
   if (Number.isNaN(number)) {
     throw new Error(`Unexpected NaN${msg ? `: ${messageToString(msg)}` : ""}`);
@@ -25,7 +29,7 @@ export function FINITE(number: number, msg?: Message): number {
   return number;
 }
 
-/** Assert that a `default` case in a switch is never reached. */
+/** assert that a `default` case in a switch is never reached. */
 export function unreachableCase(value: never): never {
   throw new Error(`Unexpected value in switch: ${inspect(value as unknown)}`);
 }

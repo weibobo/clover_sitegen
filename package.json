@@ -25,12 +25,11 @@
     "typescript": "5.8.3"
   },
   "imports": {
-    "#backend": "./src/backend.ts",
-    "#debug": "./framework/debug.safe.ts",
     "#sitegen": "./framework/lib/sitegen.ts",
     "#sitegen/*": "./framework/lib/*.ts",
-    "#engine/jsx-dev-runtime": "./framework/engine/jsx-runtime.ts",
-    "#engine/*": "./framework/engine/*.ts",
+    "#jsx/jsx-runtime": "./lib/render/jsx-runtime.ts",
+    "#jsx/jsx-dev-runtime": "./lib/render/jsx-runtime.ts",
+    "#marko/runtime": "./framework/engine/marko-runtime.ts",
     "#marko/html": {
       "types": "marko/html",
       "production": "marko/production",

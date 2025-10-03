@@ -18,8 +18,7 @@ export interface Meta {
   openGraph?: OpenGraph | null;
   /** Add 'twitter:*' meta tags */
   twitter?: Twitter | null;
-  /** * Refer to an oEmbed file. See https://oembed.com
-   * TODO: support passing the oEmbed file directly here. */
+  /** Refer to an oEmbed file. See https://oembed.com */
   oEmbed?: string;
   /**
    * '#sitegen/meta' intentionally excludes a lot of exotic tags.
@@ -224,8 +223,8 @@ function renderMetadata(meta: Meta, template: Template): string {
     out += `<link rel=manifest href=${attr(manifest)}>`;
   }
 
-  if (openGraph) out += renderOpenGraph("og:", openGraph);
-  if (twitter) out += renderOpenGraph("twitter:", twitter);
+  if (openGraph) out += renderOpenGraph("og", openGraph);
+  if (twitter) out += renderOpenGraph("twitter", twitter);
 
   if (meta.extra) out += render.sync(meta.extra);
   if (template.extra) out += render.sync(template.extra);
@@ -252,5 +251,5 @@ function attr(value: string) {
   return render.quoteIfNeeded(esc(value));
 }
 
-import { escapeHtmlContent as esc } from "#engine/render";
-import * as render from "#engine/render";
+import { escapeHtmlContent as esc } from "lib/render.ts";
+import * as render from "lib/render.ts";

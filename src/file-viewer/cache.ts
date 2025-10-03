@@ -573,8 +573,8 @@ async function writeStream(
 import * as util from "node:util";
 import * as fsCallbacks from "node:fs";
 import * as fs from "#sitegen/fs";
-import * as async from "#sitegen/async";
-import * as error from "#sitegen/error";
+import * as async from "lib/async.ts";
+import * as error from "lib/error.ts";
 import * as stream from "node:stream";
 import * as crypto from "node:crypto";
 import * as http from "node:http";
@@ -583,5 +583,6 @@ import * as paths from "./paths.ts";
 import * as log from "lib/log.ts";
 import { MediaFile } from "./models/MediaFile.ts";
 import type { ReadableStream } from "node:stream/web";
-import { Lru } from "#sitegen/lru";
+import { Lru } from "lib/Lru.ts";
 import { Path } from "#sitegen/path";
+import { ASSERT, UNWRAP } from "lib/assert.ts";

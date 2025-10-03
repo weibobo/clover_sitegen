@@ -87,7 +87,7 @@ app.get("/file/*", async (c) => {
       read: fsCallbacks.read,
     },
   });
-  c.header("Content-Type", mime.contentTypeFor(fullPath));
+  c.header("Content-Type", mime.for(fullPath));
   return c.body(stream.Readable.toWeb(nodeStream) as ReadableStream);
 });
 
@@ -111,5 +111,6 @@ import * as fs from "#sitegen/fs";
 import * as fsCallbacks from "node:fs";
 import * as util from "node:util";
 import * as stream from "node:stream";
-import * as mime from "#sitegen/mime";
+import * as mime from "lib/mime.ts";
 import { derivedFileRoot, rawFileRoot } from "./file-viewer/paths.ts";
+import { ASSERT } from "lib/assert.ts";

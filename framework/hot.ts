@@ -149,7 +149,7 @@ export function loadEsbuildCode(
     format: "cjs",
     target: "esnext",
     jsx: "automatic",
-    jsxImportSource: "#engine",
+    jsxImportSource: "#jsx",
     jsxDev: true,
     sourcefile: filepath,
     sourcemap: "inline",
@@ -174,7 +174,7 @@ function loadMarko(module: NodeJS.Module, filepath: string) {
 
 function loadMdx(module: NodeJS.Module, filepath: string) {
   const input = fs.readFileSync(filepath);
-  const out = mdx.compileSync(input, { jsxImportSource: "#engine" }).value;
+  const out = mdx.compileSync(input, { jsxImportSource: "#jsx" }).value;
   const src = typeof out === "string" ? out : Buffer.from(out).toString("utf8");
   return loadEsbuildCode(module, filepath, src);
 }
@@ -241,7 +241,10 @@ export function resolveFrom(src: string, dest: string) {
   try {
     return createRequire(src).resolve(dest);
   } catch (err: any) {
-    if (err.code === "MODULE_NOT_FOUND" && err.requireStack.length <= 1) {
+    if (
+      err.code === "MODULE_NOT_FOUND" && err.requireStack &&
+      err.requireStack.length <= 1
+    ) {
       err.message = err.message.split("\n")[0] + " from '" + src + "'";
     }
     throw err;
@@ -262,7 +265,7 @@ export function resolveClientRefs(
   // This match finds a call to 'import ... from "#sitegen"'
   const importMatch = code.match(importRegExp);
   if (!importMatch) return { code, refs: [] };
-  const items = importMatch[1];
+  const items = UNWRAP(importMatch[1]);
   let identifier = "";
   if (items.startsWith("{")) {
     const clauseMatch = items.match(getSitegenAddScriptRegExp);
@@ -322,3 +325,4 @@ import { createRequire } from "node:module";
 import * as mdx from "@mdx-js/mdx";
 import * as self from "./hot.ts";
 import { Buffer } from "node:buffer";
+import { UNWRAP } from "lib/assert.ts";

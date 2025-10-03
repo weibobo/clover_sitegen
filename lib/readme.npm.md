@@ -1,6 +1,6 @@
 ```sh
 # alias install "@paperclover/lib" as "@clo/lib"
-npm install lib@npm:@paperclover/lib
+npm install @clo/lib@npm:@paperclover/lib
 ```
 
 the distribution on npm is transpiled with JSDoc annotations instead of
