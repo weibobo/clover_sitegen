@@ -1,32 +1,40 @@
-// This file implements out-of-order HTML streaming, mimicking the React
-// Suspense API. To use, place Suspense around an expensive async component
-// and render the page with 'renderStreaming'.
-//
-// Implementation of this article:
-// https://lamplightdev.com/blog/2024/01/10/streaming-html-out-of-order-without-javascript/
-//
-// I would link to an article from Next.js or React, but their examples
-// are too verbose and not informative to what they actually do.
+// TODO: revive the suspense renderer
+/**
+ * This file implements out-of-order HTML streaming, mimicking the React
+ * Suspense API. To use, place Suspense around an expensive async component
+ * and render the page with 'renderStreaming'.
+ *
+ * Implementation of this article:
+ * https://lamplightdev.com/blog/2024/01/10/streaming-html-out-of-order-without-javascript/
+ *
+ * I would link to an article from Next.js or React, but their examples
+ * are too verbose and not informative to what they actually do.
+ * @module
+ */
 const userData = render.userData<null | State>(() => null);
 
-interface SuspenseProps {
+export interface Input {
   children: render.Node;
   fallback?: render.Node;
 }
 
-interface State {
-  nested: boolean;
-  nextId: number;
-  completed: number;
-  pushChunk(name: string, node: render.ResolvedNode): void;
-}
-
-export function Suspense({ children, fallback }: SuspenseProps): render.Node {
+/**
+ * When used in combination with `Suspense.renderStreaming`, this component
+ * displays `fallback` until the async `children` `Node` has resolved..
+ *
+ *     return <div>
+ *       <h1>page shell</h1>
+ *       <Suspense fallback="Loading...">
+ *         <ComponentWithAwait />
+ *       </Suspense>
+ *     </div>;
+ */
+export function Suspense({ children, fallback }: Input): render.Node {
   const state = userData.get();
   if (!state) return children;
   if (state.nested) throw new Error("<Suspense> cannot be nested");
   const parent = UNWRAP(render.current);
-  const r = render.initRender(true, { [userData.key]: { nested: true } });
+  const r = render.init(true, { [userData.key]: { nested: true } });
   const resolved = render.resolveNode(r, children);
   if (r.async == 0) return render.raw(resolved);
   const name = "suspended_" + ++state.nextId;
@@ -73,19 +81,14 @@ export async function* renderStreaming<
   let resolve: (() => void) | null = null;
   let chunks: string[] = [];
   state.pushChunk = (slot, node) => {
-    while (node.length === 1 && Array.isArray(node)) node = node[0];
+    while (node.length === 1 && Array.isArray(node)) node = UNWRAP(node[0]);
     if (node[0] === render.kElement) {
       (node as render.ResolvedElement)[2].slot = slot;
     } else {
-      node = [
-        render.kElement,
-        "clover-suspense",
-        {
-          style: "display:contents",
-          slot,
-        },
-        node,
-      ];
+      node = render.resolvedElement("clover-suspense", {
+        style: "display:contents",
+        slot,
+      }, node);
     }
     chunks.push(render.stringifyNode(node));
     resolve?.();
@@ -95,8 +98,19 @@ export async function* renderStreaming<
     await new Promise<void>((done) => (resolve = done));
     yield* chunks;
     chunks = [];
-  } while (state.nextId < state.completed);
+  } while (state!.nextId < state!.completed);
   return addonOutput as unknown as T;
 }
 
-import * as render from "#engine/render";
+interface State {
+  nested: boolean;
+  nextId: number;
+  completed: number;
+  pushChunk(name: string, node: render.ResolvedNode): void;
+}
+
+export declare namespace Suspense {
+  export type { Input };
+}
+
+import * as render from "lib/render.ts";

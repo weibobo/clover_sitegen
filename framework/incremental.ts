@@ -495,11 +495,13 @@ export class Io {
     }
     return resolved;
   }
-  async readFile(file: string) {
-    return fs.readFile(await this.trackFile(file));
+  async readFile(file: string): Promise<Buffer>;
+  async readFile(file: string, encoding: "utf-8"): Promise<string>;
+  async readFile(file: string, encoding?: "utf-8") {
+    return fs.readFile(await this.trackFile(file), encoding);
   }
   async readJson<T>(file: string) {
-    return JSON.parse(await this.readFile(file)) as T;
+    return JSON.parse(await this.readFile(file, "utf-8")) as T;
   }
   async readDir(dir: string) {
     const { key, resolved } = this.#trackFs(dir);
@@ -585,7 +587,7 @@ export class Io {
     const headers = new Headers(asset.headers ?? {});
     const hash = crypto.createHash("sha1").update(buffer).digest("hex");
     if (!headers.has("Content-Type")) {
-      headers.set("Content-Type", mime.contentTypeFor(asset.pathname));
+      headers.set("Content-Type", mime.for(asset.pathname));
     }
     headers.set("etag", JSON.stringify(hash));
     this.writes.assets.set(asset.pathname, {
@@ -726,7 +728,7 @@ const zstdCompress = util.promisify(zlib.zstdCompress);
 import * as hot from "./hot.ts";
 
 import * as fs from "#sitegen/fs";
-import * as mime from "#sitegen/mime";
+import * as mime from "lib/mime.ts";
 import * as manifest from "#sitegen/assets";
 
 import * as path from "node:path";
@@ -739,3 +741,4 @@ import * as stack from "lib/log/stack.ts";
 import { formatSize } from "@/file-viewer/format.ts";
 
 import * as msgpackr from "msgpackr";
+import { ASSERT, UNWRAP } from "lib/assert.ts";

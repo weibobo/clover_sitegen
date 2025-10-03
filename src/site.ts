@@ -113,6 +113,6 @@ export async function main() {
 
 import * as path from "node:path";
 import * as font from "../framework/font.ts";
-import type { Template as MetaTemplate } from "#sitegen/meta";
+import type { Template as MetaTemplate } from "lib/render/meta.ts";
 import type * as sg from "#sitegen";
 import { nasRoot } from "./file-viewer/paths.ts";

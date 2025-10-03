@@ -286,3 +286,4 @@ import * as crypto from "node:crypto";
 import * as zlib from "node:zlib";
 import * as util from "node:util";
 import * as log from "lib/log.ts";
+import { ASSERT, UNWRAP } from "lib/assert.ts";

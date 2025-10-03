@@ -4,7 +4,7 @@
     "baseUrl": ".",
     "incremental": true,
     "jsx": "react-jsxdev",
-    "jsxImportSource": "#engine",
+    "jsxImportSource": "#jsx",
     "lib": ["esnext", "dom", "dom.iterable"],
     "module": "nodenext",
     "noEmit": true,

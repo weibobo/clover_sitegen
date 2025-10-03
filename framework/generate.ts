@@ -280,11 +280,11 @@ export async function preparePage(
   if (layout?.default) {
     page = render.element(layout.default, { children: page });
   }
-  const bodyPromise = render.async(page, {
-    [sg.userData.key]: sg.initRender(),
-  });
 
-  const [{ text, addon }, renderedMeta] = await Promise.all([
+  const sitegen = sg.context.init();
+  const bodyPromise = render.async(page, [sitegen]);
+
+  const [{ text }, renderedMeta] = await Promise.all([
     bodyPromise,
     renderedMetaPromise,
   ]);
@@ -305,7 +305,7 @@ export async function preparePage(
     cssImports,
     theme: theme ?? null,
     styleKey,
-    clientRefs: Array.from(UNWRAP(addon[sg.userData.key]).scripts),
+    clientRefs: Array.from(sitegen.scripts),
   } as const;
 }
 
@@ -397,8 +397,8 @@ export type PageOrView = PreparedPage | PreparedView;
 import * as path from "node:path";
 
 import * as fs from "#sitegen/fs";
-import * as meta from "#sitegen/meta";
-import * as render from "#engine/render";
+import * as meta from "lib/render/meta.ts";
+import * as render from "lib/render.ts";
 import * as sg from "#sitegen";
 import type { FileItem } from "#sitegen";
 import * as progress from "../lib/log/progress.ts";
@@ -409,3 +409,4 @@ import * as fonts from "./font.ts";
 import * as hot from "./hot.ts";
 import * as incr from "./incremental.ts";
 import { Io } from "./incremental.ts";
+import { ASSERT, UNWRAP } from "lib/assert.ts";

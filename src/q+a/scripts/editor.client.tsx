@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
-import * as render from "#engine/render";
+import * as render from "lib/render.ts";
 import type { ScriptPayload } from "@/q+a/views/editor.marko";
 import QuestionRender from "@/q+a/tags/question.marko";
 

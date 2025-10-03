@@ -1,24 +1,40 @@
 {
   "name": "@clo/lib",
-  "description": "",
-  "version": "1.0.0",
+  "description": "high quality typescript libraries",
+  "version": "2.0.0",
   "license": "MIT",
   "exports": {
     "./assert.ts": "./assert.ts",
+    "./async.ts": "./async.ts",
+    "./error.ts": "./error.ts",
     "./log.ts": "./log.ts",
-    "./log/ansi.ts": "./log/ansi.ts",
     "./log/headless.ts": "./log/headless.ts",
     "./log/progress.ts": "./log/progress.ts",
     "./log/stack.ts": "./log/stack.ts",
-    "./packaging.ts": "./packaging.ts",
+    "./Lru.ts": "./Lru.ts",
+    "./mime.ts": "./mime.ts",
+    "./node.ts": "./node.ts",
     "./queue.ts": "./queue.ts",
+    "./render.ts": "./render.ts",
+    "./render/jsx-runtime.ts": "./render/jsx-runtime.ts",
+    "./render/meta.ts": "./render/meta.ts",
     "./string.ts": "./string.ts",
+    "./string/ansi.ts": "./string/ansi.ts",
+    "./subprocess.ts": "./subprocess.ts",
+    "./subprocess/ffmpeg.ts": "./subprocess/ffmpeg.ts",
     "./ts.ts": "./ts.ts"
   },
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "lib/render"
+  },
   "imports": {
-    "lib/": "./"
+    "lib/": "./",
+    "lib/render/jsx-runtime": "./render/jsx-runtime.ts",
+    "lib/render/jsx-dev-runtime": "./render/jsx-runtime.ts"
   },
   "exclude": [
-    "readme.npm.md"
+    "readme.npm.md",
+    "deno.lock"
   ]
 }

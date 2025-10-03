@@ -73,10 +73,8 @@ export async function renderToString<K extends Key>(
   // -- html --
   let page: render.Element = render.element(component, props);
   if (layout) page = render.element(layout, { children: page });
-  const {
-    text: body,
-    addon: { [sg.userData.key]: sitegen },
-  } = await render.async(page, { [sg.userData.key]: sg.initRender() });
+  const sitegen = sg.context.init();
+  const { text: body } = await render.async(page, [sitegen]);
 
   // -- join document and send --
   return sg.wrapDocument({
@@ -85,7 +83,7 @@ export async function renderToString<K extends Key>(
     inlineCss,
     scripts: sg.joinScripts(
       Array.from(
-        sitegen!.scripts,
+        sitegen.scripts,
         (id) => UNWRAP(codegen.scripts[id], `Missing script ${id}`),
       ),
     ),
@@ -108,12 +106,13 @@ export function regenerate(tag: RegenKey) {
   }
 }
 
-import * as meta from "./meta.ts";
+import * as meta from "lib/render/meta.ts";
 import type * as hono from "#hono";
-import * as render from "#engine/render";
+import * as render from "lib/render.ts";
 import * as sg from "./sitegen.ts";
 import * as asset from "./assets.ts";
 import type {
   RegenKey,
   RegisteredViews as ViewMap,
 } from "../../.clover/ts/view.d.ts";
+import { UNWRAP } from "lib/assert.ts";

@@ -12,23 +12,26 @@ projects and at work.
 all top-level namespaces stand alone as their own projects, and generally do not
 depend on each other. there are no external dependencies; code is easy to audit.
 
-<!-- - `async` -->
-<!-- - `error` - interop with the `unknown` type in error handlers -->
 <!-- - `fs` - rebuilt api for `node:fs` -->
-<!-- - `lru` - least recently used cache -->
-<!-- - `mime` - trimmed database of mime types -->
-<!-- - `subprocess` - rebuilt api for `node:child_process` -->
-<!-- - `testing` -->
 
 - `assert.ts`
+- `async.ts`
+- `error.ts` - interop with the `unknown` type in error handlers
 - `log.ts` - logging, terminal i/o, interactive widgets
-- `log/ansi.ts` - cursor and color constants
 - `log/headless.ts` - use `log` and `log/progress` without a tty
 - `log/progress.ts` - progress bar, spinner, and tree
 - `log/stack.ts` - stack trace parse and formatter
-- `packaging.ts` - workflows used for `lib`'s publications
+- `Lru.ts` - least recently used cache
+- `mime.ts` - trimmed database of ext -> mime types
+- `node.ts` - the Node.js javascript runtime
 - `queue.ts` - priority queue with rescheduling
+- `render.ts` - html generation with extensions.
+- `render/jsx-runtime.ts` - integration with JSX syntax
+- `render/meta.ts` - html meta tag generation
 - `string.ts`
+- `string/ansi.ts` - cursor and color constants
+- `subprocess.ts` - rebuilt api for `node:child_process`
+- `subprocess/ffmpeg.ts` - spawn and parse progress output
 - `ts.ts` typescript types and general purpose code
 
 there is currently no hosted documentation site. please refer to the source
@@ -52,7 +55,9 @@ library separately:
 
 ```ts
 import * as log from "@clo/lib/log.ts";
-import * as progress from "@clo/lib/log/progress.ts";
+// since the namespace cannot be a constructor, capitalized
+// filenames indicate the single export to use.
+import { Lru } from "@clo/lib/Lru.ts";
 ```
 
 these patterns developed initially when using a text editor without a language

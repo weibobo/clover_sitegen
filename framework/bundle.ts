@@ -65,7 +65,7 @@ export async function bundleClientJavaScript(
       format: "esm",
       jsx: "automatic",
       jsxDev: dev,
-      jsxImportSource: "#engine",
+      jsxImportSource: "#jsx",
       logLevel: "silent",
       metafile: true,
       minify: !dev,
@@ -75,7 +75,6 @@ export async function bundleClientJavaScript(
       external: ["/js/scripts/vendor/dash.js", "/js/scripts/vendor/hls.js"],
       define: {
         ASSERT: "console.assert",
-        MIME_INLINE_DATA: JSON.stringify(mime.rawEntriesText),
       },
     })
     .catch((err: any) => {
@@ -296,10 +295,9 @@ export async function bundleServerJavaScript({
         write: false,
         metafile: true,
         jsx: "automatic",
-        jsxImportSource: "#engine",
+        jsxImportSource: "#jsx",
         jsxDev: false,
         define: {
-          MIME_INLINE_DATA: JSON.stringify(mime.rawEntriesText),
           "globalThis.CLOVER_SERVER_ENTRY": JSON.stringify(entry),
         },
         external: Object.keys(pkg.dependencies).filter(
@@ -398,10 +396,10 @@ import {
 } from "./esbuild-support.ts";
 import { Io, toAbs } from "./incremental.ts";
 import * as fs from "#sitegen/fs";
-import * as mime from "#sitegen/mime";
 import * as incr from "./incremental.ts";
 import * as sg from "#sitegen";
 import type { PageOrView } from "./generate.ts";
 import type * as view from "#sitegen/view";
-import * as meta from "#sitegen/meta";
+import * as meta from "lib/render/meta.ts";
 import * as progress from "lib/log/progress.ts";
+import { ASSERT, UNWRAP } from "lib/assert.ts";

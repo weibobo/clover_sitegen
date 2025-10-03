@@ -4,6 +4,7 @@ import * as zlib from "node:zlib";
 import * as url from "node:url";
 import * as fs from "node:fs";
 import * as os from "node:os";
+import assert from "node:assert";
 import process from "node:process";
 
 // Disable experimental warnings (Type Stripping, etc)
@@ -16,11 +17,8 @@ process.emit = function (event, error) {
 };
 
 try {
-  // fails in a runtime without ts support
-  await import("#debug");
-
   // required APIs
-  ASSERT(zlib.zstdCompress);
+  assert(zlib.zstdCompress);
 
   // seems to fail in bun
   (await import("source-map-support")).install({ hookRequire: true });

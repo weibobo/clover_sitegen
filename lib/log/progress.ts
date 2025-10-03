@@ -5,12 +5,10 @@
 //     core, but still leaving the top level `start` function.
 // - There are an overwhelming amount of bugs
 //
-// A progress tree based on my past uses with clover console v3 and the Zig
-// Progress API. Pass `Progress` to functions which should track progress,
-// calling `.start()` to create child items. Or, multiple top-level progress
-// bars can be created with the singleton's `start()` function.
-import * as self from "lib/log/progress.ts";
-self satisfies Ref; // prove you can use the namespace import as a `Progress`
+// a progress tree based on my past uses with clover console v3 and the Zig
+// `Progress` API. Pass `Ref` to functions which should track progress, calling
+// `.start()` to create child items. Or, multiple top-level progress bars can
+// be created with the singleton's `start()` function.
 
 /**
  * creates a new trackable unit of work as a child of this one.
@@ -28,7 +26,7 @@ export interface Ref {
   start(text: string, opts?: StartOptions): Node;
 }
 
-export interface Node extends Ref {
+export interface Node extends Ref, Disposable {
   /** reactive */
   text: string;
   /** reactive */
@@ -62,8 +60,6 @@ export interface Node extends Ref {
 
   /** end this Node or RootNode. ending collapses children */
   end(): void;
-
-  [Symbol.dispose](): void;
 }
 
 export interface StartOptions {
@@ -415,6 +411,6 @@ const global = /** @__PURE__ */ new Headless(log);
 import * as process from "node:process";
 import * as log from "lib/log.ts";
 import * as headless from "lib/log/headless.ts";
-import * as ansi from "lib/log/ansi.ts";
+import * as ansi from "lib/string/ansi.ts";
 import * as string from "lib/string.ts";
-import { UNWRAP } from "lib/assert.ts";
+import { ASSERT, UNWRAP } from "lib/assert.ts";

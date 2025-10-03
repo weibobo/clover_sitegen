@@ -50,19 +50,13 @@ export type FontVars = Record<string, FontVariableAxis>;
 export type FontVariableAxis = number | [min: number, max: number];
 export type FontRange = string | number | { start: number; end: number };
 
-export const userData = render.userData<SitegenRender>(() => initRender());
-
-export interface SitegenRender {
-  scripts: Set<string>;
-}
-
-export function initRender(): SitegenRender {
-  return { scripts: new Set() };
-}
+export const context = new render.Context(() => ({
+  scripts: new Set<string>(),
+}));
 
 /** Add a client-side script to the page. */
 export function addScript(id: ScriptId | { value: ScriptId }) {
-  userData.get().scripts.add(typeof id === "string" ? id : id.value);
+  context.get().scripts.add(typeof id === "string" ? id : id.value);
 }
 
 export function wrapDocument({
@@ -91,6 +85,7 @@ export function joinScripts(scriptSources: string[]) {
     "].map(e=>e())";
 }
 
-import * as render from "#engine/render";
-import type * as meta from "./meta.ts";
+import * as render from "lib/render.ts";
+import type * as meta from "lib/render/meta.ts";
 import type * as css from "../css.ts";
+import { UNWRAP } from "lib/assert.ts";

@@ -89,7 +89,7 @@ export default function MediaList({
           <MediaPanel
             file={entry}
             isLast={isLast}
-            activeFilename={parts[i + 1]}
+            activeFilename={parts[i + 1] ?? null}
             hasCotyledonCookie={hasCotyledonCookie}
           />
         );
@@ -163,7 +163,7 @@ export function MediaPanel({
       className="custom mobile-back"
     />
   );
-  const canvases: Record<string, string> = {
+  const canvases: Record<string, () => void> = {
     "/2017": () => addScript("../scripts/canvas_2017.client.ts"),
     "/2018": () => addScript("../scripts/canvas_2018.client.ts"),
     "/2019": () => addScript("../scripts/canvas_2019.client.ts"),
@@ -923,8 +923,9 @@ import {
   highlightLinksInTextView,
 } from "@/file-viewer/format.ts";
 import { ForEveryone } from "@/file-viewer/cotyledon.tsx";
-import * as mime from "#sitegen/mime";
+import * as mime from "lib/mime.ts";
 import * as sort from "../sort.ts";
 import CloverVideo from "@/tags/clover-video.marko";
 import Image from "@/tags/image.tsx";
-import * as render from "#engine/render";
+import * as render from "lib/render.ts";
+import { UNWRAP } from "lib/assert.ts";

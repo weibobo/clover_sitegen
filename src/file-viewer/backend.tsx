@@ -93,7 +93,7 @@ app.get("/file/*", async (c, next) => {
 
   const headers = new Headers({
     Vary: "Accept-Encoding, Accept",
-    "Content-Type": contentTypeFor(derivedKey || file.path),
+    "Content-Type": mime.for(derivedKey || file.path),
     "Content-Length": size.toString(),
     ETag: etag,
     "Last-Modified": date.toUTCString(),
@@ -269,7 +269,7 @@ function getPartialPage(c: Context, rawFilePath: string) {
     return c.json({ error: "File not found" }, 404);
   }
 
-  const r = render.init(false, {});
+  const r = render.init(false, []);
   let root = render.resolveNode(
     r,
     <MediaPanel
@@ -287,10 +287,10 @@ function getPartialPage(c: Context, rawFilePath: string) {
 
 import { type Context, Hono } from "hono";
 
-import * as render from "#engine/render";
+import * as render from "lib/render.ts";
 import { etagMatches, serveAsset } from "#sitegen/assets";
 import * as view from "#sitegen/view";
-import { contentTypeFor } from "#sitegen/mime";
+import * as mime from "lib/mime.ts";
 
 import { requireFriendAuth } from "@/friend-auth.ts";
 import { MediaFile, MediaFileKind } from "@/file-viewer/models/MediaFile.ts";
@@ -299,3 +299,4 @@ import { MediaPanel } from "@/file-viewer/views/clofi.tsx";
 import { Speedbump } from "@/file-viewer/cotyledon.tsx";
 import * as cache from "@/file-viewer/cache.ts";
 import * as derived from "@/file-viewer/models/derived.ts";
+import { UNWRAP } from "lib/assert.ts";

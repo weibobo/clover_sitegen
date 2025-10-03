@@ -192,9 +192,9 @@ export async function main() {
   }
 }
 
-import * as async from "#sitegen/async";
+import * as async from "lib/async.ts";
 import * as fs from "#sitegen/fs";
 import * as path from "node:path";
 import * as oniguruma from "vscode-oniguruma";
 import * as textmate from "vscode-textmate";
-import * as render from "#engine/render";
+import * as render from "lib/render.ts";

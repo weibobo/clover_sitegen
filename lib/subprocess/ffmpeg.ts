@@ -1,30 +1,21 @@
-// Utilities for spawning ffmpeg and consuming its output as a `Progress`
-// A headless parser is available with `Parse`
-
-export type Line =
-  | { kind: "ignore" }
-  | { kind: "log"; level: "info" | "warn" | "error"; message: string }
-  | {
-    kind: "progress";
-    frame: number;
-    totalFrames: number;
-    speed: string | null;
-    fps: number | null;
-    rest: Record<string, string>;
-  };
-
-export const defaultExtraOptions = [
-  "-hide_banner",
-  "-stats",
-];
-
 export interface SpawnOptions {
   args: string[];
   ffmpeg?: string;
   progress: progress.Node;
-  cwd: Path;
+  cwd?: string; // TODO: Path
 }
 
+/**
+ * Spawn an instance of `ffmpeg` and bind it's live status to the given
+ * `progress.Node`. Logs are routed through the progress node, and dismissed on
+ * exit. `lib/log/progress.ts` will buffer and colocate the logs when running
+ * parallel jobs.
+ *
+ *     await ffmpeg.spawn({
+ *         cmd: ["-i", "hello.mov", "-c:v", "libsvtav1", "hello.mp4"],
+ *         progress: progress.start("encode hello.mov"),
+ *     });
+ */
 export async function spawn(options: SpawnOptions) {
   const { ffmpeg = "ffmpeg", args, cwd } = options;
   using node = options.progress;
@@ -32,7 +23,7 @@ export async function spawn(options: SpawnOptions) {
   const proc = child_process.spawn(ffmpeg, [...defaultExtraOptions, ...args], {
     stdio: ["ignore", "inherit", "pipe"],
     env: { ...process.env, SVT_LOG: "2" },
-    cwd: cwd.toString(),
+    cwd: cwd?.toString(),
   });
   const parser = new Parse();
   let running = true;
@@ -68,7 +59,12 @@ export async function spawn(options: SpawnOptions) {
   }
 }
 
-export async function probeStreams(path: Path) {
+export interface Streams {
+  audio: boolean;
+  video: boolean;
+}
+
+export async function probeStreams(path: string): Promise<Streams> {
   const { stdout } = await subprocess.spawnAndWait({
     cmd: [
       "ffprobe",
@@ -89,6 +85,23 @@ export async function probeStreams(path: Path) {
     video: lines.includes("video"),
   };
 }
+
+export type Line =
+  | { kind: "ignore" }
+  | { kind: "log"; level: "info" | "warn" | "error"; message: string }
+  | {
+    kind: "progress";
+    frame: number;
+    totalFrames: number;
+    speed: string | null;
+    fps: number | null;
+    rest: Record<string, string>;
+  };
+
+export const defaultExtraOptions = [
+  "-hide_banner",
+  "-stats",
+];
 
 export class Parse {
   parsingStart = true;
@@ -176,11 +189,10 @@ export class Parse {
 }
 
 import * as child_process from "node:child_process";
-import * as subprocess from "#sitegen/subprocess";
+import * as subprocess from "lib/subprocess.ts";
 import * as readline from "node:readline";
 import * as process from "node:process";
 import events from "node:events";
 import * as path from "node:path";
-import * as progress from "../../lib/log/progress.ts";
-import type { Path } from "#sitegen/path";
+import type * as progress from "lib/log/progress.ts";
 import * as string from "lib/string.ts";

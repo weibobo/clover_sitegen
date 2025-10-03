@@ -107,7 +107,7 @@ export async function bundleCssFiles(
     throw new AggregateError(warnings, "CSS Build Failed");
   }
   if (outputFiles.length > 1) throw new Error("Too many output files");
-  return outputFiles[0].text;
+  return UNWRAP(outputFiles[0]).text;
 }
 
 import * as esbuild from "esbuild";
@@ -116,3 +116,4 @@ import * as hot from "./hot.ts";
 import * as path from "node:path";
 import { virtualFiles } from "./esbuild-support.ts";
 import type { Io } from "./incremental.ts";
+import { UNWRAP } from "lib/assert.ts";

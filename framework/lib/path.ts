@@ -207,6 +207,6 @@ export class Path {
 import * as path from "node:path";
 import * as fs from "./fs.ts";
 import * as util from "node:util";
-import * as error from "./error.ts";
+import * as error from "lib/error.ts";
 import type { RmOptions } from "node:fs";
-import type { Serialized } from "./lru.ts";
+import { ASSERT } from "lib/assert.ts";
