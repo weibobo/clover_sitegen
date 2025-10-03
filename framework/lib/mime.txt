@@ -42,7 +42,7 @@
 .jpg     image/jpeg
 .jpgv    video/jpeg
 .jxl     image/jxl
-.js      application/javascript
+.js      application/javascript;charset=utf-8
 .json    application/json
 .latex   application/x-latex
 .list    text/plain

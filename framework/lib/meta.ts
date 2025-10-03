@@ -214,7 +214,7 @@ function renderMetadata(meta: Meta, template: Template): string {
   if (denyRobots) {
     out += `<meta name=robots content=noindex,nofollow>`;
   }
-  if (description) {
+  if (viewport) {
     out += `<meta name=viewport content=${attr(viewport)}>`;
   }
   if (canonical) {

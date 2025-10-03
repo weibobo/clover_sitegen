@@ -1,8 +1,9 @@
 // This file allows using Node.js in combination with
 // all available plugins. Usage: "node run <script>"
-import * as util from "node:util";
 import * as zlib from "node:zlib";
 import * as url from "node:url";
+import * as fs from "node:fs";
+import * as os from "node:os";
 import process from "node:process";
 
 // Disable experimental warnings (Type Stripping, etc)
@@ -23,7 +24,7 @@ try {
 
   // seems to fail in bun
   (await import("source-map-support")).install({ hookRequire: true });
-} catch {
+} catch (e) {
   const brand = process.versions.bun
     ? `bun ${process.versions.bun}`
     : process.versions.deno
@@ -33,8 +34,9 @@ try {
   globalThis.console.error(
     `sitegen depends on a node.js v24. your runtime is missing features.\n` +
       `this is node.js version ${process.version}${brandText}\n\n` +
-      `get node.js --> https://nodejs.org/en/download/current`,
+      `get node.js --> https://nodejs.org/en/download/current\n`,
   );
+  console.error(e);
   process.exit(1);
 }
 
@@ -52,6 +54,15 @@ process.on("uncaughtException", (error) => {
   console.error(error);
   process.exit(1);
 });
+
+if (fs.existsSync(".env")) {
+  const env = fs.readFileSync(".env", "utf-8").split("\n").map((x) =>
+    x.trim().split("=")
+  );
+  for (const [k, v] of env) {
+    process.env[k] = v;
+  }
+}
 
 // Load with hooks
 if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
@@ -82,9 +93,12 @@ if (process.argv[1].startsWith(import.meta.filename.slice(0, -".js".length))) {
       serve(
         {
           fetch: mod.default.fetch,
+          port: mod.port ?? 3000,
         },
         ({ address, port }) => {
-          if (address === "::") address = "::1";
+          if (address === "::" || address === "127.0.0.1") {
+            address = os.hostname().replace(/\.local$/, "");
+          }
           log.info(
             url.format({
               protocol,

@@ -12,9 +12,7 @@ function compareToken(token: string) {
 }
 
 export async function middleware(c: Context, next: Next) {
-  if (c.req.path.startsWith("/admin")) {
-    return adminInner(c, next);
-  }
+  if (c.req.path.startsWith("/admin")) return adminInner(c, next);
   return next();
 }
 

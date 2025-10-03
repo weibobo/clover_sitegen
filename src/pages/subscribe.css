@@ -1,13 +1,10 @@
-#subscribe[href] {
+#subscribe {
   display: flex;
   justify-content: center;
   align-items: center;
   font-size: 1.5rem;
   font-weight: bold;
   text-align: center;
-}
-#subscribe:not([href]) {
-  opacity: 0.5;
 }
 .flex {
   display: flex;

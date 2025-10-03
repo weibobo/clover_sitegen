@@ -1,5 +1,3 @@
-import "./PhotoGrid.css";
-import { MediaFile } from "@/file-viewer/models/MediaFile.ts";
 const { isArray } = Array;
 
 export interface PhotoGridProps {
@@ -40,7 +38,6 @@ export function PhotoGrid({
   heights,
   items,
 }: PhotoGridProps) {
-  return;
   if (!base.endsWith("/")) base += "/";
   let rows: boolean[][] = [];
   const row = (y: number) => (rows[y] ??= new Array(width).fill(false));
@@ -81,8 +78,9 @@ export function PhotoGrid({
           "grid-area": `${y + 1} / ${x + 1} / ${1 + y + h} / ${1 + x + w}`,
         }}
       >
-        <img
+        <Image
           {...info}
+          displayWidthEstimate={Math.ceil((w / width) * 736)}
           style={{
             "object-position": align
               ? (alignments as Record<string, string>)[align] ?? align
@@ -120,9 +118,8 @@ function fileInfo(base: string, img: string) {
   if (!dimensions) {
     throw new Error(`File does not exist or has no dimensions: ${filePath}`);
   }
-  const src = "/file" + base + encodeURIComponent(img);
   const alt = path.basename(img, path.extname(img));
-  return { src, alt, width: dimensions.width, height: dimensions.height };
+  return { src: file, alt, width: dimensions.width, height: dimensions.height };
 }
 
 function mapSizes(sizes: Array<string | number>) {
@@ -132,4 +129,7 @@ function mapSize(size: string | number) {
   return typeof size === "number" ? size + "px" : size;
 }
 
+import "./photo-grid.css";
+import { MediaFile } from "@/file-viewer/models/MediaFile.ts";
+import Image from "./image.tsx";
 import * as path from "node:path";

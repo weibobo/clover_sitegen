@@ -3,9 +3,9 @@ const db = getDb("cache.sqlite");
 db.table(
   "permissions",
   /* SQL */ `
-  CREATE TABLE IF NOT EXISTS permissions (
-    prefix TEXT PRIMARY KEY,
-    allow INTEGER NOT NULL
+  create table if not exists permissions (
+    prefix text primary key,
+    allow integer not null
   );
 `,
 );
@@ -36,24 +36,24 @@ const getByPrefixQuery = db.prepare<
   [prefix: string],
   Pick<FilePermissions, "allow">
 >(/* SQL */ `
-  SELECT allow 
-  FROM permissions 
-  WHERE ? GLOB prefix || '*'
-  ORDER BY LENGTH(prefix) DESC 
-  LIMIT 1;
+  select allow 
+  from permissions 
+  where ? glob prefix || '*'
+  order by length(prefix) desc 
+  limit 1;
 `);
 const getExactQuery = db.prepare<
   [file: string],
   Pick<FilePermissions, "allow">
 >(/* SQL */ `
-  SELECT allow FROM permissions WHERE ? == prefix
+  select allow from permissions where ? == prefix
 `);
 
 const insertQuery = db.prepare<[{ prefix: string; allow: number }]>(/* SQL */ `
-  REPLACE INTO permissions(prefix, allow) VALUES($prefix, $allow);
+  replace into permissions(prefix, allow) values($prefix, $allow);
 `);
 const deleteQuery = db.prepare<[file: string]>(/* SQL */ `
-  DELETE FROM permissions WHERE prefix = ?;
+  delete from permissions where prefix = ?;
 `);
 
 import { getDb } from "#sitegen/sqlite";

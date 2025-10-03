@@ -27,7 +27,6 @@ export const _template: typeof marko._template = (
       return markoResult.then(render.raw);
     }
     const rr = markoResult.toString();
-    console.log({ rr });
     return render.raw(rr);
   }
   wrap.render = renderFn;

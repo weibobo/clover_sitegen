@@ -94,7 +94,8 @@ export class Lru<K, V> extends Map<K, V> {
     this.#used += size;
     try {
       this.ensureUnusedCapacity(0);
-    } catch {
+    } catch (err) {
+      console.error(err);
       ASSERT(false, "capacity is already verified");
     }
     super.set(key, value);
