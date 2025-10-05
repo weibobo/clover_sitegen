@@ -11,11 +11,13 @@ const server = serve({
   if (address === "::" || address === "127.0.0.1") {
     address = os.hostname().replace(/\.local$/, "");
   }
-  console.info(url.format({
-    protocol,
-    hostname: address,
-    port,
-  }));
+  console.info(
+    "live at " + url.format({
+      protocol,
+      hostname: address,
+      port,
+    }),
+  );
 });
 
 process.on("SIGINT", () => {
@@ -42,3 +44,4 @@ import * as os from "os";
 import * as url from "node:url";
 import { serve } from "@hono/node-server";
 import process from "node:process";
+import * as console from "lib/log.ts";
