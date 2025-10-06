@@ -1,5 +1,28 @@
 export async function main() {
-  if (!process.argv.includes("-f")) await incr.restore();
+  await rsync.spawn({
+    cwd: Path.resolve(import.meta.dirname).parent!.toString(),
+    args: [
+      "-a",
+      "--progress",
+      "clo@zenith:/mnt/storage1/clover/Documents/Config/paperclover/cache.sqlite",
+      ".clover/",
+    ],
+    progress: progress.start("download file cache"),
+  });
+  await rsync.spawn({
+    cwd: Path.resolve(import.meta.dirname).parent!.toString(),
+    args: [
+      "-a",
+      "--progress",
+      "clo@paperclover.net:~/paperclover.net/.clover/questions.sqlite",
+      ".clover/",
+    ],
+    progress: progress.start("download questions state"),
+  });
+
+  // cannot call incr.restore until database calls are
+  // considered in the watch graph.
+  // await incr.restore()
   await incr.compile(generate);
 
   await rsync.spawn({
@@ -18,19 +41,6 @@ export async function main() {
     ],
     progress: progress.start("copy site files"),
   });
-  const cache = Path.resolve(".clover/cache.sqlite").ifExistsSync();
-  if (cache) {
-    await rsync.spawn({
-      cwd: Path.resolve(import.meta.dirname).parent!.toString(),
-      args: [
-        "-a",
-        "--progress",
-        cache.toString(),
-        "paperclover.net:~/paperclover.net/.clover/cache.sqlite",
-      ],
-      progress: progress.start("copy file viewer cache"),
-    });
-  }
   await subprocess.spawnAndWait({
     stdio: "inherit",
     cmd: [

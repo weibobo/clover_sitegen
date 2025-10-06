@@ -372,8 +372,18 @@ export async function main() {
       MediaFile.db.file,
       "clo@zenith:/mnt/storage1/clover/Documents/Config/paperclover/cache.sqlite",
     ],
-    progress: progress.start("Uploading database"),
+    progress: progress.start("Uploading database (source of truth)"),
     cwd: process.cwd(),
+  });
+  await rsync.spawn({
+    cwd: Path.resolve(import.meta.dirname).parent!.toString(),
+    args: [
+      "-a",
+      "--progress",
+      "clo@paperclover.net:~/paperclover.net/.clover/questions.sqlite",
+      ".clover/",
+    ],
+    progress: progress.start("Uploading database (web node)"),
   });
   if (sotToken) {
     const res = await fetch("https://db.paperclover.net/reload", {
@@ -388,6 +398,7 @@ export async function main() {
       );
     }
   } else console.warn("Missing SOT token");
+  // TODO: signal to web node(s)
 
   console.info(
     "Updated file viewer index in \x1b[1m" +
@@ -1012,4 +1023,4 @@ import * as derived from "@/file-viewer/models/derived.ts";
 import * as transcodeRules from "@/file-viewer/transcode-rules.ts";
 
 import { rawFileRoot as root } from "../paths.ts";
-import { UNWRAP } from "lib/assert.ts";
+import { ASSERT, UNWRAP } from "lib/assert.ts";
