@@ -75,7 +75,7 @@ export async function spawn(options: SpawnOptions) {
         ? `${currentFile.slice(0, 3)}..${currentFile.slice(-15)}`
         : currentFile;
       node.text = `${title} - ${fileName}${
-        extras.length > 0 ? `( ${extras})` : ""
+        extras.length > 0 ? ` (${extras})` : ""
       }`;
     } else result satisfies never;
   };

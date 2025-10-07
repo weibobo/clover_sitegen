@@ -376,12 +376,9 @@ export async function main() {
     cwd: process.cwd(),
   });
   await rsync.spawn({
-    cwd: Path.resolve(import.meta.dirname).parent!.toString(),
     args: [
-      "-a",
-      "--progress",
-      "clo@paperclover.net:~/paperclover.net/.clover/questions.sqlite",
-      ".clover/",
+      MediaFile.db.file,
+      "clo@paperclover.net:paperclover.net/.clover/cache.sqlite",
     ],
     progress: progress.start("Uploading database (web node)"),
   });
@@ -398,7 +395,6 @@ export async function main() {
       );
     }
   } else console.warn("Missing SOT token");
-  // TODO: signal to web node(s)
 
   console.info(
     "Updated file viewer index in \x1b[1m" +
@@ -601,7 +597,7 @@ const procImageSubsets: Process = {
   },
 };
 
-const videoArgsCache = new async.OnceMap2(transcodeRules.getVideoInputArgs);
+const videoArgsCache = new async.OnceMap(transcodeRules.getVideoInputArgs);
 
 const qualityMap: Record<string, string> = {
   u: "ultra-high",

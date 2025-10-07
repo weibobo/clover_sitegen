@@ -19,7 +19,10 @@ export async function buildFonts(p: progress.Ref, fonts: sg.Font[]) {
     ]);
   }
 
-  const instances = new async.OnceMap<void>();
+  const instances = new async.OnceMap(
+    (_: string, x: () => Promise<void>) => x(),
+    (x) => x[0],
+  );
   function getArgs(vars: sg.FontVars) {
     return Object.entries(vars).map((x) => {
       const lower = x[0].toLowerCase();
@@ -42,7 +45,7 @@ export async function buildFonts(p: progress.Ref, fonts: sg.Font[]) {
     const args = getArgs(vars);
     const hash = getHash(input, args);
     const outfile = path.join(temp, `${hash}${path.extname(input)}`);
-    await instances.get(outfile, async () => {
+    await instances.getOrRun(outfile, async () => {
       await fs.rm(outfile, { force: true });
       await subprocess.exec(path.join(bin, "fonttools"), [
         "varLib.instancer",
@@ -212,3 +215,4 @@ import * as crypto from "node:crypto";
 import * as async from "lib/async.ts";
 import * as error from "lib/error.ts";
 import * as progress from "../lib/log/progress.ts";
+import { ASSERT } from "lib/assert.ts";

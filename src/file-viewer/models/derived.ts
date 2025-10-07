@@ -201,4 +201,4 @@ import * as fs from "node:fs";
 import * as crypto from "node:crypto";
 import * as queue from "lib/queue.ts";
 import * as progress from "lib/log/progress.ts";
-import { derivedFileRoot } from "../paths.ts";
+import { ASSERT } from "lib/assert.ts";

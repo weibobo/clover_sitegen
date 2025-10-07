@@ -88,11 +88,11 @@ export function capture(trimStart = 2): Frame[] {
 export function format(error: Error, colors = false): string {
   const { name, message, stack: _, ...payload } = error;
 
-  const headingLine = (colors ? ansi.fgRed : "") +
+  let out = (colors ? ansi.fgRed : "") +
     (name && name !== "Error" ? `[${name}] ` : "") +
     message + (colors ? ansi.fgReset : "") + "\n";
 
-  const payloadLines = Object.entries(payload)
+  out += Object.entries(payload)
     .map(([k, v]) =>
       "  " + k +
       (colors ? ansi.style(ansi.dim, ":") : ":") +
@@ -111,11 +111,16 @@ export function format(error: Error, colors = false): string {
       ].includes(frame.fn ?? "")
     );
   }
+  if (error instanceof AggregateError) {
+    for (const err of error.errors) {
+      out += format(err, true);
+    }
+  }
   if (frames.length) {
-    frameLines = frames.map((frame) => formatFrame(frame, colors)).join("\n");
+    out += frames.map((frame) => formatFrame(frame, colors)).join("\n");
   }
 
-  return headingLine + payloadLines + frameLines + "\n";
+  return out + "\n";
 }
 
 /** format a single stack trace frame. see `format` for more details. */
