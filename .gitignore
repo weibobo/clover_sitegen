@@ -2,4 +2,4 @@
 .env
 lib/dist-npm
 node_modules
-
+src/friends

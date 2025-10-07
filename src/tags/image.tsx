@@ -31,7 +31,7 @@ export default function Image(
     : `100vw`;
 
   return (
-    <picture class={className} style={style}>
+    <picture>
       {["jxl", "avif", "webp"].map((ext) => (
         <source
           type={`image/${ext}`}
@@ -41,10 +41,13 @@ export default function Image(
       ))}
       <img
         src={base}
+        class={className}
         {...rest}
         style={objectFit
-          ? { "object-fit": objectFit, width: "100%", height: "100%" }
-          : null}
+          ? `object-fit:${objectFit};width:100%;height:100%${
+            style ? ";" + style : ""
+          }`
+          : style}
       />
     </picture>
   );

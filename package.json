@@ -13,9 +13,7 @@
     "marko": "6.0.82",
     "msgpackr": "1.11.5",
     "puppeteer": "24.23.0",
-    "sharp": "0.34.2",
     "source-map-support": "0.5.21",
-    "ts-to-jsdoc": "2.4.0",
     "unique-names-generator": "4.7.1",
     "vscode-oniguruma": "2.0.1",
     "vscode-textmate": "9.2.0"

@@ -133,3 +133,4 @@ import "./photo-grid.css";
 import { MediaFile } from "@/file-viewer/models/MediaFile.ts";
 import Image from "./image.tsx";
 import * as path from "node:path";
+import { ASSERT } from "lib/assert.ts";
