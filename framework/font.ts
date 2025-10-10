@@ -24,12 +24,14 @@ export async function buildFonts(p: progress.Ref, fonts: sg.Font[]) {
     (x) => x[0],
   );
   function getArgs(vars: sg.FontVars) {
-    return Object.entries(vars).map((x) => {
+    return Object.entries(vars).sort((x) =>
+      x[0] === "wght" || x[0] === "slnt" ? 1 : 0
+    ).map((x) => {
       const lower = x[0].toLowerCase();
       const k = lower === "wght" || lower === "slnt" ? lower : x[0];
       const v = Array.isArray(x[1]) ? x[1].join(":") : x[1];
       return `${k}=${v}`;
-    }).sort();
+    });
   }
 
   function getHash(input: string, args: string[]) {
@@ -75,7 +77,7 @@ export async function buildFonts(p: progress.Ref, fonts: sg.Font[]) {
           .toLowerCase();
         const woff = path.join(temp, hash + ".woff2");
         if (!fs.existsSync(woff)) {
-          using _ = node.start(hash);
+          using _ = node.start(args.join(" "));
           let file = baseFile;
           if (subset.vars) {
             file = await makeInstance(baseFile, subset.vars);

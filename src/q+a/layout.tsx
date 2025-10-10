@@ -16,7 +16,7 @@ export default function QuestionLayout({ children }: { children: any }) {
 
 export const theme = {
   fg: "#f0f0f0",
-  bg: "#1a1a1a",
+  bg: "#1a1b1c",
   primary: "#f5a9b8",
 };
 

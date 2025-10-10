@@ -53,7 +53,7 @@ const recursiveVarsMono = { ...recursiveVars, MONO: 1 };
 const recursiveVarsQuestion: sg.FontVars = {
   ...recursiveVars,
   MONO: [0, 1],
-  WGHT: [400, 1000],
+  WGHT: [400, 800],
 };
 const layoutFeatures = ["numr", "dnom", "frac"];
 export const fonts: sg.Font[] = [
@@ -107,12 +107,7 @@ export const fonts: sg.Font[] = [
   },
 ];
 
-export async function main() {
-  await font.buildFonts(fonts);
-}
-
 import * as path from "node:path";
-import * as font from "../framework/font.ts";
 import type { Template as MetaTemplate } from "lib/render/meta.ts";
 import type * as sg from "#sitegen";
 import { nasRoot } from "./file-viewer/paths.ts";

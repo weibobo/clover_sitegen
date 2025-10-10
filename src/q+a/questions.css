@@ -1,7 +1,7 @@
 @font-face {
   font-family: "recu";
   src: url("/recqa.woff2") format("woff2");
-  font-weight: 400 1000;
+  font-weight: 400 800;
   font-style: normal;
   font-display: swap;
   font-variation-settings: "CASL" 0 1, "MONO" 0 1;
@@ -10,7 +10,7 @@
 }
 @font-face {
   font-family: recu;
-  src: url("/recqaexotic.woff2") format("woff2");
+  src: url("/recexotic.woff2") format("woff2");
   font-weight: 400 800;
   font-style: normal;
   font-display: swap;
@@ -32,8 +32,6 @@
 }
 
 .qa {
-  /* --a: #faa719; */
-  /* --b: #ff3a32; */
   --a: #5bcefa;
   --b: #f5a9b8;
   --as: #278bb3;
@@ -64,9 +62,9 @@
   }
 
   q- {
-    color: white;
+    color: #fffff0;
     --fg: white;
-    font-weight: 600;
+    font-weight: 630;
     font-size: 1.15em;
     font-variation-settings: "CASL" 0, "MONO" 0;
   }
