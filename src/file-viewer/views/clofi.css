@@ -695,6 +695,9 @@ h3 {
     text-decoration: underline;
   }
 }
+.nodate {
+  padding-left: 0.5rem;
+}
 
 /* MOBILE */
 @media (max-width: 1000px) {

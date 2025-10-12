@@ -123,6 +123,8 @@ export async function main() {
         dimensions: mediaFile?.dimensions ?? "",
         contents: mediaFile?.contents ?? "",
       });
+      const parent = mediaFile.getParent();
+      if (parent) parent.setProcessed(0);
 
       node.text = `${label}`;
       await queueProcessors({
@@ -263,7 +265,12 @@ export async function main() {
         }
       }
     }
-    if (node.estimate > 0) errorHandler.move();
+    if (node.estimate > 0) {
+      errorHandler.move();
+
+      const parent = mediaFile.getParent();
+      if (parent) parent.setProcessed(0);
+    }
   }
 
   // Add the root & recursively iterate!
@@ -320,6 +327,19 @@ export async function main() {
       if (child.basename !== "/readme.txt" && child.date > newestDate) {
         newestDate = child.date;
       }
+    }
+
+    // Project Date
+    const dateFile = children.find((x) => x.basename === ".date");
+    if (dateFile) {
+      const date = new Date(dateFile.contents);
+      newestDate = date;
+      dir.setProcessors(
+        0,
+        JSON.stringify({ hideChildrenDates: true }),
+      );
+    } else {
+      dir.setProcessors(0, "");
     }
 
     const dirHash = crypto
@@ -846,12 +866,13 @@ function skipBasename(basename: string): boolean {
   // dot files must be incrementally tracked
   if (basename === ".dirsort") return false;
   if (basename === ".friends") return false;
+  if (basename === ".date") return false;
 
   return (
     basename.startsWith(".") ||
-    basename.startsWith("._") ||
-    basename.startsWith(".tmp") ||
-    basename === ".DS_Store" ||
+    // basename.startsWith("._") ||
+    // basename.startsWith(".tmp") ||
+    // basename === ".DS_Store" ||
     basename.toLowerCase() === "thumbs.db" ||
     basename.toLowerCase() === "desktop.ini"
   );

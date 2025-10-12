@@ -440,7 +440,7 @@ const deleteCascadeQuery = db.prepare<[{ id: number }]>(/* SQL */ `
     )
   )
   delete from media_files
-    where id in (select id from items)
+    where id in (select id from items order by parent_id nulls last)
 `);
 const getDirectoriesToReindexQuery = db.prepare(`
   with recursive directory_chain as (

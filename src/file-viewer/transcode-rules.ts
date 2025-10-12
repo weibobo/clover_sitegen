@@ -98,7 +98,8 @@ export const imagePresets = [
 ];
 
 export async function getVideoInputArgs(path: Path): Promise<InputArgs> {
-  const config = await path.replaceExt(".json").readIfExists<any>("json");
+  const config = await path.parent!.join("." + path.replaceExt(".json").base)
+    .readIfExists<any>("json");
   if (config) {
     if (config.encoder && typeof config.encoder.videoSrc === "string") {
       const { videoSrc, audioSrc, rate } = config.encoder;

@@ -73,7 +73,7 @@ export const extsDuration = new Set([...extsAudio, ...extsVideo]);
 export const extsDimensions = new Set([...extsImage, ...extsVideo, ".gif"]);
 
 /** These files read file contents into `contents`, as-is */
-export const extsReadContents = new Set([".txt", ".chat", ".dirsort"]);
+export const extsReadContents = new Set([".txt", ".chat", ".dirsort", ".date"]);
 
 export const extsArchive = new Set([
   ".zip",

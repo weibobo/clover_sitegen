@@ -25,7 +25,7 @@ export interface SpawnOptions {
   args: string[];
   rsync?: string;
   progress: progress.Node;
-  cwd: string;
+  cwd?: string;
 }
 
 export async function spawn(options: SpawnOptions) {

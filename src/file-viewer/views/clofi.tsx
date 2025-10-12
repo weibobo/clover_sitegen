@@ -330,6 +330,10 @@ const sortOverrides: Record<string, (a: MediaFile, b: MediaFile) => number> = {
   "/2017": sortChronologicalStartToEnd,
 };
 
+interface DirConfig {
+  hideChildrenDates?: boolean;
+}
+
 function DirView({
   dir,
   activeFilename,
@@ -363,12 +367,21 @@ function DirView({
   const sortedFiles = unsortedFiles.sort(sorter);
   const readme = sortedFiles.find((f) => f.basename === readmeFile);
   if (readme && isLast) activeFilename ||= readmeFile;
+
+  const extraConfig: DirConfig = dir.processors
+    ? JSON.parse(dir.processors)
+    : {};
+
   const main = (
     <div class="content primary">
       <ul>
         {sortedFiles.map((file) => {
           return (
-            <ListItem file={file} active={activeFilename === file.basename} />
+            <ListItem
+              file={file}
+              active={activeFilename === file.basename}
+              noDate={extraConfig.hideChildrenDates ?? false}
+            />
           );
         })}
       </ul>
@@ -434,7 +447,7 @@ function ListItem({
     <li>
       <a
         class={(active ? "active " : "") + (isReadme ? "readme " : "") +
-          "li custom"}
+          "li custom" + (noDate ? " nodate" : "")}
         href={file.extension === ".lnk"
           ? file.contents
           : isReadme
