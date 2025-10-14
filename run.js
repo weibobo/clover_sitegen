@@ -54,12 +54,10 @@ process.on("uncaughtException", (error) => {
 });
 
 if (fs.existsSync(".env")) {
-  const env = fs.readFileSync(".env", "utf-8").split("\n").map((x) =>
-    x.trim().split("=")
-  );
-  for (const [k, v] of env) {
-    process.env[k] = v;
-  }
+  const env = fs.readFileSync(".env", "utf-8")
+    .split("\n").filter(Boolean)
+    .map((x) => x.trim().split("="));
+  for (const [k, v] of env) process.env[k] = v;
 }
 
 // Load with hooks

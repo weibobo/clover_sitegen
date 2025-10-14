@@ -251,9 +251,10 @@ function getPackageRoot(absPath: string) {
   const process = globalThis.process;
   if (!fs || !path || !process) return null;
 
+  const isNodeBuiltin = absPath.startsWith("node:");
   if (
     "Bun" in globalThis &&
-    (absPath.startsWith("node:") || absPath.startsWith("internal:"))
+    (isNodeBuiltin || absPath.startsWith("internal:"))
   ) {
     return [
       `https://github.com/oven-sh/bun/blob/bun-v${process.versions.bun}/src/js/`,
@@ -261,7 +262,14 @@ function getPackageRoot(absPath: string) {
       absPath.replace(":", "/") + ".ts",
     ];
   }
-  if (absPath.startsWith("node:")) {
+  if (isNodeBuiltin) {
+    if ("Deno" in globalThis) {
+      return [
+        `https://github.com/denoland/deno/blob/v${process.versions.deno}/ext/node/polyfills/`,
+        "",
+        absPath.slice(5) + ".js",
+      ];
+    }
     return [
       `https://github.com/nodejs/node/blob/${process.version}/lib/`,
       "",
