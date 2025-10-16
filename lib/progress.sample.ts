@@ -1,4 +1,14 @@
-const root = progress.start("progress node", { estimate: 30 });
+const r = new progress.Root();
+const stream = progress.encodeStream(r);
+(async () => {
+  for await (const chunk of stream) {
+    console.log({ data: new TextDecoder().decode(chunk) });
+  }
+  console.log("it is done");
+})();
+// const r = progress;
+
+const root = r.start("progress node", { estimate: 30 });
 for (let i = 0; i < 10; i += 1) {
   {
     const subNodes = Array.from(

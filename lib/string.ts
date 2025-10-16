@@ -32,3 +32,13 @@ export function escapeShellArgument(s: string): string {
   if (s.startsWith("'")) complex = complex.slice(2);
   return complex;
 }
+
+const te = new TextEncoder();
+export function encodeUtf8(input: string): Uint8Array<ArrayBuffer> {
+  return te.encode(input) as Uint8Array<ArrayBuffer>;
+}
+
+const td = new TextDecoder();
+export function decodeUtf8(input: Uint8Array): string {
+  return td.decode(input);
+}

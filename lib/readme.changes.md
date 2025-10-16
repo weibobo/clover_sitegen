@@ -4,20 +4,38 @@
 
 ### breaking
 
-- promote `log/progress.ts` to top level `progress.ts`
-- rework Log dispatching
+- `log` dispatching reworked
   - delete `log/headless.ts` by moving it into `log`
   - headless scopes now emit `log.Message` objects instead of ANSI text,
     templating is done in the consumer of the headless logging scope.
+- `progress` had everything besides `start` and `Node` heavily altered
+  - promote to top level namespace `lib/progress.ts`
+  - `.SortNode` -> `.ReadOnlyNode`
+  - `.getUnicodeBar` -> `.formatUnicodeBar`
+  - rework headless rendering story, rename `.Headless` -> `.Root`
+    - `.rootFromWidgetHost` to source from a widget host
+  - remove `.internals`, use `.Root`
 
 ### features
 
-- add `log.tee` (and `log.Scope.tee`)
-- `log` in Node.js will inject into `console.*` to prevent interweaving logs
-  with widget output text. this injection is enabled regardless of if widgets
-  are actually running, but do not otherwise change their behavior.
-- `log` scopes render differently in the terminal now
-- `log` in the browser will call the correct 
+- new library `Events.ts`
+- new library `stream.ts`
+- `progress` has expanded documentation and use cases.
+  - create headless nodes with `Root` (subclass of `Events`)
+  - streaming over the wire via `encodeEventStream`, `encodeEventStream`,
+    `encodeByteStream`, `encodeByteStream`. these APIs produce JSON and Binary
+    `ReadableStream`s. with work to make `log` better supported in the browser,
+    progress streams are fully consumable from within a web browser.
+  - `.attach` to display a decoded root
+  - expose `.formatAnsi` for external use
+- `log` slowly reaches towards maturity
+  - add `.tee` (and `log.Scope.tee`)
+  - in Node.js, `log` will inject into `console.*` to prevent interweaving logs
+    with widget output text. this injection is enabled regardless of if widgets
+    are actually running, but do not otherwise change their behavior.
+  - `log` scopes render differently in the terminal now
+  - browser support by calling the correct `console` api to signal warnings and
+    errors correctly.
 
 ## v2
 
@@ -33,7 +51,6 @@
 ### features
 
 - top level readme now explains general usage patterns. more docs overall.
-- new library `render`
 - new library `async.ts`
 - new library `Lru.ts`
 - new library `mime.ts`
