@@ -736,7 +736,7 @@ import * as util from "node:util";
 import * as crypto from "node:crypto";
 import * as zlib from "node:zlib";
 
-import * as progress from "lib/log/progress.ts";
+import * as progress from "lib/progress.ts";
 import * as stack from "lib/log/stack.ts";
 import { formatSize } from "@/file-viewer/format.ts";
 

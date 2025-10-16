@@ -19,11 +19,11 @@ depend on each other. there are no external dependencies; code is easy to audit.
 - `error.ts` - interop with the `unknown` type in error handlers
 - `log.ts` - logging, terminal i/o, interactive widgets
 - `log/headless.ts` - use `log` and `log/progress` without a tty
-- `log/progress.ts` - progress bar, spinner, and tree
 - `log/stack.ts` - stack trace parse and formatter
 - `Lru.ts` - least recently used cache
 - `mime.ts` - trimmed database of ext -> mime types
 - `node.ts` - the Node.js javascript runtime
+- `progress.ts` - cli progress bars, nesting status indication
 - `queue.ts` - priority queue with rescheduling
 - `render.ts` - html generation with extensions.
 - `render/jsx-runtime.ts` - integration with JSX syntax

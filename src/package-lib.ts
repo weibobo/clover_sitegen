@@ -219,7 +219,7 @@ export function main() {
     );
 }
 
-import * as progress from "lib/log/progress.ts";
+import * as progress from "lib/progress.ts";
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
 import * as subprocess from "lib/subprocess.ts";

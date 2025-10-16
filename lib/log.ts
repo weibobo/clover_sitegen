@@ -1,6 +1,6 @@
 /**
  * By using `lib/log.ts`, your application gets easy scoped logging as well as
- * integration with terminal widgets such as `lib/log/progress.ts`.
+ * integration with terminal widgets such as `lib/progress.ts`.
  *
  * The pattern for using this module is to shadow the global `console` with a
  * local scope:

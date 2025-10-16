@@ -200,5 +200,5 @@ import { Path } from "#sitegen/path";
 import * as fs from "node:fs";
 import * as crypto from "node:crypto";
 import * as queue from "lib/queue.ts";
-import * as progress from "lib/log/progress.ts";
+import * as progress from "lib/progress.ts";
 import { ASSERT } from "lib/assert.ts";

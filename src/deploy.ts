@@ -55,7 +55,7 @@ export async function main() {
 
 import * as incr from "../framework/incremental.ts";
 import { generate } from "../framework/generate.ts";
-import * as progress from "lib/log/progress.ts";
+import * as progress from "lib/progress.ts";
 import * as subprocess from "lib/subprocess.ts";
 import * as rsync from "./file-viewer/rsync.ts";
 import { Path } from "#sitegen/path";

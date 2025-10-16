@@ -183,5 +183,5 @@ export class Parse {
 import * as child_process from "node:child_process";
 import * as readline from "node:readline";
 import events from "node:events";
-import * as progress from "lib/log/progress.ts";
+import * as progress from "lib/progress.ts";
 import { formatSize } from "@/file-viewer/format.ts";

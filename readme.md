@@ -24,7 +24,7 @@ tools power <https://paperclover.net>.
   - Dynamic pages. Static pages can be regenerated (and cached) at runtime.
   - Font subsetting to reduce page bandwidth.
 - **General purpose typescript libraries.** (See [`./lib`](./lib/readme.md))
-  - [Logging](./lib/log.ts) and [progress](./lib/log/progress.ts) indicators.
+  - [Logging](./lib/log.ts) and [progress](./lib/progress.ts) indicators.
   - [Priority Queue](./lib/queue.ts) with automatic reschedulability.
   - [Meta Tags](./framework/lib/meta.ts) and Open Graph generation.
   - Databases with a minimal SQLite wrapper.

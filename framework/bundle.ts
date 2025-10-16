@@ -401,5 +401,5 @@ import * as sg from "#sitegen";
 import type { PageOrView } from "./generate.ts";
 import type * as view from "#sitegen/view";
 import * as meta from "lib/render/meta.ts";
-import * as progress from "lib/log/progress.ts";
+import * as progress from "lib/progress.ts";
 import { ASSERT, UNWRAP } from "lib/assert.ts";

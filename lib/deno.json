@@ -1,7 +1,7 @@
 {
   "name": "@clo/lib",
   "description": "high quality typescript libraries",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "license": "MIT",
   "exports": {
     "./assert.ts": "./assert.ts",
@@ -9,11 +9,11 @@
     "./error.ts": "./error.ts",
     "./log.ts": "./log.ts",
     "./log/headless.ts": "./log/headless.ts",
-    "./log/progress.ts": "./log/progress.ts",
     "./log/stack.ts": "./log/stack.ts",
     "./Lru.ts": "./Lru.ts",
     "./mime.ts": "./mime.ts",
     "./node.ts": "./node.ts",
+    "./progress.ts": "./progress.ts",
     "./queue.ts": "./queue.ts",
     "./render.ts": "./render.ts",
     "./render/jsx-runtime.ts": "./render/jsx-runtime.ts",
@@ -38,3 +38,4 @@
     "deno.lock"
   ]
 }
+

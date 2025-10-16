@@ -401,7 +401,7 @@ import * as meta from "lib/render/meta.ts";
 import * as render from "lib/render.ts";
 import * as sg from "#sitegen";
 import type { FileItem } from "#sitegen";
-import * as progress from "../lib/log/progress.ts";
+import * as progress from "../lib/progress.ts";
 
 import * as bundle from "./bundle.ts";
 import * as css from "./css.ts";

@@ -69,5 +69,5 @@ function random() {
   return Math.floor(Math.random() * 9999999).toString(32);
 }
 
-import * as progress from "lib/log/progress.ts";
+import * as progress from "lib/progress.ts";
 import * as timers from "node:timers/promises";

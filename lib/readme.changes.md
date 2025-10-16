@@ -1,5 +1,11 @@
 # notable changes in clover's typescript library
 
+## v3
+
+### breaking
+
+- promote `log/progress.ts` to top level `progress.ts`
+
 ## v2
 
 ### breaking

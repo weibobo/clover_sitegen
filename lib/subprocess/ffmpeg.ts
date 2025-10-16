@@ -8,7 +8,7 @@ export interface SpawnOptions {
 /**
  * Spawn an instance of `ffmpeg` and bind it's live status to the given
  * `progress.Node`. Logs are routed through the progress node, and dismissed on
- * exit. `lib/log/progress.ts` will buffer and colocate the logs when running
+ * exit. `lib/progress.ts` will buffer and colocate the logs when running
  * parallel jobs.
  *
  *     await ffmpeg.spawn({
@@ -194,5 +194,5 @@ import * as readline from "node:readline";
 import * as process from "node:process";
 import events from "node:events";
 import * as path from "node:path";
-import type * as progress from "lib/log/progress.ts";
+import type * as progress from "lib/progress.ts";
 import * as string from "lib/string.ts";

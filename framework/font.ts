@@ -216,5 +216,5 @@ import * as incr from "./incremental.ts";
 import * as crypto from "node:crypto";
 import * as async from "lib/async.ts";
 import * as error from "lib/error.ts";
-import * as progress from "../lib/log/progress.ts";
+import * as progress from "../lib/progress.ts";
 import { ASSERT } from "lib/assert.ts";

@@ -251,7 +251,7 @@ function formatProgress(now: number, list: Internal[]): string {
   return out.trimEnd();
 }
 
-/** These functions are used to test `lib/log/progress` */
+/** These functions are used to test `lib/progress` */
 export namespace internals {
   export function node(
     text: string,
