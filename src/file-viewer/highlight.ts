@@ -1,23 +1,27 @@
 const languages = [
+  "astro",
+  "css",
+  "diff",
+  "dosbatch",
+  "html",
+  "js",
+  "json",
+  "jsx",
+  "lua",
+  "mdx",
+  "php",
+  "powershell",
+  "python",
+  "shell",
+  "toml",
   "ts",
   "tsx",
-  "zig",
-  "json",
-  "css",
-  "astro",
-  "mdx",
-  "lua",
-  "shell",
-  "dosbatch",
-  "powershell",
-  "yaml",
-  "toml",
   "xml",
-  "python",
-  "php",
-  "diff",
+  "yaml",
+  "zig",
 ] as const;
 const altScopes: Record<string, string> = {
+  html: "text.html.basic",
   astro: "text.html.astro",
   xml: "text.xml",
   php: "text.html.php",
@@ -25,6 +29,11 @@ const altScopes: Record<string, string> = {
 export type Language = (typeof languages)[number];
 
 const scopes = [
+  // HTML
+  ["meta.tag.metadata.doctype.html", "builtin"],
+  ["meta.tag.structure", "keyword"],
+  ["meta.tag.metadata.script", "keyword"],
+
   // CSS
   ["punctuation.definition.keyword", "keyword", "css"],
   ["entity.name.tag.css", "class", "css"],
@@ -59,6 +68,7 @@ const scopes = [
   ["keyword", "keyword"],
   ["variable.parameter", "parameter"],
   ["entity.name.function", "method"],
+  ["support.class.component", "method"],
   ["support.type.primitive", "builtin"],
   ["entity.name.type", "class"],
   ["support.type", "class"],
@@ -68,7 +78,11 @@ const scopes = [
   ["support.constant", "constant"],
   ["meta.parameters", "parameter"],
   ["support.function", "method"],
+  ["entity.name.tag", "builtin"],
   ["variable", "variable"],
+  ["meta.tag.attributes", "property"],
+  ["punctuation.definition.tag.begin.tsx", "keyword"],
+  ["punctuation.definition.tag.end.tsx", "keyword"],
   ["punctuation", null],
   ["meta.function-call", "method"],
 ] as const;
@@ -146,7 +160,11 @@ export const getRegistry = async.once(async () => {
     }),
     loadGrammar: async (scopeName: string) => {
       for (const lang of languages) {
-        if (scopeName.endsWith(`.${lang}`)) {
+        if (
+          altScopes[lang]
+            ? scopeName === altScopes[lang]
+            : scopeName.endsWith(`.${lang}`)
+        ) {
           const file = await fs.readFile(
             path.join(import.meta.dirname, `highlight-grammar/${lang}.plist`),
             "utf-8",
@@ -177,21 +195,26 @@ export async function highlightCode(code: string, language: Language) {
   return html;
 }
 
-export async function main() {
-  // validate exts
-  for (const ext of languages) {
-    if (
-      !fs.existsSync(
-        path.join(import.meta.dirname, `highlight-grammar/${ext}.plist`),
-      )
-    ) {
-      console.error(`Missing grammar for ${ext}`);
-    }
-    // Sanity check
-    await highlightCode("wwwwwwwwwwwaaaaaaaaaaaaaaaa", ext);
-  }
-}
-
+// export async function main() {
+// validate exts
+// for (const ext of languages) {
+//   if (
+//     !fs.existsSync(
+//       path.join(import.meta.dirname, `highlight-grammar/${ext}.plist`),
+//     )
+//   ) {
+//     console.error(`Missing grammar for ${ext}`);
+//   }
+//   // Sanity check
+//   await highlightCode("wwwwwwwwwwwaaaaaaaaaaaaaaaa", ext);
+// }
+// }
+//
+// await highlightCode(
+//   `return <Snow attr={'meow'}>snow!</Snow>`,
+//   "tsx",
+// );
+//
 import * as async from "lib/async.ts";
 import * as fs from "#sitegen/fs";
 import * as path from "node:path";

@@ -1,3 +1,9 @@
+// For those coming from my blog, check out this video
+//  -> https://paperclover.net/file/2025/file%20scanner.mp4?view=embed
+//
+// There is some massive rework pending on this file, check out the PR
+//  -> https://git.paperclover.net/clo/sitegen/pulls/48
+//
 // This file is under heavy construction.
 // - I am happy with the overall design
 //   - Will rename things

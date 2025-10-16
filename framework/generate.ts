@@ -124,6 +124,7 @@ export async function readManifest(io: Io) {
   return {
     siteSections: cfg.siteSections.map((section) => ({
       root: toRel(section.root),
+      base: section.base ?? "/",
     })),
     backends: cfg.backends.map(toRel),
     fonts: cfg.fonts,
@@ -141,8 +142,11 @@ export async function discoverAllFiles(
   using node = p.start("discover files");
   return (
     await Promise.all(
-      siteConfig.siteSections.map(({ root: sectionRoot }) =>
-        incr.work(node, scanSiteSection, toAbs(sectionRoot))
+      siteConfig.siteSections.map(({ root: root, base }) =>
+        incr.work(node, scanSiteSection, {
+          root: toAbs(root),
+          base: base.endsWith("/") ? base : base + "/",
+        })
       ),
     )
   ).reduce((acc, next) => ({
@@ -153,8 +157,8 @@ export async function discoverAllFiles(
   }));
 }
 
-export async function scanSiteSection(io: Io, sectionRoot: string) {
-  using _ = io.start(toRel(sectionRoot));
+export async function scanSiteSection(io: Io, section: sg.Section) {
+  using _ = io.start(toRel(section.root));
   // Static files are compressed and served as-is.
   // - "{section}/static/*.png"
   let staticFiles: FileItem[] = [];
@@ -170,29 +174,32 @@ export async function scanSiteSection(io: Io, sectionRoot: string) {
   // - "{section}/scripts/*.client.ts"
   let scripts: FileItem[] = [];
 
-  const sectionPath = (...sub: string[]) => path.join(sectionRoot, ...sub);
-  const rootPrefix = hot.projectSrc === sectionRoot
+  const sectionPath = (...sub: string[]) => path.join(section.root, ...sub);
+  const rootPrefix = hot.projectSrc === section.root
     ? ""
-    : path.relative(hot.projectSrc, sectionRoot) + "/";
+    : path.relative(hot.projectSrc, section.root) + "/";
   const kinds = [
     {
       dir: sectionPath("pages"),
       list: pages,
-      prefix: "/",
+      prefix: section.base,
       include: [".tsx", ".mdx", ".marko"],
       exclude: [".client.ts", ".client.tsx"],
+      page: true,
     },
     {
       dir: sectionPath("static"),
       list: staticFiles,
-      prefix: "/",
+      prefix: section.base,
       ext: true,
+      page: true,
     },
     {
       dir: sectionPath("scripts"),
       list: scripts,
       prefix: rootPrefix,
       include: [".client.ts", ".client.tsx"],
+      page: false,
     },
     {
       dir: sectionPath("views"),
@@ -200,6 +207,7 @@ export async function scanSiteSection(io: Io, sectionRoot: string) {
       prefix: rootPrefix,
       include: [".tsx", ".mdx", ".marko"],
       exclude: [".client.ts", ".client.tsx"],
+      page: false,
     },
   ];
   for (const kind of kinds) {
@@ -229,7 +237,7 @@ export async function scanSiteSection(io: Io, sectionRoot: string) {
         ? subPath
         : subPath.slice(0, -path.extname(subPath).length).replaceAll(".", "/");
       let id = prefix + trim.replaceAll("\\", "/");
-      if (prefix === "/" && id.endsWith("/index")) {
+      if (kind.page && id.endsWith("/index")) {
         id = id.slice(0, -"/index".length) || "/";
       }
       list.push({ id, file: path.relative(hot.projectRoot, file) });

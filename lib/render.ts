@@ -370,6 +370,7 @@ function stringifyStyleAttribute(style: Record<string, string>): string {
       )
     }`;
   }
+  if (!out) return "";
   return "style=" + quoteIfNeeded(out);
 }
 

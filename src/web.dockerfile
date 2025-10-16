@@ -1,3 +1,4 @@
+# this is an example dockerfile. paper clover does not use this currently.
 from node:24 as builder
 
 run apt install -y git

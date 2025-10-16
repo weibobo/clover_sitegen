@@ -10,7 +10,7 @@ export const siteSections: sg.Section[] = [
   { root: join("q+a/") },
   { root: join("file-viewer/") },
   { root: join("friends/") },
-  // { root: join("blog/"), pageBase: "/blog" },
+  { root: join("blog/"), base: "/blog" },
   // { root: join("fiction/"), pageBase: "/fiction" },
 ];
 
@@ -55,6 +55,11 @@ const recursiveVarsQuestion: sg.FontVars = {
   MONO: [0, 1],
   WGHT: [400, 800],
 };
+const recursiveVarsThin: sg.FontVars = {
+  ...recursiveVars,
+  MONO: [0, 1],
+  WGHT: 350,
+};
 const layoutFeatures = ["numr", "dnom", "frac"];
 export const fonts: sg.Font[] = [
   {
@@ -84,6 +89,16 @@ export const fonts: sg.Font[] = [
       {
         asset: "/recexotic.[ext]",
         vars: recursiveVarsQuestion,
+        unicodes: nonAscii,
+      },
+      {
+        asset: "/recthin.[ext]",
+        vars: recursiveVarsThin,
+        unicodes: ascii,
+      },
+      {
+        asset: "/recthin2.[ext]",
+        vars: recursiveVarsThin,
         unicodes: nonAscii,
       },
     ],

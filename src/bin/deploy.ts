@@ -26,7 +26,7 @@ export async function main() {
   await incr.compile(generate);
 
   await rsync.spawn({
-    cwd: Path.resolve(import.meta.dirname).parent!.toString(),
+    cwd: Path.resolve(import.meta.dirname).parent!.parent!.toString(),
     args: [
       "-a",
       "-r",
@@ -53,9 +53,9 @@ export async function main() {
   });
 }
 
-import * as incr from "../framework/incremental.ts";
-import { generate } from "../framework/generate.ts";
+import * as incr from "../../framework/incremental.ts";
+import { generate } from "../../framework/generate.ts";
 import * as progress from "lib/progress.ts";
 import * as subprocess from "lib/subprocess.ts";
-import * as rsync from "./file-viewer/rsync.ts";
+import * as rsync from "../file-viewer/rsync.ts";
 import { Path } from "#sitegen/path";

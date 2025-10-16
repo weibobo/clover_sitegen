@@ -174,7 +174,11 @@ function loadMarko(module: NodeJS.Module, filepath: string) {
 
 function loadMdx(module: NodeJS.Module, filepath: string) {
   const input = fs.readFileSync(filepath);
-  const out = mdx.compileSync(input, { jsxImportSource: "#jsx" }).value;
+  const out = mdx.compileSync(input, {
+    jsxImportSource: "#jsx",
+    providerImportSource: "#mdx",
+    rehypePlugins: [rehypeMdxCodeProps],
+  }).value;
   const src = typeof out === "string" ? out : Buffer.from(out).toString("utf8");
   return loadEsbuildCode(module, filepath, src);
 }
@@ -323,6 +327,7 @@ import { pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
 import { createRequire } from "node:module";
 import * as mdx from "@mdx-js/mdx";
+import rehypeMdxCodeProps from "rehype-mdx-code-props";
 import * as self from "./hot.ts";
 import { Buffer } from "node:buffer";
 import { UNWRAP } from "lib/assert.ts";

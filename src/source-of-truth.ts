@@ -72,7 +72,7 @@ app.get("/file/*", async (c) => {
     if (err.code === "ENOENT") return c.notFound();
     throw err;
   }
-  c.header("Content-Length", (await fstat(handle.fd)).size);
+  c.header("Content-Length", (await fstat(handle.fd)).size.toString());
   const nodeStream = fs.createReadStream(fullPath, {
     fd: handle.fd,
     fs: {
@@ -113,4 +113,4 @@ import * as util from "node:util";
 import * as stream from "node:stream";
 import * as mime from "lib/mime.ts";
 import { derivedFileRoot, rawFileRoot } from "./file-viewer/paths.ts";
-import { ASSERT } from "lib/assert.ts";
+import { ASSERT, UNWRAP } from "lib/assert.ts";

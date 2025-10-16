@@ -30,6 +30,7 @@ export interface FileItem {
 }
 export interface Section {
   root: string;
+  base?: string;
 }
 export interface Font {
   name: string;
@@ -59,6 +60,17 @@ export function addScript(id: ScriptId | { value: ScriptId }) {
   context.get().scripts.add(typeof id === "string" ? id : id.value);
 }
 
+// TODO: self-host plausible for extra privacy. i am in a rush as i write this
+// TODO: properly locate this constant in `site.ts`
+//
+// I have this so I can see if the blog is actually seen by people. And for
+// understanding where paperclover.net gets its load for. When I need to scale
+// large enough, analytics will determine the location of the second web
+// hosting node.
+export const analytics =
+  `<script async src="https://plausible.io/js/pa-Ajv81BZMkpbEE4QFznyoS.js"></script>
+<script>window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};plausible.init()</script> `;
+
 export function wrapDocument({
   body,
   head,
@@ -72,7 +84,7 @@ export function wrapDocument({
 }) {
   return `<!doctype html><html lang=en><head><meta charset=utf8>${head}${
     inlineCss ? `<style>${inlineCss}</style>` : ""
-  }</head><body>${body}${
+  }${analytics}</head><body>${body}${
     scripts ? `<script>${scripts}</script>` : ""
   }</body></html>`;
 }

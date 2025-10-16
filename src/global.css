@@ -40,6 +40,15 @@
     U+2194-2199,
     U+0100-017F;
 }
+@font-face {
+  font-family: "recu";
+  src: url("/recthin.woff2") format("woff2");
+  font-weight: 350;
+  font-style: normal;
+  font-display: swap;
+  font-variation-settings: "CASL" 0.25, "MONO" 0;
+  unicode-range: U+0020-007E;
+}
 
 *,
 ::before,
