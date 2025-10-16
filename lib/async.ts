@@ -204,4 +204,31 @@ export class PromiseAggregator {
   }
 }
 
+/** A promise that can be cancelled. */
+export type Cancelable<T> = Promise<T> & Disposable & { cancel: VoidFunction };
+
+/** Make an existing promise cancelable. */
+export function makeCancelable<T>(
+  promise: Promise<T>,
+  cancel: ts.VoidFunction,
+): Cancelable<T> {
+  const p = promise as Cancelable<T>;
+  p[Symbol.dispose] = cancel;
+  p.cancel = cancel;
+  return p;
+}
+
+export function delay(ms: number): Cancelable<void> {
+  let t: ts.Timer | null = null;
+  return makeCancelable(
+    new Promise((resolve) => {
+      t = globalThis.setTimeout(() => (t = null, resolve()), ms);
+    }),
+    () => {
+      if (t != null) clearTimeout(t);
+    },
+  );
+}
+
 import { ASSERT } from "lib/assert.ts";
+import * as ts from "lib/ts.ts";
