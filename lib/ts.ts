@@ -1,6 +1,10 @@
 export type Timer = ReturnType<typeof setTimeout>;
 export type Interval = ReturnType<typeof setInterval>;
 
+/**
+ * redeclared here because it is only provided by `lib: ["dom"]` and not
+ * the JavaScript standard types.
+ */
 export interface VoidFunction {
   (): void;
 }

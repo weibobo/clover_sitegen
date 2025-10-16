@@ -1,4 +1,5 @@
 /**
+ * Least-recently-used cache.
  * This module is intended to be imported via the main class.
  *
  *     import { Lru } from '@clo/lib/Lru';
@@ -12,19 +13,19 @@
 interface Options<K, V> {
   capacity: number;
   /**
-   * Decide how many units of size each entry takes.
+   * decide how many units of size each entry takes.
    * For example, accessing `.byteLength` of a Buffer.
    */
   sizeFn?: (value: V, key: K) => number;
-  /** Called when `set` or `ensureUnusedCapacity` removes items. */
+  /** called when `set` or `ensureUnusedCapacity` removes items. */
   evict?: (value: V, key: K) => void;
-  /** Called when anything removes items. */
+  /** called when anything removes items. */
   delete?: (value: V, key: K) => void;
 }
 
 /**
- * A Least-recently-used cache has a set capacity, removing the oldest item
- * when trying to insert an item that would exceed such capacity. This
+ * a Least-recently-used cache has a set capacity, removing the oldest item
+ * when trying to insert an item that would exceed such capacity. this
  * implementation supports variable sized items, eviction callbacks, entry
  * locking, and JSON-compatible serialization.
  *
@@ -32,9 +33,9 @@ interface Options<K, V> {
  */
 export class Lru<K, V> extends Map<K, V> {
   #order = new Map<K, Order<K>>();
-  /** The most recently used */
+  /** the most recently used */
   #head: K | none = none;
-  /** The least recently used */
+  /** the least recently used */
   #tail: K | none = none;
   #used: number = 0;
   #locked: number = 0;
@@ -119,7 +120,7 @@ export class Lru<K, V> extends Map<K, V> {
     return this;
   }
 
-  /** Prevent an item from being automatically evicted */
+  /** prevent an item from being automatically evicted */
   lock(key: K): ts.Dispose {
     const order = this.#order.get(key);
     if (!order) throw new Error(`Key ${key} not in Lru`);
@@ -131,7 +132,7 @@ export class Lru<K, V> extends Map<K, V> {
     });
   }
 
-  /** Evict items until there are `unused` capacity slots. */
+  /** evict items until there are `unused` capacity slots. */
   ensureUnusedCapacity(unused: number) {
     const uc = this.unlockedCapacity;
     if (unused > uc) {
@@ -171,7 +172,7 @@ export class Lru<K, V> extends Map<K, V> {
     this.#used -= needed - remain;
   }
 
-  /** Unlink an entry without removing it. */
+  /** unlink an entry without removing it. */
   #evict(key: K) {
     const entry = this.#order.get(key);
     if (!entry) return null;
@@ -243,7 +244,7 @@ export class Lru<K, V> extends Map<K, V> {
   }
 }
 
-/** The first item is the most recently used. */
+/** the first item is the most recently used. */
 type Serialized<K, V> = Array<[K, V, number]>;
 
 interface SerializeOptions<IK, IV, OK = IK, OV = IV> {
@@ -252,13 +253,13 @@ interface SerializeOptions<IK, IV, OK = IK, OV = IV> {
 }
 
 type Order<K> = [
-  /** Number of units computed at insertion time. */
+  /** number of units computed at insertion time. */
   size: number,
-  /** Towards most recently used */
+  /** towards most recently used */
   before: K | none,
-  /** Towards least recently used */
+  /** towards least recently used */
   after: K | none,
-  /** Locking prevents automatic eviction */
+  /** locking prevents automatic eviction */
   locks: number,
 ];
 

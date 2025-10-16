@@ -22,16 +22,16 @@
  * @module
  */
 
-/* convert a UI description into a string synchronously.
- * optional `context` argument pre-populates render context. */
+/** convert a UI description into a string synchronously.
+ *  optional `context` argument pre-populates render context. */
 export function sync(node: Node, contexts?: ContextValue[]): Result {
   const state = init(false, contexts ?? []);
   const resolved = resolveNode(state, node);
   return { text: stringifyNode(resolved), context: state.context };
 }
 
-/* convert a UI description into a string asynchronously.
- * optional `context` argument pre-populates render context. */
+/** convert a UI description into a string asynchronously.
+ *  optional `context` argument pre-populates render context. */
 export function async(node: Node, contexts?: ContextValue[]): Promise<Result> {
   const state = init(true, contexts ?? []);
   const resolved = resolveNode(state, node);
