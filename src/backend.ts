@@ -12,6 +12,7 @@ app.use(admin.middleware);
 app.route("", require("./q+a/backend.ts").app);
 app.route("", require("./file-viewer/backend.tsx").app);
 app.route("", require("./friend-auth.ts").app);
+app.route("", require("./backend-extra.ts").app);
 
 // Asset middleware has least precedence
 app.use(assets.middleware);

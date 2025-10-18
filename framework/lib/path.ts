@@ -193,6 +193,10 @@ export class Path {
     await fs.writeFile(this.raw, JSON.stringify(json));
   }
 
+  async writeMkdir(text: string) {
+    await fs.writeMkdir(this.raw, text);
+  }
+
   static sep = path.sep;
 
   [Symbol.for("nodejs.util.inspect.custom")](
