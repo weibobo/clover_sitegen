@@ -23,6 +23,7 @@ p {
   display: flex;
   gap: 0.5rem;
   font-size: 80%;
+  flex-wrap: wrap;
 }
 .tag {
   background-color: #0005;

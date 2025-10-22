@@ -4,21 +4,23 @@ import { Layout } from "../../layout.tsx";
 export { theme } from "../../layout.tsx";
 
 export const meta = {
-  title: "Everyone Hates Next.js",
-  description: "A critique of React Server Components in Next.js 15,"
-    + " and how my company escaped it.",
+  title: "One Year with Next.js App Router — Why We're Moving On",
+  description: "A critique of React Server Components and Next.js 15.",
   keywords: ["webdev", "technical analysis", "opinion"],
   authors: ["clover caruso"],
   embed: {
-    thumbnail: "/open-graph/everyone-hates-nextjs.png"
+    thumbnail: "/open-graph/next-js.png"
   },
-  canonical: "/blog/webdev/everyone-hates-nextjs"
+  twitter: {
+    image: "https://paperclover.net/open-graph/next-js.png"
+  },
+  canonical: "/blog/webdev/one-year-next-app-router"
 };
 
 <Layout
   meta={meta}
   date={'Oct 21st, 2025'}
-  slug="everyone-hates-nextjs"
+  slug="one-year-next-app-router"
   tags={meta.keywords}
 >
 
@@ -38,7 +40,7 @@ my colleagues escaped this hell, seamlessly migrating our entire frontend to
 
 <TableOfContents>
 
-- [A Technical Review, What are Server Components?][§1]
+- [A Technical Review: What are Server Components?][§1]
 - [Real-world Pitfalls of the App Router][§2]
   - [Optimistic Updates are Impossible][§2.1]
   - [Every Navigation is Another Fetch][§2.2]
@@ -58,7 +60,7 @@ my colleagues escaped this hell, seamlessly migrating our entire frontend to
 <Heading
     level='h2'
     slug='technical-review'
->A Technical Review, What are Server Components?</Heading>
+>A Technical Review: What are Server Components?</Heading>
 
 The pitch of RSC is that components are put into two categories,
 <b class='server'>"server"</b> components and <b class='client'>"client"</b>
@@ -333,7 +335,7 @@ page instantly. It's not like the cookies changed.
 
 The solution to this appears to be [`staleTime`][nextjs-stale], but it's marked
 experimental and "not recommended for production".  The fact this is a
-non-default afterthought configuration option is embarassing. Even it we used
+non-default afterthought configuration option is embarrassing. Even if we used
 it, you cannot make multiple pages that refer to the same underlying data share
 any of it.
 
@@ -396,7 +398,7 @@ export default function PageLoadingSkeleton() {
 
 Layouts can perform data fetching, but they can't observe or alter the request
 in any way. This is done so that Next.js can fetch and cache layouts whenever they
-wants. In every other framework, layouts are just regular components that have
+want. In every other framework, layouts are just regular components that have
 no feature difference compared to page components. 
 
 Fetching layouts in isolation is a cute idea, but it ends up being silly
@@ -468,9 +470,9 @@ would send in a dynamic page render would be something like this:
 ```
 
 This solution **doubles the size of the initial HTML payload**. Except it's
-worse, because the RSC payload includes JSON quoted in JS string literals, which
-format is much less efficient than HTML. While it seems to compress fine
-with brotli and render fast in the browser, this is wasteful. With the
+worse, because the RSC payload includes JSON quoted in JS string literals,
+which is a is much less efficient format than HTML. While it seems to compress
+fine with brotli and render fast in the browser, this is wasteful. With the
 hydration pattern, at least the data locally could be re-used for interactivity
 and other pages.
 
@@ -510,7 +512,7 @@ point out three actual examples directly from the project.
 
 The first is a place where during some refactoring to satisfy the Server/Client
 component models, I accidentally made a Client component `async`. This one was
-quite anoying because it didn't say at all where the issue was, but only
+quite annoying because it didn't say at all where the issue was, but only
 contained the <b class='server'>server</b> stack trace.
 
 ![Next.js error](/file/2025/blog-everyone-hates-nextjs/asyncerror.png)
@@ -669,9 +671,10 @@ file. As of this blog post, I have added a TanStack-compatible
 or simply copied into your project.
 
 > **notice**: Due to time constraints with writing this article, the library
-> has not yet been updated. I'll probably get around to it by the end of this
-> week (Oct 24th). As a placeholder, I'm able to share the version that is used
-> at work to my website: [`meta.tanstack.ts`](https://paperclover.net/file/2025/blog-everyone-hates-nextjs/meta.tanstack.ts).
+> has not yet been updated. I'll probably get around to it by the ~~end of this
+> week (Oct 24th)~~ some time soon... As a placeholder, I'm able to share the
+> version that is used at work to my website:
+> [`meta.tanstack.ts`](https://paperclover.net/file/2025/blog-everyone-hates-nextjs/meta.tanstack.ts).
 
 ```tsx
 // once in your project
@@ -696,7 +699,9 @@ export const Route = createFileRoute("/blog")({
             // When specified, configures Open Graph and Twitter embed,
             // using the page title and description as the default.
             // The defaults are good, but it supports more options.
-            embed: {}, 
+            embed: {
+                image: "/img/blog.webp",
+            }, 
 
             // Every exotic meta tag is done with a JSX fragment. This
             // doesn't render React, it just loops through the tags.

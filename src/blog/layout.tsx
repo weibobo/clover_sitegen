@@ -12,9 +12,9 @@ export function Layout({ meta: { title, description }, date, tags, children }) {
       <main>
         <header>
           {/* <a href="/blog">back to clover's garden</a> */}
-          <a href="/blog">back to the home page</a>
+          <a href="/">back to the home page</a>
 
-          <h1>{title}</h1>
+          <h1 style="max-width: 30ch">{title}</h1>
           <p class="description">
             <em>{description}</em>
           </p>

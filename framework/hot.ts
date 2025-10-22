@@ -174,6 +174,7 @@ function loadMarko(module: NodeJS.Module, filepath: string) {
 
 function loadMdx(module: NodeJS.Module, filepath: string) {
   const input = fs.readFileSync(filepath);
+  console.log(filepath);
   const out = mdx.compileSync(input, {
     jsxImportSource: "#jsx",
     providerImportSource: "#mdx",

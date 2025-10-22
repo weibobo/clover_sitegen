@@ -4,7 +4,7 @@ export async function main() {
     args: [
       "-a",
       "--progress",
-      "clo@zenith:/mnt/storage1/clover/Documents/Config/paperclover/cache.sqlite",
+      "clo@paperclover.net:~/paperclover.net/.clover/cache.sqlite",
       ".clover/",
     ],
     progress: progress.start("download file cache"),

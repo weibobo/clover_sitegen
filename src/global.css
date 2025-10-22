@@ -108,13 +108,13 @@ a:where([href]:not(.custom)) {
   border-radius: 4px;
   &:hover {
     text-decoration: underline;
-    font-weight: 600;
+    /* font-weight: 600; */
     color: var(--primary);
     color: lch(from var(--primary) calc(l) calc(c + 30) h);
   }
   &:active {
     text-decoration: underline;
-    font-weight: 600;
+    /* font-weight: 600; */
     text-decoration: none;
     color: black;
     background-color: var(--primary);
