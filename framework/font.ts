@@ -4,7 +4,7 @@ export async function buildFonts(p: progress.Ref, fonts: sg.Font[]) {
 
   const temp = path.resolve(".clover/font");
   const venv = path.join(temp, "venv");
-  const bin = path.join(venv, "bin");
+  const bin = path.join(venv, process.platform === "win32" ? "Scripts" : "bin");
 
   if (!fs.existsSync(venv)) {
     using _ = node.start("setup python env");
