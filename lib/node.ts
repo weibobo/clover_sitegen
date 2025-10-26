@@ -47,6 +47,12 @@ interface Builtins {
     join(...parts: string[]): string;
     sep: string;
   };
+  "util": {
+    formatWithOptions(
+      options: { colors?: boolean },
+      ...args: unknown[]
+    ): string;
+  };
 }
 /**
  * Subset of Node.js binding types

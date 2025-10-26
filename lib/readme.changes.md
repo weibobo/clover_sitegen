@@ -5,6 +5,19 @@
 ### breaking
 
 - promote `log/progress.ts` to top level `progress.ts`
+- rework Log dispatching
+  - delete `log/headless.ts` by moving it into `log`
+  - headless scopes now emit `log.Message` objects instead of ANSI text,
+    templating is done in the consumer of the headless logging scope.
+
+### features
+
+- add `log.tee` (and `log.Scope.tee`)
+- `log` in Node.js will inject into `console.*` to prevent interweaving logs
+  with widget output text. this injection is enabled regardless of if widgets
+  are actually running, but do not otherwise change their behavior.
+- `log` scopes render differently in the terminal now
+- `log` in the browser will call the correct 
 
 ## v2
 

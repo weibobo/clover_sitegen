@@ -25,7 +25,7 @@
  * @module
  */
 
-/** Retrieved from `parse` */
+/** retrieved from `parse` */
 export interface Frame {
   /** `null` if top-level code or unnamed function. */
   fn: string | null;
@@ -45,10 +45,11 @@ export interface Frame {
  * derived from stacktracejs. this file is more refined than those two:
  * https://github.com/oven-sh/bun/blob/b5f31a6ee2f52ea67eabeb61f6e6e71215d55b26/src/bake/client/stack-trace.ts
  * https://github.com/stacktracejs/error-stack-parser/blob/9f33c224b5d7b607755eb277f9d51fcdb7287e24/error-stack-parser.js
- */
-/**
+ *
  * supports parsing v8, JavaScriptCore, SpiderMonkey, and IE error stack
- * frames, effectively working in every JavaScript environment.
+ * frames, effectively working in every JavaScript environment. leaves
+ * filesystem urls and paths intact (won't convert 'file:///' to or from a file
+ * path)
  */
 export function parse(error: Error | string): Frame[] | null {
   const stack = (error as Error)?.stack ?? error;

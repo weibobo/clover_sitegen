@@ -45,8 +45,8 @@ const log = hot.load("./lib/log.ts");
 console.info = log.info;
 console.warn = log.warn;
 console.error = log.error;
-console.debug = log.scoped("debug");
-console["log"] = console.debug;
+console.debug = log.debug;
+console["log"] = log.log;
 
 process.on("uncaughtException", (error) => {
   console.error(error);

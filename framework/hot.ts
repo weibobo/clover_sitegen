@@ -151,9 +151,9 @@ export function loadEsbuildCode(
     jsx: "automatic",
     jsxImportSource: "#jsx",
     jsxDev: true,
-    sourcefile: filepath,
     sourcemap: "inline",
-    sourceRoot: "/",
+    sourcefile: path.basename(filepath),
+    sourceRoot: path.dirname(filepath),
   }).code;
   return module._compile(src, filepath, "commonjs");
 }
