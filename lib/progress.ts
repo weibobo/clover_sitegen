@@ -154,15 +154,8 @@ function newNode(
     parent?.sortChildren && parent.children.sort(parent.sortChildren);
     state.signal("draw");
   }
-  const scope = headless.logger({
-    log: {
-      writeLine(line) {
-        if (detached) return state.signal({ type: "line", line });
-        state.logs.push(...line.split("\n"));
-        state.signal("draw");
-      },
-    },
-    colors: process.stderr.isTTY,
+  const scope = log.headlessScope(() => {
+    console.log("TODO");
   });
   const binding: Node = {
     start(text, opts) {
@@ -416,7 +409,6 @@ const global = /** @__PURE__ */ new Headless(log);
 
 import * as process from "node:process";
 import * as log from "lib/log.ts";
-import * as headless from "lib/log/headless.ts";
 import * as ansi from "lib/string/ansi.ts";
 import * as string from "lib/string.ts";
 import { ASSERT, UNWRAP } from "lib/assert.ts";

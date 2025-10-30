@@ -3,10 +3,41 @@
 
 <channel>
   <title>paper clover</title>
-  <description>art</description>
+  <description>art, music, code, life</description>
   <link>https://paperclover.net</link>
   <item>
-    <title>clo's files &amp; cotyledon</title>
+    <title>blog: One Year with Next.js App Router — Why We're Moving On</title>
+    <link>https://paperclover.net/blog/webdev/one-year-next-app-router</link>
+    <description>
+      A critique of React Server Components and Next.js 15, and how my company switched to TanStack Start in an incremental migration.
+    </description>
+    <pubDate>Tue, 21 Oct 2025 00:00:00 -0000</pubDate>
+    <guid>https://paperclover.net/blog/webdev/one-year-next-app-router</guid>
+  </item>
+  <item>
+    <title>music video: in the summer</title>
+    <link>https://paperclover.net/in-the-summer</link>
+    <description>
+      this is a song about the summer, and related feelings. written in 2022, produced in 2025. i had a lot of fun playing with a much larger instrument selection, and new 3d workflows. enjoy!
+    </description>
+    <pubDate>Fri, 01 Aug 2025 00:00:00 -0000</pubDate>
+    <guid>https://paperclover.net/in-the-summer</guid>
+    
+    <enclosure url="https://paperclover.net/file/2025/in%20the%20summer/in%20the%20summer.mp4" 
+               length="120415064"
+               type="video/mp4"/>
+    <media:content url="https://paperclover.net/file/2025/in%20the%20summer/in%20the%20summer.mp4" 
+                   type="video/mp4" 
+                   width="1920"
+                   height="1080">
+    </media:content>
+    <media:thumbnail url="https://paperclover.net/file/2025/in%20the%20summer/thumbnail.jpeg" 
+                     width="1920" 
+                     height="1080"
+    />
+  </item>
+  <item>
+    <title>site: clo's files &amp; cotyledon</title>
     <link>https://paperclover.net/file</link>
     <description>
        i rewrote the file viewer to be nicer to use. as well as uploading about
@@ -27,6 +58,7 @@
     <guid>https://paperclover.net/waterfalls</guid>
     
     <enclosure url="https://paperclover.net/file/2025/waterfalls/waterfalls.mp4" 
+               length="390074616"
                type="video/mp4"/>
     <media:content url="https://paperclover.net/file/2025/waterfalls/waterfalls.mp4" 
                    type="video/mp4" 
@@ -38,6 +70,8 @@
                      height="1080"
     />
   </item>
+
+  <atom:link href="http://paperclover.net/rss.xml" rel="self" type="application/rss+xml" />
 </channel>
 
 </rss>

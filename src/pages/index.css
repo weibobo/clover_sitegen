@@ -24,3 +24,15 @@ hr {
   width: 100%;
   border: 1px solid #000b;
 }
+.cite {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-style: dotted;
+  text-decoration-color: blueviolet;
+  text-underline-offset: 1px;
+  &:hover {
+    text-decoration-color: magenta;
+    color: magenta;
+  }
+}
