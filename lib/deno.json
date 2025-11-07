@@ -29,7 +29,6 @@
     "jsxImportSource": "lib/render"
   },
   "imports": {
-    "lib/": "./",
     "lib/render/jsx-runtime": "./render/jsx-runtime.ts",
     "lib/render/jsx-dev-runtime": "./render/jsx-runtime.ts"
   },
@@ -38,4 +37,3 @@
     "deno.lock"
   ]
 }
-

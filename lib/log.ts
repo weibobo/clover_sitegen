@@ -626,9 +626,9 @@ export interface DispatchFunction {
   (message: Message): void;
 }
 
-import * as ansi from "lib/string/ansi.ts";
-import * as node from "lib/node.ts";
-import * as stack from "lib/log/stack.ts";
-import * as string from "lib/string.ts";
-import * as ts from "lib/ts.ts";
-import { UNWRAP } from "lib/assert.ts";
+import * as ansi from "./string/ansi.ts";
+import * as node from "./node.ts";
+import * as stack from "./log/stack.ts";
+import * as string from "./string.ts";
+import * as ts from "./ts.ts";
+import { UNWRAP } from "./assert.ts";

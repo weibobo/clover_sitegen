@@ -194,5 +194,5 @@ import * as readline from "node:readline";
 import * as process from "node:process";
 import events from "node:events";
 import * as path from "node:path";
-import type * as progress from "lib/progress.ts";
-import * as string from "lib/string.ts";
+import type * as progress from "../progress.ts";
+import * as string from "../string.ts";

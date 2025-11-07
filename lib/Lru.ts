@@ -269,5 +269,5 @@ export declare namespace Lru {
 const none: unique symbol = Symbol();
 type none = typeof none;
 
-import { ASSERT, UNWRAP } from "lib/assert.ts";
-import * as ts from "lib/ts.ts";
+import { ASSERT, UNWRAP } from "./assert.ts";
+import * as ts from "./ts.ts";

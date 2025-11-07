@@ -378,5 +378,5 @@ function segmentWidth(segment: string) {
   );
 }
 
-import * as self from "lib/string/ansi.ts";
-import { UNWRAP } from "lib/assert.ts";
+import * as self from "./ansi.ts";
+import { UNWRAP } from "../assert.ts";

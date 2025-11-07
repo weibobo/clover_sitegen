@@ -407,8 +407,7 @@ export class Headless {
 
 const global = /** @__PURE__ */ new Headless(log);
 
-import * as process from "node:process";
-import * as log from "lib/log.ts";
-import * as ansi from "lib/string/ansi.ts";
-import * as string from "lib/string.ts";
-import { ASSERT, UNWRAP } from "lib/assert.ts";
+import * as log from "./log.ts";
+import * as ansi from "./string/ansi.ts";
+import * as string from "./string.ts";
+import { ASSERT, UNWRAP } from "./assert.ts";

@@ -47,4 +47,4 @@ export function rethrowWithMetadata(
   throw error;
 }
 
-import type * as node from "lib/node.ts";
+import type * as node from "./node.ts";

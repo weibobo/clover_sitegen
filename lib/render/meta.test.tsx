@@ -46,4 +46,4 @@ test("automatic embed with '{}'", () =>
 
 import { test } from "node:test";
 import assert from "node:assert";
-import * as meta from "lib/render/meta.ts";
+import * as meta from "./meta.ts";

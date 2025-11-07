@@ -75,5 +75,5 @@ export type Element = render.Element;
 export type ElementType = keyof IntrinsicElements | render.Component;
 export type ElementClass = ReturnType<render.Component>;
 
-import * as render from "lib/render.ts";
-import { ASSERT } from "lib/assert.ts";
+import * as render from "../render.ts";
+import { ASSERT } from "../assert.ts";

@@ -464,4 +464,4 @@ const kRaw = Symbol("Raw");
 /** secret key to facilitate {@linkcode init} with a `ContextValue[]` */
 const kContext: unique symbol = Symbol();
 
-import { ASSERT, UNWRAP } from "lib/assert.ts";
+import { ASSERT, UNWRAP } from "./assert.ts";

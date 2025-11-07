@@ -204,4 +204,4 @@ export class PromiseAggregator {
   }
 }
 
-import { ASSERT } from "lib/assert.ts";
+import { ASSERT } from "./assert.ts";

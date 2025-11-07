@@ -161,4 +161,4 @@ class TestWidgetHost implements headless.WidgetHost {
   }
 }
 
-import * as ansi from "lib/string/ansi.ts";
+import * as ansi from "./string/ansi.ts";

@@ -135,4 +135,4 @@ test("throws on evicting a locked item", () => {
 
 import assert from "node:assert";
 import { test } from "node:test";
-import { Lru } from "lib/Lru.ts";
+import { Lru } from "./Lru.ts";

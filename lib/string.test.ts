@@ -32,4 +32,4 @@ test("escapeShellArgument", () => {
 
 import { test } from "node:test";
 import assert from "node:assert";
-import * as string from "lib/string.ts";
+import * as string from "./string.ts";

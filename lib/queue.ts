@@ -176,4 +176,4 @@ function insertSorted<T extends { priority: number }>(arr: T[], item: T) {
 declare var navigator: { hardwareConcurrency: number };
 const global = new PriorityQueue(navigator.hardwareConcurrency);
 
-import { UNWRAP } from "lib/assert.ts";
+import { UNWRAP } from "./assert.ts";

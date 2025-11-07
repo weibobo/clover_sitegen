@@ -426,5 +426,5 @@ const regexFunctionName = /((.*".+"[^@]*)?[^@]*)(?:@)/;
 const regexV8Stack = /^\s*at .*(\S+:\d+|\(native\))/m;
 const regexLocation = /(.+?)(?::(\d+))?(?::(\d+))?$/;
 
-import * as ansi from "lib/string/ansi.ts";
-import * as node from "lib/node.ts";
+import * as ansi from "../string/ansi.ts";
+import * as node from "../node.ts";

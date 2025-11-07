@@ -251,5 +251,5 @@ function attr(value: string) {
   return render.quoteIfNeeded(esc(value));
 }
 
-import { escapeHtmlContent as esc } from "lib/render.ts";
-import * as render from "lib/render.ts";
+import { escapeHtmlContent as esc } from "../render.ts";
+import * as render from "../render.ts";
